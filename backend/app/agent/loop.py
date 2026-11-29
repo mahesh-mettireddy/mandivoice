@@ -9,7 +9,8 @@ import sqlite3
 import time
 from typing import Any
 
-from .. import clock, db as dbm
+from .. import clock
+from .. import db as dbm
 from ..config import settings
 from ..tools import deal_tools, market_tools  # noqa: F401  (registers tools)
 from ..tools.registry import REGISTRY, Caller
@@ -161,4 +162,4 @@ def run_turn(conn: sqlite3.Connection, caller: Caller, *, text: str, lang: str, 
             "llm_available": not llm_down}
 
 
-__all__ = ["run_turn", "stateguard", "Facts"]
+__all__ = ["Facts", "run_turn", "stateguard"]

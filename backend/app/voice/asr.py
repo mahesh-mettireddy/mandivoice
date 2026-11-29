@@ -66,9 +66,17 @@ class AsrProvider:
 
                 self._model = WhisperModel(str(self.model_dir), device="cpu", compute_type="int8", cpu_threads=settings.asr_threads)
                 self.state = "ready"
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 self.state, self.error = "failed", f"{type(e).__name__}: {e}"[:200]
                 raise
+
+    def warm(self) -> None:
+        """Run one tiny decode so the first real request does not pay graph and thread start-up cost."""
+        import numpy as np
+
+        self.load()
+        segs, _ = self._model.transcribe(np.zeros(16000, dtype="float32"), language="en", beam_size=1, vad_filter=False, max_new_tokens=4)
+        list(segs)
 
     def transcribe(self, audio: bytes, lang: str, *, max_seconds: int) -> dict[str, Any]:
         with self._waiting_lock:
@@ -89,7 +97,7 @@ class AsrProvider:
 
         try:
             samples = decode_audio(io.BytesIO(audio), sampling_rate=16000)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             raise AsrBadAudio("AUDIO_DECODE_FAILED") from e
         dur = len(samples) / 16000
         if dur < 0.3:
@@ -97,7 +105,7 @@ class AsrProvider:
         if dur > max_seconds + 0.5:
             raise AsrBadAudio("AUDIO_TOO_LONG")
         t0 = time.time()
-        segs, info = self._model.transcribe(
+        segs, _info = self._model.transcribe(
             samples, language=lang, beam_size=1, temperature=0.0, vad_filter=True, condition_on_previous_text=False,
             initial_prompt=DOMAIN_PROMPT.get(lang), max_new_tokens=120, no_speech_threshold=0.6)
         parts, lps = [], []

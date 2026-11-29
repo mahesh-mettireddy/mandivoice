@@ -17,12 +17,12 @@ Unit = Literal["kg", "quintal", "tonne"]
 
 
 class Qty(BaseModel):
-    value: Decimal = Field(gt=0, le=Decimal("1000000"))
+    value: Decimal = Field(gt=0, le=Decimal(1000000))
     unit: Unit
 
 
 class Price(BaseModel):
-    value: Decimal = Field(gt=0, le=Decimal("10000000"))
+    value: Decimal = Field(gt=0, le=Decimal(10000000))
     per: Unit
 
 

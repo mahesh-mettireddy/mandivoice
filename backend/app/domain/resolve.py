@@ -29,12 +29,14 @@ def _is_latin(s: str) -> bool:
 
 @lru_cache(maxsize=1)
 def _commodities() -> list[dict[str, Any]]:
-    return yaml.safe_load((LEX / "commodities.yaml").read_text(encoding="utf-8"))
+    data: list[dict[str, Any]] = yaml.safe_load((LEX / "commodities.yaml").read_text(encoding="utf-8"))
+    return data
 
 
 @lru_cache(maxsize=1)
 def _geo() -> dict[str, Any]:
-    return yaml.safe_load((LEX / "geography.yaml").read_text(encoding="utf-8"))
+    geo: dict[str, Any] = yaml.safe_load((LEX / "geography.yaml").read_text(encoding="utf-8"))
+    return geo
 
 
 def _contains(text: str, alias: str) -> bool:

@@ -118,4 +118,4 @@ def check_price_band(price_paise_per_kg: int, reference_median: int | None) -> d
     return None
 
 
-__all__ = ["normalize_record", "freshness", "public_record", "recommend", "check_price_band", "DomainError"]
+__all__ = ["DomainError", "check_price_band", "freshness", "normalize_record", "public_record", "recommend"]

@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
+from collections.abc import Iterator
 from datetime import timedelta
-from typing import Iterator
 
 from fastapi import HTTPException, Request
 
-from .. import clock, db as dbm
+from .. import clock
+from .. import db as dbm
 from ..config import settings
 from ..domain.units import DomainError
 from ..tools.registry import Caller

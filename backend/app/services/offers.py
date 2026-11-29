@@ -4,7 +4,8 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
-from .. import clock, db as dbm
+from .. import clock
+from .. import db as dbm
 from ..config import settings
 from ..domain.units import DomainError, hash_obj, total_paise
 from . import pending

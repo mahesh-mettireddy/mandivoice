@@ -8,7 +8,8 @@ import sqlite3
 from datetime import timedelta
 from typing import Any
 
-from .. import clock, db as dbm
+from .. import clock
+from .. import db as dbm
 from ..domain import market as dm
 from ..domain.matching import rank
 from ..domain.resolve import metro_districts

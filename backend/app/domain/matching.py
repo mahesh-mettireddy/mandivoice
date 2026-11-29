@@ -19,14 +19,14 @@ def score_listing(listing: dict[str, Any], need: dict[str, Any]) -> dict[str, An
     reasons.append({"code": f"geo_{geo}", "points": GEO_POINTS[geo]})
     want = need.get("quantity_g") or 0
     cover = 1.0 if want <= 0 else min(1.0, listing["quantity_available_g"] / want)
-    reasons.append({"code": "quantity_cover", "points": int(round(30 * cover))})
+    reasons.append({"code": "quantity_cover", "points": round(30 * cover)})
     ask, mx = listing.get("ask_price_paise_per_kg"), need.get("max_price_paise_per_kg")
     if mx is None or (ask is not None and ask <= mx):
         price_pts = 30
     elif ask is None:
         price_pts = 0
     else:
-        price_pts = int(round(30 * max(0.0, 1 - (ask - mx) / mx)))
+        price_pts = round(30 * max(0.0, 1 - (ask - mx) / mx))
     reasons.append({"code": "price", "points": price_pts})
     return {"score": sum(r["points"] for r in reasons), "reasons": reasons}
 

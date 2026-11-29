@@ -56,6 +56,12 @@ class TtsProvider:
             self.state[lang] = "ready"
             return m
 
+    def warm(self, lang: str) -> None:
+        """Load the voice and run one short synthesis (not cached) so the first spoken reply is fast."""
+        with self._run:
+            m = self._load(lang)
+            m.synthesize("OK", voice="female")
+
     def synthesize(self, speech_text: str, lang: str, voice: str = "female") -> bytes:
         key = hashlib.sha256(f"{lang}|{voice}|{speech_text}".encode()).hexdigest()
         if key in self._cache:

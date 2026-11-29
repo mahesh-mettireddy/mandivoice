@@ -25,7 +25,7 @@ class DomainError(Exception):
 def _dec(v: Any) -> Decimal:
     try:
         return v if isinstance(v, Decimal) else Decimal(str(v))
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         raise DomainError("VALIDATION_FAILED", "not a number") from e
 
 

@@ -7,7 +7,8 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
-from .. import clock, db as dbm
+from .. import clock
+from .. import db as dbm
 from ..domain import numbers as nm
 from ..domain.resolve import resolve_commodity, resolve_place
 from ..domain.units import DomainError, clean_text, price_to_paise_per_kg, quantity_to_grams
@@ -91,7 +92,7 @@ def build_facts(conn: sqlite3.Connection, caller: Caller, text: str, lang: str, 
         else:
             s["price_paise_per_kg"] = None
     elif s.get("awaiting") == "price_unit" and s.get("price_value"):
-        units = [u for u in set(nm.UNITS.get(w, nm.UNITS.get(w.casefold())) for w in nm.tokenize(text)) if u]
+        units = [u for u in {nm.UNITS.get(w, nm.UNITS.get(w.casefold())) for w in nm.tokenize(text)} if u]
         if units:
             try:
                 s["price_paise_per_kg"] = price_to_paise_per_kg(Decimal(s["price_value"]), units[0])

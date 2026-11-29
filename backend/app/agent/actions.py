@@ -8,12 +8,15 @@ from __future__ import annotations
 import json
 import sqlite3
 import time
+from collections.abc import Callable
 from decimal import Decimal
-from typing import Any, Callable
+from typing import Any
 
-from .. import clock, db as dbm
+from .. import clock
+from .. import db as dbm
 from ..domain.units import DomainError
-from ..services import offers as offers_svc, proposals, trades as trades_svc
+from ..services import offers as offers_svc
+from ..services import proposals
 from ..tools.registry import REGISTRY, Caller, run_tool
 from .state import Facts
 

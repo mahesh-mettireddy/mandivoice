@@ -1,0 +1,12 @@
+.git
+.models
+.tmp*
+**/node_modules
+**/.venv
+**/__pycache__
+**/.pytest_cache
+frontend/dist
+backend/tests
+data/app.db*
+docs
+.kiro

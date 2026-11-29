@@ -8,7 +8,8 @@ import json
 import sqlite3
 from typing import Any
 
-from .. import clock, db as dbm, i18n
+from .. import clock, i18n
+from .. import db as dbm
 
 
 def _lang(conn: sqlite3.Connection, user_id: str) -> str:

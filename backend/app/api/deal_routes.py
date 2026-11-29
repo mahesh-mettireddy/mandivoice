@@ -11,11 +11,12 @@ from typing import Any
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from .. import clock, db as dbm, i18n
+from .. import clock, i18n
+from .. import db as dbm
 from ..domain.units import DomainError
 from ..services import announce, listings, offers, pending, proposals, trades
 from ..services.ratelimit import limiter
-from ..tools import deal_tools  # noqa: F401  (registers tools)
+from ..tools import deal_tools
 from ..tools.registry import Caller, run_tool
 from .deps import caller_from, get_conn, session_row
 

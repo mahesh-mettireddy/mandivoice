@@ -1,0 +1,10 @@
+{
+ "file": "mandi-2026-11-29.jsonl.gz",
+ "sha256": "aa0be1236e17c54729648e52716088acb429411551e4fec34b50187f21626cfe",
+ "rows": 5704,
+ "source": "Agmarknet (data.gov.in) via api.dharun.dev",
+ "licence": "Government Open Data License - India",
+ "attribution": "Mandi prices from Agmarknet, published on data.gov.in under the Government Open Data License - India.",
+ "source_version": "291b3d306625",
+ "retrieved_at": "2026-11-29T18:06:57.000Z"
+}

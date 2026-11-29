@@ -1,0 +1,31 @@
+# MandiVoice: two containers. Run `docker compose up`, then open http://localhost:8000
+# The first start downloads about 2 GB of pinned models into the "models" volume (progress shows in the app).
+services:
+  llm:
+    image: ghcr.io/ggml-org/llama.cpp:server-v1.1.0@sha256:ce3817b50dae557848c3a5b7df6264f25b08792c9fc39d35b4e67e1d19b15b20
+    entrypoint: ["/bin/sh", "-c"]
+    # Waits until the app has downloaded and verified the model, then serves it. Not published to the host.
+    command:
+      - >
+        while [ ! -f /models/llm/.ok ]; do sleep 3; done;
+        exec /app/llama-server -m /models/llm/Qwen3-1.7B-Q4_K_M.gguf --host 0.0.0.0 --port 8080
+        -c 8192 -np 2 --jinja --reasoning off -t $${LLM_THREADS:-4} --log-disable
+    volumes: ["models:/models:ro"]
+    expose: ["8080"]
+    restart: unless-stopped
+
+  app:
+    build: .
+    ports: ["${APP_PORT:-8000}:8000"]
+    environment:
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      TTS_PRELOAD: ${TTS_PRELOAD:-en,hi,te}
+      ASR_MODEL: ${ASR_MODEL:-small}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    volumes: ["models:/models", "mandi-data:/data"]
+    depends_on: [llm]
+    restart: unless-stopped
+
+volumes:
+  models:
+  mandi-data:

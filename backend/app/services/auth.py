@@ -11,7 +11,8 @@ from typing import Any
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 
-from .. import clock, db as dbm
+from .. import clock
+from .. import db as dbm
 from ..domain.units import DomainError, clean_text, normalize_handle, normalize_phone
 
 ph = PasswordHasher()

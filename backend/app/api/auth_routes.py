@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from .. import clock, db as dbm, i18n
+from .. import clock, i18n
 from ..domain.units import DomainError
 from ..services import auth
 from ..services.ratelimit import limiter

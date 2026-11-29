@@ -1,7 +1,6 @@
 """FastAPI application: middleware, readiness, market, voice, agent turn, speech (V1 routes)."""
 from __future__ import annotations
 
-import json
 import secrets
 import threading
 import time
@@ -14,7 +13,8 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Respon
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
-from .. import clock, db as dbm, i18n
+from .. import clock, i18n
+from .. import db as dbm
 from ..agent import planner
 from ..agent.loop import run_turn
 from ..config import settings
@@ -23,14 +23,15 @@ from ..domain.units import DomainError
 from ..services.ratelimit import limiter
 from ..tools.market_tools import market_service
 from ..tools.registry import Caller, run_tool
-from ..voice.asr import AsrBadAudio, AsrBusy, AsrProvider
-from ..voice.tts import TtsBusy, TtsProvider, TtsUnavailable
+from ..voice.asr import AsrBadAudio, AsrBusy
+from ..voice.engine import asr, tts
+from ..voice.tts import TtsBusy, TtsUnavailable
 from . import deps
-from .auth_routes import me_router, router as auth_router
+from .auth_routes import me_router
+from .auth_routes import router as auth_router
 from .deal_routes import router as deal_router
 from .deps import caller_from, client_ip, domain_http, get_conn
 
-from ..voice.engine import asr, tts  # noqa: E402
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
     "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; "
@@ -51,20 +52,34 @@ def _warm_llm() -> None:
 
 
 def _background_start() -> None:
-    threading.Thread(target=_warm_llm, daemon=True).start()
-    try:
-        if asr.available():
-            asr.load()
-    except Exception:  # noqa: BLE001
-        pass
-    for code in settings.tts_preload.split(","):
-        code = code.strip()
+    """Download any missing pinned model, then warm it. Price questions work as soon as the LLM is ready."""
+    from ..models import manager
+
+    def safe(fn, *a) -> None:
         try:
-            if code and tts.available(code):
-                tts._load(code)
+            fn(*a)
         except Exception:  # noqa: BLE001
             pass
 
+    try:
+        ids = manager.needed_ids()
+    except FileNotFoundError:
+        ids = []
+    for mid in ids:
+        if settings.auto_download:
+            safe(manager.ensure, mid)
+        if mid == "llm":
+            threading.Thread(target=_warm_llm, daemon=True).start()
+        elif mid.startswith("asr-") and asr.available():
+            safe(asr.warm)
+        elif mid.startswith("tts-"):
+            code = {"tts-english": "en", "tts-hindi": "hi", "tts-telugu": "te"}[mid]
+            if tts.available(code):
+                safe(tts.warm, code)
+    if not ids:
+        threading.Thread(target=_warm_llm, daemon=True).start()
+        if asr.available():
+            safe(asr.warm)
 
 def _purge_visitors() -> None:
     """Physically delete expired visitor conversations, messages and tool executions (R-AGT-01.3)."""
@@ -168,7 +183,7 @@ def readiness(conn=Depends(get_conn)) -> dict[str, Any]:
     return {
         "llm": {"state": "ready" if llm_ok else ("not_started" if (settings.models_dir / "llm").exists() else "missing")},
         "asr": {"state": asr.state if asr.state != "not_started" else ("not_started" if asr.available() else "missing"), "model": asr.model_name, "error": asr.error},
-        "tts": tts_state, "db": {"state": "ready"},
+        "tts": tts_state, "db": {"state": "ready"}, "downloads": __import__("app.models.manager", fromlist=["status"]).status(),
         "market": {"state": "ready", "last_fetch": dict(last) if last else None},
     }
 

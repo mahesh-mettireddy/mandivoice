@@ -1,0 +1,950 @@
+{
+ "version": 1,
+ "models": [
+  {
+   "id": "llm",
+   "repo": "ggml-org/Qwen3-1.7B-GGUF",
+   "revision": "daeb8e2d528a760970442092f6bf1e55c3b659eb",
+   "dest": "llm",
+   "licence": "Apache-2.0",
+   "files": [
+    {
+     "path": "Qwen3-1.7B-Q4_K_M.gguf",
+     "size": 1282439264,
+     "sha256": "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5"
+    }
+   ]
+  },
+  {
+   "id": "asr-small",
+   "repo": "Systran/faster-whisper-small",
+   "revision": "536b0662742c02347bc0e980a01041f333bce120",
+   "dest": "asr/small",
+   "licence": "MIT",
+   "files": [
+    {
+     "path": "config.json",
+     "size": 2370,
+     "git_sha1": "e5047537059bd8f182d9ca64c470201585015187"
+    },
+    {
+     "path": "model.bin",
+     "size": 483546902,
+     "sha256": "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 2203239,
+     "git_sha1": "7818adb6de9fa3064d3ff81226fdd675be1f6344"
+    },
+    {
+     "path": "vocabulary.txt",
+     "size": 459861,
+     "git_sha1": "c9074644d9d1205686f16d411564729461324b75"
+    }
+   ]
+  },
+  {
+   "id": "tts-english",
+   "repo": "sulabhkatiyar/indic-tiny-tts-english",
+   "revision": "eea5d4a578c0f18173825a037487cf9c47ed4247",
+   "dest": "tts/english",
+   "licence": "CC-BY-4.0",
+   "files": [
+    {
+     "path": "MANIFEST.json",
+     "size": 6062,
+     "git_sha1": "f91945590e7cfdc884e818434d917ebe41faab01"
+    },
+    {
+     "path": "config.json",
+     "size": 3039,
+     "git_sha1": "b72c243ea29cfb988de969be158fbeae166466ee"
+    },
+    {
+     "path": "indic_tiny_tts/__init__.py",
+     "size": 644,
+     "git_sha1": "b5411f17978d6239116f8c603ddfa8e9e841b1c4"
+    },
+    {
+     "path": "indic_tiny_tts/__main__.py",
+     "size": 52,
+     "git_sha1": "7c69d8f9e5913b7c4c28c61426fbfa6180e6d160"
+    },
+    {
+     "path": "indic_tiny_tts/constants.py",
+     "size": 721,
+     "git_sha1": "e5e4db02975b4f2276e3cd614c178fa8f0b563be"
+    },
+    {
+     "path": "indic_tiny_tts/export/__init__.py",
+     "size": 321,
+     "git_sha1": "b6a05b36316d8b6b7d38f69427e3eb724cb4b905"
+    },
+    {
+     "path": "indic_tiny_tts/export/onnx_infer.py",
+     "size": 12835,
+     "git_sha1": "2c755028ff612e5d369f9741b057c163289e7bf7"
+    },
+    {
+     "path": "indic_tiny_tts/frontend/__init__.py",
+     "size": 0,
+     "git_sha1": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+     "path": "indic_tiny_tts/frontend/en_infer.py",
+     "size": 27625,
+     "git_sha1": "cc4df74a16f5fc9cc4cbfc748cde311c1657545d"
+    },
+    {
+     "path": "indic_tiny_tts/frontend/textproc.py",
+     "size": 4194,
+     "git_sha1": "bccafe73ebf7559c3e038443dd49355f7ef6bc3f"
+    },
+    {
+     "path": "indic_tiny_tts/frontend/tokenizer.py",
+     "size": 5981,
+     "git_sha1": "9d0f0b0f5b9abe86798ba3798087f3d2b8dc7274"
+    },
+    {
+     "path": "indic_tiny_tts/infer.py",
+     "size": 7775,
+     "git_sha1": "542c9f8b59ae23d56e473dde303f1664cf388d1a"
+    },
+    {
+     "path": "indic_tiny_tts/latency.py",
+     "size": 22574,
+     "git_sha1": "4e3cb3f2857ebeb639fc58168f6899a3df7f7559"
+    },
+    {
+     "path": "indic_tiny_tts/model/__init__.py",
+     "size": 0,
+     "git_sha1": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+     "path": "indic_tiny_tts/model/acoustic.py",
+     "size": 11131,
+     "git_sha1": "6a350d29a2539cdfd68ca6e85ba7c993fd0da48d"
+    },
+    {
+     "path": "indic_tiny_tts/model/mas.py",
+     "size": 9585,
+     "git_sha1": "667e9db91fb1b46786768077a9560f5033ec1764"
+    },
+    {
+     "path": "indic_tiny_tts/model/vocoder.py",
+     "size": 2117,
+     "git_sha1": "1b91171f58527cde4a8d4aa7f0b94bf47e1fcb60"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/LICENSE-indic_numtowords",
+     "size": 1066,
+     "git_sha1": "19c5ff54550610a305bf19843d839b36921d2e25"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/__init__.py",
+     "size": 10399,
+     "git_sha1": "7279e8f3496a9f8ffd60b12269196b9c3e0acac6"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_number_tables.py",
+     "size": 17932,
+     "git_sha1": "bf8218db8f7bbe625901031cf1927a1b9779d82f"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/core.py",
+     "size": 23002,
+     "git_sha1": "c6dc7f30f6d3d34891aaa1d96986d38ed7b6a60a"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/numbers.py",
+     "size": 37463,
+     "git_sha1": "775e238f10a917e189437c888cbdb47d16d80be6"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/__init__.py",
+     "size": 67,
+     "git_sha1": "8045ee8b56e8be42035ac86e0113cfaf7f82b1fe"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/LICENSE",
+     "size": 1069,
+     "git_sha1": "858018e750da7be7b271bb7307e68d159ed67ef6"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/UPSTREAM.txt",
+     "size": 3658,
+     "git_sha1": "2731fdea83c424b5fe7e99287c34587ac84feb93"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/__init__.py",
+     "size": 75,
+     "git_sha1": "ea69d5b833f52dab0e31093974bc148602ad68ab"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/decoder.py",
+     "size": 13301,
+     "git_sha1": "9c18f339dd42d4274ff7c9e44b54626143d975b4"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/flow_matching.py",
+     "size": 5473,
+     "git_sha1": "ef09c055121a2968ab23221d4a9639af124ed089"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/model_utils.py",
+     "size": 1581,
+     "git_sha1": "defd843ada4bd11ddff101fb120dd199f9154481"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/text_encoder.py",
+     "size": 16036,
+     "git_sha1": "36dda8a13b6f83f2741d66e2b06e055a5b6ca147"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/transformer.py",
+     "size": 17091,
+     "git_sha1": "b6a32883fd644a6bce0339fd781249a2e9694d96"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/vocos/LICENSE",
+     "size": 1069,
+     "git_sha1": "c37bdaf99c6921f5849425d546069e972f52d7fa"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/vocos/UPSTREAM.txt",
+     "size": 1254,
+     "git_sha1": "b624845695faeec7331930a7382427f67029c537"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/vocos/__init__.py",
+     "size": 66,
+     "git_sha1": "148787c8e3133bfc66a637c8ab11b89c74643113"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/vocos/heads.py",
+     "size": 2733,
+     "git_sha1": "1095ff9898e780ab87c82ec12fdc9794486f84b4"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/vocos/models.py",
+     "size": 4673,
+     "git_sha1": "b44a9c9160910b3325a5f6584b1a691d1744c658"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/vocos/modules.py",
+     "size": 7919,
+     "git_sha1": "85c7172556e3f21fffc32b6713df66c2df205732"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/vocos/spectral_ops.py",
+     "size": 3223,
+     "git_sha1": "683ab184dd81beb6dd4135d1d4b92a5c919f5a0a"
+    },
+    {
+     "path": "onnx/flow_decoder.onnx",
+     "size": 19169253,
+     "sha256": "5b6a911751f8dfd8e01feb05ae281c4bfde7cb6df2e90ae7870b3685dc582d05"
+    },
+    {
+     "path": "onnx/onnx_manifest.json",
+     "size": 3118,
+     "git_sha1": "0ce139130bfabd8b67a1db5d53515f50d2b848c0"
+    },
+    {
+     "path": "onnx/text_encoder.onnx",
+     "size": 17692766,
+     "sha256": "e2e6f4cac08a0b4f8a39e4306df42066930b90fbce27a70453aaa68f91c74873"
+    },
+    {
+     "path": "onnx/vocoder.onnx",
+     "size": 54150036,
+     "sha256": "44d36238a761750447038895ab194e2378f6f4ba2c2d089a4766fa52810ef353"
+    },
+    {
+     "path": "pyproject.toml",
+     "size": 918,
+     "git_sha1": "3a60c90e63b419a66f5d296b28b2794621a7a708"
+    }
+   ]
+  },
+  {
+   "id": "tts-hindi",
+   "repo": "sulabhkatiyar/indic-tiny-tts-hindi",
+   "revision": "1fb1b108ee6ffb73ee74bd68b283ec13eb39e957",
+   "dest": "tts/hindi",
+   "licence": "CC-BY-4.0",
+   "files": [
+    {
+     "path": "MANIFEST.json",
+     "size": 8883,
+     "git_sha1": "e0e48f27c064d69a00190e354833fe2636c57641"
+    },
+    {
+     "path": "config.json",
+     "size": 3443,
+     "git_sha1": "61cf3bf5e25db860566a7a32f4a97ad8ac035adf"
+    },
+    {
+     "path": "indic_tiny_tts/__init__.py",
+     "size": 644,
+     "git_sha1": "2a39c9f27c51b166ba59412fb47a07b27d9996f8"
+    },
+    {
+     "path": "indic_tiny_tts/__main__.py",
+     "size": 52,
+     "git_sha1": "7c69d8f9e5913b7c4c28c61426fbfa6180e6d160"
+    },
+    {
+     "path": "indic_tiny_tts/constants.py",
+     "size": 721,
+     "git_sha1": "e5e4db02975b4f2276e3cd614c178fa8f0b563be"
+    },
+    {
+     "path": "indic_tiny_tts/export/__init__.py",
+     "size": 321,
+     "git_sha1": "b6a05b36316d8b6b7d38f69427e3eb724cb4b905"
+    },
+    {
+     "path": "indic_tiny_tts/export/onnx_infer.py",
+     "size": 12833,
+     "git_sha1": "e8dd0443d979d43b09c18f038746a2ad3c0588de"
+    },
+    {
+     "path": "indic_tiny_tts/frontend/__init__.py",
+     "size": 0,
+     "git_sha1": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+     "path": "indic_tiny_tts/frontend/en_infer.py",
+     "size": 990,
+     "git_sha1": "0480427e79890454b1449c352941a9934c0ab353"
+    },
+    {
+     "path": "indic_tiny_tts/frontend/textproc.py",
+     "size": 9179,
+     "git_sha1": "035623596e8e0e8e81cf0aff8ba26ca4b44da9a5"
+    },
+    {
+     "path": "indic_tiny_tts/frontend/tokenizer.py",
+     "size": 6186,
+     "git_sha1": "64e404f09c3e194f74c0c5191461943216d3ff46"
+    },
+    {
+     "path": "indic_tiny_tts/infer.py",
+     "size": 7773,
+     "git_sha1": "39da9a20ef9df1925c670165dff87cb7eb6647dc"
+    },
+    {
+     "path": "indic_tiny_tts/latency.py",
+     "size": 22574,
+     "git_sha1": "4e3cb3f2857ebeb639fc58168f6899a3df7f7559"
+    },
+    {
+     "path": "indic_tiny_tts/model/__init__.py",
+     "size": 0,
+     "git_sha1": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+     "path": "indic_tiny_tts/model/acoustic.py",
+     "size": 11131,
+     "git_sha1": "6a350d29a2539cdfd68ca6e85ba7c993fd0da48d"
+    },
+    {
+     "path": "indic_tiny_tts/model/mas.py",
+     "size": 9585,
+     "git_sha1": "667e9db91fb1b46786768077a9560f5033ec1764"
+    },
+    {
+     "path": "indic_tiny_tts/model/vocoder.py",
+     "size": 2117,
+     "git_sha1": "1b91171f58527cde4a8d4aa7f0b94bf47e1fcb60"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/LICENSE-indic_numtowords",
+     "size": 1066,
+     "git_sha1": "19c5ff54550610a305bf19843d839b36921d2e25"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/__init__.py",
+     "size": 19342,
+     "git_sha1": "e130250e5a36052e0f0080aed8d3fdd9df529e5d"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_inference_tables.py",
+     "size": 45768,
+     "git_sha1": "0cd21c49c5d95e2688d67f2b428bf04e19959f22"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_lexsrc.py",
+     "size": 4601,
+     "git_sha1": "ef744f3b26578cfb888c77b71324932b53ce76a5"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_number_tables.py",
+     "size": 17932,
+     "git_sha1": "bf8218db8f7bbe625901031cf1927a1b9779d82f"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/NOTICE",
+     "size": 4800,
+     "git_sha1": "badc87c887378925b75867982251c7578f24e37e"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/__init__.py",
+     "size": 266,
+     "git_sha1": "452b0a0e85286c1844cada53e4f108b1ea90732c"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/core.py",
+     "size": 7418,
+     "git_sha1": "b783d9a33c9630270c0be8626b09a116d2a62947"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/letters.py",
+     "size": 11035,
+     "git_sha1": "c416e4aa4c3cd246bb8e36ca179877360c1053f5"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/MANIFEST.json",
+     "size": 3513,
+     "git_sha1": "5383aaeb90ebfdfe40a156309a5f1e2283d412f6"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/as.tsv.gz",
+     "size": 65949,
+     "sha256": "364f37eead6b6d51a8c778abcf7dc64ff216af7dab05dcbe75c965c86378075e"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/bn.tsv.gz",
+     "size": 137172,
+     "sha256": "02a62002750c4da87cc81fda9e57efb49eb9b7b33c76f6d751ec32f47e00f811"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/gu.tsv.gz",
+     "size": 98687,
+     "sha256": "7c1730beb1c1f31d4bd94f987383ea48adeff9bf0f56d075d024b706d86f95a7"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/hi.tsv.gz",
+     "size": 81014,
+     "sha256": "2956d724f6fbd184e02ccf40de46ab9749b4764082c4e3d8570da09714fca4f5"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/kn.tsv.gz",
+     "size": 60831,
+     "sha256": "41f7ce1b102bcd168b192170efac262f2ac38e9d94bc845c5bfd441f77059f8b"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/ml.tsv.gz",
+     "size": 103176,
+     "sha256": "86f1e2c670a3e9da2aa12189bf782cda7f9e7c5061e5585b3dd32c7937b182e9"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/mr.tsv.gz",
+     "size": 99538,
+     "sha256": "274ce93b15b944f3449e7d1a2db7b70476fd2b1943b9c43c664ff5e4e754ca81"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/or.tsv.gz",
+     "size": 63831,
+     "sha256": "4abe03ed360ca7186a4f34fd851b01a32b7490679ac598bf7154afca6ee2d9fc"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/pa.tsv.gz",
+     "size": 76859,
+     "sha256": "d0f44c43fc76d3d3499ae4393085ca99148ca8c818d3ae27865149fdc2294bfe"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/ta.tsv.gz",
+     "size": 104091,
+     "sha256": "c2ca3d4f461ec9c460f76ccf744513227a53302bbd52a95ac65e61efa5259e6f"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/te.tsv.gz",
+     "size": 44176,
+     "sha256": "d43ce588b3f124e538c23f40ec8e59102c4f895e3ff8e89d484d8e1312f1b003"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/rules.py",
+     "size": 10201,
+     "git_sha1": "d1c88cbf5629405a2b937c658089690864f9f70e"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/core.py",
+     "size": 26439,
+     "git_sha1": "e3621c994298042e4d5b6571ef06f396569de3cb"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/en.py",
+     "size": 27597,
+     "git_sha1": "adeb8dfedc38c479db163d3d84c5131c0ae9c4dc"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/inference.py",
+     "size": 46315,
+     "git_sha1": "4511c144653d9d1b64d424c634d3b4fa13baec44"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/latin.py",
+     "size": 44254,
+     "git_sha1": "afc77dbeea21c1ee647f600e01cd5986854a3c87"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/latin_v1.py",
+     "size": 26106,
+     "git_sha1": "31606cc84804b63a7dda1302cd4cafbc3e01534e"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/numbers.py",
+     "size": 37463,
+     "git_sha1": "775e238f10a917e189437c888cbdb47d16d80be6"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/__init__.py",
+     "size": 67,
+     "git_sha1": "8045ee8b56e8be42035ac86e0113cfaf7f82b1fe"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/LICENSE",
+     "size": 1069,
+     "git_sha1": "858018e750da7be7b271bb7307e68d159ed67ef6"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/UPSTREAM.txt",
+     "size": 3658,
+     "git_sha1": "2731fdea83c424b5fe7e99287c34587ac84feb93"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/__init__.py",
+     "size": 75,
+     "git_sha1": "ea69d5b833f52dab0e31093974bc148602ad68ab"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/decoder.py",
+     "size": 13301,
+     "git_sha1": "9c18f339dd42d4274ff7c9e44b54626143d975b4"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/flow_matching.py",
+     "size": 5473,
+     "git_sha1": "ef09c055121a2968ab23221d4a9639af124ed089"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/model_utils.py",
+     "size": 1581,
+     "git_sha1": "defd843ada4bd11ddff101fb120dd199f9154481"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/text_encoder.py",
+     "size": 16036,
+     "git_sha1": "36dda8a13b6f83f2741d66e2b06e055a5b6ca147"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/transformer.py",
+     "size": 17091,
+     "git_sha1": "b6a32883fd644a6bce0339fd781249a2e9694d96"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/vocos/LICENSE",
+     "size": 1069,
+     "git_sha1": "c37bdaf99c6921f5849425d546069e972f52d7fa"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/vocos/UPSTREAM.txt",
+     "size": 1254,
+     "git_sha1": "b624845695faeec7331930a7382427f67029c537"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/vocos/__init__.py",
+     "size": 66,
+     "git_sha1": "148787c8e3133bfc66a637c8ab11b89c74643113"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/vocos/heads.py",
+     "size": 2733,
+     "git_sha1": "1095ff9898e780ab87c82ec12fdc9794486f84b4"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/vocos/models.py",
+     "size": 4673,
+     "git_sha1": "b44a9c9160910b3325a5f6584b1a691d1744c658"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/vocos/modules.py",
+     "size": 7919,
+     "git_sha1": "85c7172556e3f21fffc32b6713df66c2df205732"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/vocos/spectral_ops.py",
+     "size": 3223,
+     "git_sha1": "683ab184dd81beb6dd4135d1d4b92a5c919f5a0a"
+    },
+    {
+     "path": "onnx/flow_decoder.onnx",
+     "size": 19169253,
+     "sha256": "923a0472ec4d4c05c43bfc8ea512f8f762cf447b9f6ce1f01043144e1f6d1252"
+    },
+    {
+     "path": "onnx/onnx_manifest.json",
+     "size": 3117,
+     "git_sha1": "f1fea17c477a398ae3c33be363bafb7348c44989"
+    },
+    {
+     "path": "onnx/text_encoder.onnx",
+     "size": 17695838,
+     "sha256": "38df505ea822800d91a13bdc4a670f81ee964e9e0fe24a705590859fe7cfd08f"
+    },
+    {
+     "path": "onnx/vocoder.onnx",
+     "size": 54150036,
+     "sha256": "44d36238a761750447038895ab194e2378f6f4ba2c2d089a4766fa52810ef353"
+    },
+    {
+     "path": "pyproject.toml",
+     "size": 1025,
+     "git_sha1": "600fd12646d361246b2b33f06b8a96432d934499"
+    }
+   ]
+  },
+  {
+   "id": "tts-telugu",
+   "repo": "sulabhkatiyar/indic-tiny-tts-telugu",
+   "revision": "fb552545f06d76d7b5d6365827b69c0bda465767",
+   "dest": "tts/telugu",
+   "licence": "CC-BY-4.0",
+   "files": [
+    {
+     "path": "MANIFEST.json",
+     "size": 8883,
+     "git_sha1": "8e0a61c705a48d2190232f0ce6f64e01f4a2abb9"
+    },
+    {
+     "path": "config.json",
+     "size": 3216,
+     "git_sha1": "596a6b333377889a7a883e49a580669fae33e970"
+    },
+    {
+     "path": "indic_tiny_tts/__init__.py",
+     "size": 644,
+     "git_sha1": "2a39c9f27c51b166ba59412fb47a07b27d9996f8"
+    },
+    {
+     "path": "indic_tiny_tts/__main__.py",
+     "size": 52,
+     "git_sha1": "7c69d8f9e5913b7c4c28c61426fbfa6180e6d160"
+    },
+    {
+     "path": "indic_tiny_tts/constants.py",
+     "size": 721,
+     "git_sha1": "e5e4db02975b4f2276e3cd614c178fa8f0b563be"
+    },
+    {
+     "path": "indic_tiny_tts/export/__init__.py",
+     "size": 321,
+     "git_sha1": "b6a05b36316d8b6b7d38f69427e3eb724cb4b905"
+    },
+    {
+     "path": "indic_tiny_tts/export/onnx_infer.py",
+     "size": 12834,
+     "git_sha1": "8ad856a6b501600f3fb81483b2036d7b238f7889"
+    },
+    {
+     "path": "indic_tiny_tts/frontend/__init__.py",
+     "size": 0,
+     "git_sha1": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+     "path": "indic_tiny_tts/frontend/en_infer.py",
+     "size": 990,
+     "git_sha1": "0480427e79890454b1449c352941a9934c0ab353"
+    },
+    {
+     "path": "indic_tiny_tts/frontend/textproc.py",
+     "size": 9179,
+     "git_sha1": "035623596e8e0e8e81cf0aff8ba26ca4b44da9a5"
+    },
+    {
+     "path": "indic_tiny_tts/frontend/tokenizer.py",
+     "size": 6186,
+     "git_sha1": "64e404f09c3e194f74c0c5191461943216d3ff46"
+    },
+    {
+     "path": "indic_tiny_tts/infer.py",
+     "size": 7774,
+     "git_sha1": "377d143297c5aa1198b0e85550595f69b47fed35"
+    },
+    {
+     "path": "indic_tiny_tts/latency.py",
+     "size": 22574,
+     "git_sha1": "4e3cb3f2857ebeb639fc58168f6899a3df7f7559"
+    },
+    {
+     "path": "indic_tiny_tts/model/__init__.py",
+     "size": 0,
+     "git_sha1": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+     "path": "indic_tiny_tts/model/acoustic.py",
+     "size": 11131,
+     "git_sha1": "6a350d29a2539cdfd68ca6e85ba7c993fd0da48d"
+    },
+    {
+     "path": "indic_tiny_tts/model/mas.py",
+     "size": 9585,
+     "git_sha1": "667e9db91fb1b46786768077a9560f5033ec1764"
+    },
+    {
+     "path": "indic_tiny_tts/model/vocoder.py",
+     "size": 2117,
+     "git_sha1": "1b91171f58527cde4a8d4aa7f0b94bf47e1fcb60"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/LICENSE-indic_numtowords",
+     "size": 1066,
+     "git_sha1": "19c5ff54550610a305bf19843d839b36921d2e25"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/__init__.py",
+     "size": 19342,
+     "git_sha1": "e130250e5a36052e0f0080aed8d3fdd9df529e5d"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_inference_tables.py",
+     "size": 45768,
+     "git_sha1": "0cd21c49c5d95e2688d67f2b428bf04e19959f22"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_lexsrc.py",
+     "size": 4601,
+     "git_sha1": "ef744f3b26578cfb888c77b71324932b53ce76a5"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_number_tables.py",
+     "size": 17932,
+     "git_sha1": "bf8218db8f7bbe625901031cf1927a1b9779d82f"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/NOTICE",
+     "size": 4800,
+     "git_sha1": "badc87c887378925b75867982251c7578f24e37e"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/__init__.py",
+     "size": 266,
+     "git_sha1": "452b0a0e85286c1844cada53e4f108b1ea90732c"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/core.py",
+     "size": 7418,
+     "git_sha1": "b783d9a33c9630270c0be8626b09a116d2a62947"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/letters.py",
+     "size": 11035,
+     "git_sha1": "c416e4aa4c3cd246bb8e36ca179877360c1053f5"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/MANIFEST.json",
+     "size": 3513,
+     "git_sha1": "5383aaeb90ebfdfe40a156309a5f1e2283d412f6"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/as.tsv.gz",
+     "size": 65949,
+     "sha256": "364f37eead6b6d51a8c778abcf7dc64ff216af7dab05dcbe75c965c86378075e"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/bn.tsv.gz",
+     "size": 137172,
+     "sha256": "02a62002750c4da87cc81fda9e57efb49eb9b7b33c76f6d751ec32f47e00f811"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/gu.tsv.gz",
+     "size": 98687,
+     "sha256": "7c1730beb1c1f31d4bd94f987383ea48adeff9bf0f56d075d024b706d86f95a7"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/hi.tsv.gz",
+     "size": 81014,
+     "sha256": "2956d724f6fbd184e02ccf40de46ab9749b4764082c4e3d8570da09714fca4f5"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/kn.tsv.gz",
+     "size": 60831,
+     "sha256": "41f7ce1b102bcd168b192170efac262f2ac38e9d94bc845c5bfd441f77059f8b"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/ml.tsv.gz",
+     "size": 103176,
+     "sha256": "86f1e2c670a3e9da2aa12189bf782cda7f9e7c5061e5585b3dd32c7937b182e9"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/mr.tsv.gz",
+     "size": 99538,
+     "sha256": "274ce93b15b944f3449e7d1a2db7b70476fd2b1943b9c43c664ff5e4e754ca81"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/or.tsv.gz",
+     "size": 63831,
+     "sha256": "4abe03ed360ca7186a4f34fd851b01a32b7490679ac598bf7154afca6ee2d9fc"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/pa.tsv.gz",
+     "size": 76859,
+     "sha256": "d0f44c43fc76d3d3499ae4393085ca99148ca8c818d3ae27865149fdc2294bfe"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/ta.tsv.gz",
+     "size": 104091,
+     "sha256": "c2ca3d4f461ec9c460f76ccf744513227a53302bbd52a95ac65e61efa5259e6f"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/lexicon/te.tsv.gz",
+     "size": 44176,
+     "sha256": "d43ce588b3f124e538c23f40ec8e59102c4f895e3ff8e89d484d8e1312f1b003"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/_translit/rules.py",
+     "size": 10201,
+     "git_sha1": "d1c88cbf5629405a2b937c658089690864f9f70e"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/core.py",
+     "size": 26439,
+     "git_sha1": "e3621c994298042e4d5b6571ef06f396569de3cb"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/en.py",
+     "size": 27597,
+     "git_sha1": "adeb8dfedc38c479db163d3d84c5131c0ae9c4dc"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/inference.py",
+     "size": 46315,
+     "git_sha1": "4511c144653d9d1b64d424c634d3b4fa13baec44"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/latin.py",
+     "size": 44254,
+     "git_sha1": "afc77dbeea21c1ee647f600e01cd5986854a3c87"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/latin_v1.py",
+     "size": 26106,
+     "git_sha1": "31606cc84804b63a7dda1302cd4cafbc3e01534e"
+    },
+    {
+     "path": "indic_tiny_tts/textnorm/numbers.py",
+     "size": 37463,
+     "git_sha1": "775e238f10a917e189437c888cbdb47d16d80be6"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/__init__.py",
+     "size": 67,
+     "git_sha1": "8045ee8b56e8be42035ac86e0113cfaf7f82b1fe"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/LICENSE",
+     "size": 1069,
+     "git_sha1": "858018e750da7be7b271bb7307e68d159ed67ef6"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/UPSTREAM.txt",
+     "size": 3658,
+     "git_sha1": "2731fdea83c424b5fe7e99287c34587ac84feb93"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/__init__.py",
+     "size": 75,
+     "git_sha1": "ea69d5b833f52dab0e31093974bc148602ad68ab"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/decoder.py",
+     "size": 13301,
+     "git_sha1": "9c18f339dd42d4274ff7c9e44b54626143d975b4"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/flow_matching.py",
+     "size": 5473,
+     "git_sha1": "ef09c055121a2968ab23221d4a9639af124ed089"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/model_utils.py",
+     "size": 1581,
+     "git_sha1": "defd843ada4bd11ddff101fb120dd199f9154481"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/text_encoder.py",
+     "size": 16036,
+     "git_sha1": "36dda8a13b6f83f2741d66e2b06e055a5b6ca147"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/matcha/transformer.py",
+     "size": 17091,
+     "git_sha1": "b6a32883fd644a6bce0339fd781249a2e9694d96"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/vocos/LICENSE",
+     "size": 1069,
+     "git_sha1": "c37bdaf99c6921f5849425d546069e972f52d7fa"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/vocos/UPSTREAM.txt",
+     "size": 1254,
+     "git_sha1": "b624845695faeec7331930a7382427f67029c537"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/vocos/__init__.py",
+     "size": 66,
+     "git_sha1": "148787c8e3133bfc66a637c8ab11b89c74643113"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/vocos/heads.py",
+     "size": 2733,
+     "git_sha1": "1095ff9898e780ab87c82ec12fdc9794486f84b4"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/vocos/models.py",
+     "size": 4673,
+     "git_sha1": "b44a9c9160910b3325a5f6584b1a691d1744c658"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/vocos/modules.py",
+     "size": 7919,
+     "git_sha1": "85c7172556e3f21fffc32b6713df66c2df205732"
+    },
+    {
+     "path": "indic_tiny_tts/vendor/vocos/spectral_ops.py",
+     "size": 3223,
+     "git_sha1": "683ab184dd81beb6dd4135d1d4b92a5c919f5a0a"
+    },
+    {
+     "path": "onnx/flow_decoder.onnx",
+     "size": 19169253,
+     "sha256": "a523c39fe6b5df3a8cc76953fce9572ea6b7d3b8677d9232a4d5968fec75c40d"
+    },
+    {
+     "path": "onnx/onnx_manifest.json",
+     "size": 3114,
+     "git_sha1": "d0ad6eb38e04497b1569371e613d742b18218f7b"
+    },
+    {
+     "path": "onnx/text_encoder.onnx",
+     "size": 17692254,
+     "sha256": "728d9c2529e00d30de480c598369fad24919f83cd0ac44994a64724bbd3e3839"
+    },
+    {
+     "path": "onnx/vocoder.onnx",
+     "size": 54150036,
+     "sha256": "44d36238a761750447038895ab194e2378f6f4ba2c2d089a4766fa52810ef353"
+    },
+    {
+     "path": "pyproject.toml",
+     "size": 1025,
+     "git_sha1": "600fd12646d361246b2b33f06b8a96432d934499"
+    }
+   ]
+  }
+ ]
+}
