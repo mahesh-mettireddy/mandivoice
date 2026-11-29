@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
+from datetime import timedelta
 from typing import Iterator
 
 from fastapi import HTTPException, Request
@@ -38,7 +39,8 @@ def session_row(conn, request: Request):
         return None
     th = hashlib.sha256(tok.encode()).hexdigest()
     row = conn.execute("SELECT s.*, u.handle, u.display_name, u.preferred_lang, u.state, u.district, u.contact_phone FROM sessions s "
-                       "JOIN users u ON u.id = s.user_id WHERE s.token_hash=? AND s.expires_at > ?", (th, clock.iso())).fetchone()
+                       "JOIN users u ON u.id = s.user_id WHERE s.token_hash=? AND s.expires_at > ? AND s.last_seen_at > ?",
+                       (th, clock.iso(), clock.iso(clock.now() - timedelta(hours=12)))).fetchone()
     return row
 
 

@@ -75,8 +75,84 @@ def error_reply(code: str, lang: str, *, commodity: str | None = None, extra: di
     return _r("error_generic", lang, {})
 
 
+def listing_reply(res: dict[str, Any], lang: str) -> list[Reply]:
+    com = i18n.local_commodity(res["commodity"], lang)
+
+    def p(speech: bool) -> dict[str, Any]:
+        d = {"qty": i18n.qty(res["quantity_total_g"], lang, speech), "commodity": com}
+        if res.get("ask_price_paise_per_kg"):
+            d["price"] = i18n.money(res["ask_price_paise_per_kg"], lang, speech)
+            d["total"] = i18n.money(res["total_value_paise"] or 0, lang, speech)
+        return d
+    card = {"type": "listing", "data": res}
+    if res.get("ask_price_paise_per_kg"):
+        out = [_r("draft_ready", lang, p(False), p(True), [card])]
+        w = res.get("price_warning")
+        if w and w["code"] == "out_of_band":
+            med = res["reference_paise_per_kg"]
+            out.append(_r("price_warning", lang, {"median": i18n.money(med, lang)}, {"median": i18n.money(med, lang, True)}))
+        elif w and w["code"] == "no_reference":
+            out.append(_r("no_reference", lang, {}))
+        return out
+    return [_r("draft_saved", lang, p(False), p(True), [card])]
+
+
+def requirement_reply(res: dict[str, Any], lang: str) -> list[Reply]:
+    def p(speech: bool) -> dict[str, Any]:
+        return {"qty": i18n.qty(res["quantity_required_g"], lang, speech), "commodity": i18n.local_commodity(res["commodity"], lang)}
+    return [_r("requirement_draft", lang, p(False), p(True), [{"type": "requirement", "data": res}])]
+
+
+def proposal_reply(prop: dict[str, Any], lang: str) -> list[Reply]:
+    card = prop["card"]
+    d = card["data"]["summary"]
+    kind = d.get("kind")
+
+    def p(speech: bool) -> dict[str, Any]:
+        if kind == "offer":
+            return {"qty": i18n.qty(d["quantity_g"], lang, speech), "price": i18n.money(d["price_paise_per_kg"], lang, speech), "total": i18n.money(d["total_paise"], lang, speech)}
+        if kind == "trade":
+            t = d["terms"]
+            return {"qty": i18n.qty(t["quantity_g"], lang, speech), "commodity": i18n.local_commodity(t["commodity"], lang),
+                    "price": i18n.money(t["price_paise_per_kg"], lang, speech), "total": i18n.money(t["total_paise"], lang, speech)}
+        return {}
+    tid = {"offer": "offer_draft", "trade": "trade_review"}.get(kind, "approval_needed")
+    return [_r(tid, lang, p(False), p(True), [card])]
+
+
+def match_reply(res: dict[str, Any], lang: str, commodity: str) -> list[Reply]:
+    cands = res["candidates"]
+    com = i18n.local_commodity(commodity, lang)
+    if not cands:
+        tid = "only_own" if res.get("only_own_match") else "no_sellers"
+        return [_r(tid, lang, {"commodity": com}, None, [{"type": "empty_market", "data": {"commodity": commodity}}])]
+    best = cands[0]
+
+    def p(speech: bool) -> dict[str, Any]:
+        place = i18n.local_place(best["state"], best["district"], lang)
+        return {"n": len(cands), "commodity": com, "qty": i18n.qty(best["available_g"], lang, speech), "price": i18n.money(best["ask_price_paise_per_kg"], lang, speech), "place": place}
+    return [_r("match_summary", lang, p(False), p(True), [{"type": "match", "data": c} for c in cands[:5]])]
+
+
+def history_reply(res: dict[str, Any], lang: str) -> list[Reply]:
+    ts = res["trades"]
+    if not ts:
+        return [_r("history_empty", lang, {})]
+    last = ts[0]["terms"]
+
+    def p(speech: bool) -> dict[str, Any]:
+        return {"n": len(ts), "qty": i18n.qty(last["quantity_g"], lang, speech), "commodity": i18n.local_commodity(last["commodity"], lang), "price": i18n.money(last["price_paise_per_kg"], lang, speech)}
+    return [_r("history_summary", lang, p(False), p(True), [{"type": "history", "data": {"trades": ts}}])]
+
+
 def ask_reply(n: NeedsInput, lang: str, ctx: dict[str, Any]) -> Reply:
     s = n.slot
+    if s == "no_candidates":
+        return _r("no_candidates", lang, {})
+    if s == "no_open_offer":
+        return _r("no_open_offer", lang, {})
+    if s == "listing_first":
+        return _r("need_listing_first", lang, {})
     com = i18n.local_commodity(ctx.get("commodity") or "", lang) if ctx.get("commodity") else ""
     if s == "commodity":
         return _r("ask_commodity", lang, {})

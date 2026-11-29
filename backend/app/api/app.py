@@ -26,6 +26,8 @@ from ..tools.registry import Caller, run_tool
 from ..voice.asr import AsrBadAudio, AsrBusy, AsrProvider
 from ..voice.tts import TtsBusy, TtsProvider, TtsUnavailable
 from . import deps
+from .auth_routes import me_router, router as auth_router
+from .deal_routes import router as deal_router
 from .deps import caller_from, client_ip, domain_http, get_conn
 
 asr = AsrProvider()
@@ -37,7 +39,20 @@ SECURITY_HEADERS = {
 }
 
 
+def _warm_llm() -> None:
+    """Prime the llama.cpp prompt cache with the static few-shot prefix so the first user turn is fast."""
+    for _ in range(90):
+        if planner.llm_ready(force=True):
+            try:
+                planner.llm_choose("warm up", False, False, False, [], ["get_market_prices", "ask", "respond"], visitor=False)
+            except Exception:  # noqa: BLE001
+                pass
+            return
+        time.sleep(2)
+
+
 def _background_start() -> None:
+    threading.Thread(target=_warm_llm, daemon=True).start()
     try:
         if asr.available():
             asr.load()
@@ -119,6 +134,11 @@ async def guard(request: Request, call_next):
     for k, v in SECURITY_HEADERS.items():
         response.headers.setdefault(k, v)
     return response
+
+
+app.include_router(auth_router)
+app.include_router(me_router)
+app.include_router(deal_router)
 
 
 @app.exception_handler(DomainError)

@@ -47,6 +47,16 @@ def tx(c: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
         c.execute("COMMIT")
 
 
+@contextmanager
+def atomic(c: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
+    """Join the caller's transaction if one is open, otherwise start one (BEGIN IMMEDIATE)."""
+    if c.in_transaction:
+        yield c
+    else:
+        with tx(c):
+            yield c
+
+
 def migrate(c: sqlite3.Connection) -> None:
     c.execute("CREATE TABLE IF NOT EXISTS schema_migrations(name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)")
     done = {r["name"] for r in c.execute("SELECT name FROM schema_migrations")}

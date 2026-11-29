@@ -11,9 +11,8 @@ from typing import Any
 
 from .. import clock, db as dbm
 from ..config import settings
-from ..domain.units import DomainError
-from ..tools import market_tools  # noqa: F401  (registers tools)
-from ..tools.registry import REGISTRY, Caller, run_tool
+from ..tools import deal_tools, market_tools  # noqa: F401  (registers tools)
+from ..tools.registry import REGISTRY, Caller
 from . import actions, composer, planner
 from .actions import BUILDERS, NeedsInput, missing_slot
 from .composer import Reply
@@ -23,20 +22,28 @@ NEEDS_INPUT = {"COMMODITY_AMBIGUOUS", "COMMODITY_UNKNOWN", "PLACE_AMBIGUOUS", "U
                "PRICE_OUT_OF_RANGE", "NUMBER_NOT_GROUNDED", "PRICE_UNIT_MISSING", "VALIDATION_FAILED", "PRECONDITION_FAILED"}
 
 
-def stateguard(caller: Caller, f: Facts, done: list[str]) -> list[str]:
-    """Legal actions for the current caller and workflow state (design §4.4). SYSTEM tools are never offered."""
+def stateguard(conn: sqlite3.Connection, caller: Caller, f: Facts, done: list[str]) -> list[str]:
+    """Legal actions for the caller and workflow state (design §4.4). SYSTEM tools are never offered (R-AGT-04.2)."""
     allowed = ["get_market_prices"]
     if not f.slots.get("commodity") and not f.commodity_options:
         allowed.append("search_markets")
     if caller.authenticated:
-        for name in ("create_listing", "search_sellers", "get_trade_history", "create_purchase_requirement"):
-            if name in REGISTRY and name in BUILDERS:
-                allowed.append(name)
-        # actions that need an existing id are offered only when that state exists (extended per slice in actions.py)
-        for name, cond in actions.STATE_CONDITIONS.items():
-            if name in REGISTRY and name in BUILDERS and cond(f):
-                allowed.append(name)
-    return allowed + ["ask", "respond"]
+        allowed += [n for n in actions.ALWAYS_FOR_USERS if n in REGISTRY and n in BUILDERS]
+        allowed += [n for n, cond in actions.STATE_CONDITIONS.items() if n in REGISTRY and n in BUILDERS and cond(conn, caller, f)]
+    return [a for a in allowed if REGISTRY[a].kind != "SYSTEM"] + ["ask", "respond"]
+
+
+def _guard(action: str, f: Facts, caller: Caller, done: list[str], allowed: list[str]) -> str:
+    """Deterministic workflow rules applied to the model's choice (design §4.4, R-AGT-08.2). They never add authority."""
+    s = f.slots
+    # a spoken correction updates the draft before anything is published
+    if action == "publish_listing" and (f.new_quantity or f.new_price) and "create_listing" not in done and "create_listing" in allowed:
+        return "create_listing"
+    # a sell draft without a price is preceded by a market lookup so the user hears a reference price
+    if action == "create_listing" and not s.get("price_paise_per_kg") and not s.get("last_median") and s.get("commodity") \
+            and "get_market_prices" not in done and "get_market_prices" in allowed:
+        return "get_market_prices"
+    return action
 
 
 def _trace_rows(conn: sqlite3.Connection, turn_id: str) -> list[dict[str, Any]]:
@@ -57,25 +64,29 @@ def run_turn(conn: sqlite3.Connection, caller: Caller, *, text: str, lang: str, 
     ask: NeedsInput | None = None
     goal = s.get("goal")
     err_reply: Reply | None = None
-    llm_down = False
-    busy = False
+    llm_down = busy = False
 
     for step in range(settings.max_tool_calls + 2):
         if time.time() - t_start > settings.turn_seconds:
             break
-        allowed = stateguard(caller, f, done)
+        allowed = stateguard(conn, caller, f, done)
         crop, qty, price = bool(s.get("commodity")), bool(s.get("quantity_g")), bool(s.get("price_paise_per_kg"))
         try:
             if not planner.llm_ready():
                 raise planner.LlmUnavailable("not_ready")
-            choice = planner.llm_choose(f.text, crop, qty, price, done, allowed, visitor=not caller.authenticated)
+            choice = planner.llm_choose(f.text, crop, qty, price, done, [a for a in allowed if a not in done or a in ("ask", "respond")], visitor=not caller.authenticated)
         except planner.LlmBusy:
             busy = True
             break
         except planner.LlmUnavailable:
             llm_down = True
             choice = planner.rules_choose(f.text, crop, done, allowed)
-        plan_trace.append({"step": step + 1, "planner": choice.source, "goal": choice.goal, "action": choice.action, "ms": choice.ms})
+        action = _guard(choice.action, f, caller, done, allowed)
+        if action != choice.action:
+            plan_trace.append({"step": step + 1, "planner": "guard", "goal": choice.goal, "action": action, "ms": 0, "was": choice.action})
+            choice = planner.Choice(choice.goal, action, "guard")
+        else:
+            plan_trace.append({"step": step + 1, "planner": choice.source, "goal": choice.goal, "action": choice.action, "ms": choice.ms})
         if choice.goal != "other" or not goal:
             goal = choice.goal
         if choice.action == "respond":
@@ -90,11 +101,16 @@ def run_turn(conn: sqlite3.Connection, caller: Caller, *, text: str, lang: str, 
         except NeedsInput as n:
             ask = n
             break
-        res = run_tool(conn, caller, choice.action, args, conversation_id=cid, turn_id=turn_id)
+        res = actions.execute(conn, caller, choice.action, args, conversation_id=cid, turn_id=turn_id)
         done.append(choice.action)
         runs.append((choice.action, res))
         if res["ok"]:
             actions.after(choice.action, res["result"], f)
+            if choice.action in ("create_listing", "create_purchase_requirement") and res["result"].get("missing_fields"):
+                ask = missing_slot("sell", f, caller) or NeedsInput("price")
+                break
+            if choice.action in actions.TERMINAL or goal == "price" or not caller.authenticated:
+                break  # a finished action answers the question; no further planning call needed
             continue
         code = res["error"]["code"]
         if code in NEEDS_INPUT:
@@ -113,7 +129,6 @@ def run_turn(conn: sqlite3.Connection, caller: Caller, *, text: str, lang: str, 
     if err_reply:
         replies.append(err_reply)
     if not busy and err_reply is None and ask is None and not runs and not replies:
-        # nothing executed: if the goal needs a missing slot ask for it, otherwise explain what the assistant can do
         ask = missing_slot(goal, f, caller) if goal in ("price", "sell", "buy") else None
     if ask is not None:
         s["awaiting"] = ask.slot
@@ -146,4 +161,4 @@ def run_turn(conn: sqlite3.Connection, caller: Caller, *, text: str, lang: str, 
             "llm_available": not llm_down}
 
 
-__all__ = ["run_turn", "stateguard", "DomainError"]
+__all__ = ["run_turn", "stateguard", "Facts"]
