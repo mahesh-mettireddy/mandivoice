@@ -30,8 +30,7 @@ from .auth_routes import me_router, router as auth_router
 from .deal_routes import router as deal_router
 from .deps import caller_from, client_ip, domain_http, get_conn
 
-asr = AsrProvider()
-tts = TtsProvider()
+from ..voice.engine import asr, tts  # noqa: E402
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
     "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; "

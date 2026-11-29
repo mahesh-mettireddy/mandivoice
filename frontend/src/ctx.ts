@@ -1,10 +1,12 @@
 import { createContext, useContext } from "react";
-import type { LangInfo, Me, Readiness } from "./types";
+import type { Card, LangInfo, Me, Readiness } from "./types";
 import { tr, type Key } from "./i18n";
 
+export interface Announcement { id: string; text: string; cards: Card[]; has_speech: boolean }
 export interface AppCtx {
   lang: string; setLang: (l: string) => void; languages: LangInfo[]; readiness: Readiness | null;
   me: Me; refreshMe: () => Promise<void>; t: (k: Key) => string; go: (tab: string) => void;
+  inbox: any; refreshInbox: () => void; takeAnnouncements: () => Announcement[]; announceTick: number;
 }
 export const Ctx = createContext<AppCtx>(null as unknown as AppCtx);
 export const useApp = () => useContext(Ctx);

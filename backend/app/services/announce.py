@@ -77,10 +77,10 @@ def trade_committed(conn: sqlite3.Connection, trade_id: str) -> None:
     if not t:
         return
     terms = json.loads(t["terms_json"])
-    rec = conn.execute("SELECT receipt_no FROM receipts WHERE trade_id=?", (trade_id,)).fetchone()
+    rec = conn.execute("SELECT id, receipt_no FROM receipts WHERE trade_id=?", (trade_id,)).fetchone()
     for uid in (t["seller_id"], t["buyer_id"]):
         say(conn, uid, "trade_committed", lambda lg, sp: {**_terms_params(terms, lg, sp), "receipt": rec["receipt_no"]},
-            cards=[{"type": "receipt_link", "data": {"trade_id": trade_id, "receipt_no": rec["receipt_no"]}}])
+            cards=[{"type": "receipt_link", "data": {"receipt_id": rec["id"], "receipt_no": rec["receipt_no"]}}])
 
 
 def trade_cancelled_for_other(conn: sqlite3.Connection, trade_id: str, actor: str) -> None:

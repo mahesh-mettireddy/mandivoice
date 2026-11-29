@@ -8,7 +8,7 @@ import type { ChatMsg, TurnOut } from "../types";
 type Phase = "idle" | "listening" | "processing" | "speaking";
 
 export default function Talk() {
-  const { lang, t, me, readiness } = useApp();
+  const { lang, t, me, readiness, takeAnnouncements, announceTick, refreshInbox } = useApp();
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
   const [conv, setConv] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -27,6 +27,13 @@ export default function Talk() {
     const id = window.setTimeout(() => setSlow(true), 5000);
     return () => window.clearTimeout(id);
   }, [busy]);
+
+  useEffect(() => {
+    const items = takeAnnouncements();
+    if (!items.length) return;
+    setMsgs((m) => [...m, ...items.map((r) => ({ id: r.id, role: "assistant" as const, text: r.text, cards: r.cards, hasSpeech: r.has_speech }))]);
+    void player.play(items.filter((r) => r.has_speech).map((r) => ({ id: r.id, text: r.text })));
+  }, [announceTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sendTurn = useCallback(async (q: string, source: "voice" | "text", lowConf = false) => {
     const clean = q.trim();
@@ -106,7 +113,7 @@ export default function Talk() {
               {m.role === "user" && (
                 <button className="mt-1 min-h-12 rounded-lg px-2 text-sm underline" onClick={() => setText(m.text)}>{t("edit_resend")}</button>
               )}
-              {m.cards?.map((c, i) => <div key={i} className="mt-2 text-ink"><CardView card={c} /></div>)}
+              {m.cards?.map((c, i) => <div key={i} className="mt-2 text-ink"><CardView card={c} onChanged={refreshInbox} /></div>)}
               {m.role === "assistant" && (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   {m.hasSpeech && (

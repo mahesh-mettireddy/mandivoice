@@ -8,7 +8,7 @@ import hmac
 import json
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from .. import clock, db as dbm, i18n
@@ -251,6 +251,35 @@ def receipt(rid: str, request: Request, conn=Depends(get_conn)) -> Any:
     from fastapi.responses import JSONResponse
     c = user_ctx(request, conn)
     return JSONResponse(trades.receipt_view(conn, c.user_id or "", rid), headers={"Cache-Control": "no-store"})
+
+
+@router.post("/approvals/{pid}/speech")
+def approval_speech(pid: str, request: Request, conn=Depends(get_conn)) -> Response:
+    """Spoken reading of an approval card in the user's language, rendered from the stored terms (R-UI-03.3)."""
+    from ..agent.composer import proposal_reply
+    from ..voice.engine import tts
+    from ..voice.tts import TtsBusy, TtsUnavailable
+    c = user_ctx(request, conn)
+    card = proposals.approval_card(conn, c.user_id or "", pid)
+    lang = c.language if c.language in i18n.LANGS else "en"
+    reply = proposal_reply({"card": card}, lang)[0]
+    try:
+        wav = tts.synthesize(reply.speech_text, lang)
+    except (TtsUnavailable, TtsBusy):
+        raise HTTPException(503, {"error": {"code": "TTS_NOT_READY", "message": "voice not ready"}})
+    return Response(wav, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/places")
+def places(lang: str = "en") -> list[dict[str, Any]]:
+    from ..domain.resolve import _geo
+    g = _geo()
+    key = lang if lang in ("hi", "te") else "en"
+    out = []
+    for s in g["states"]:
+        ds = [{"name": d["name"], "local": (d.get(key) or d["en"])[0].title() if key == "en" else d[key][0]} for d in g["districts"] if d["state"] == s["name"]]
+        out.append({"name": s["name"], "local": (s.get(key) or s["en"])[0].title() if key == "en" else s[key][0], "districts": ds})
+    return out
 
 
 _ = i18n
