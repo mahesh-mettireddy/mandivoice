@@ -1,0 +1,53 @@
+# Canonical names are Agmarknet spellings (checked against api.dharun.dev/v1/mandi/commodities on 2026-11-29).
+# Aliases are language resources, not commercial data (R-DATA-08.3). Telugu and Hindi need fluent-speaker review.
+- {name: Tomato, en: [tomato, tomatoes], hi: [टमाटर, टमाटो], te: [టమాటా, టమోటా, టొమాటో, టమాట]}
+- {name: Onion, en: [onion, onions], hi: [प्याज, प्याज़], te: [ఉల్లిపాయ, ఉల్లిపాయలు, ఉల్లి]}
+- {name: Potato, en: [potato, potatoes], hi: [आलू], te: [బంగాళాదుంప, బంగాళదుంప, ఆలుగడ్డ, బంగాళా దుంపలు]}
+- {name: Green Chilli, en: [green chilli, green chillies, green chili, chilli, chillies, chili], hi: [हरी मिर्च, मिर्च], te: [పచ్చిమిర్చి, పచ్చి మిరపకాయ, మిర్చి, మిరపకాయ]}
+- {name: Bitter gourd, en: [bitter gourd, karela], hi: [करेला], te: [కాకరకాయ, కాకర]}
+- {name: Brinjal, en: [brinjal, eggplant, aubergine, baingan], hi: [बैंगन, बैगन], te: [వంకాయ, వంకాయలు]}
+- {name: Bhindi(Ladies Finger), en: [okra, ladies finger, lady finger, bhindi], hi: [भिंडी, भिण्डी], te: [బెండకాయ, బెండకాయలు]}
+- {name: Bottle gourd, en: [bottle gourd, lauki], hi: [लौकी, घिया], te: [సొరకాయ]}
+- {name: Banana, en: [banana, bananas, ripe banana], hi: [केला, केले], te: [అరటి పండు, అరటిపండు, అరటి]}
+- {name: Banana - Green, en: [green banana, raw banana], hi: [कच्चा केला], te: [అరటికాయ, పచ్చి అరటి]}
+- {name: Cabbage, en: [cabbage], hi: [पत्ता गोभी, बंदगोभी, पत्तागोभी], te: [క్యాబేజీ, కాబేజీ, క్యాబేజి]}
+- {name: Pumpkin, en: [pumpkin], hi: [कद्दू, कद्दु], te: [గుమ్మడికాయ, గుమ్మడి]}
+- {name: Raddish, en: [radish, raddish, mooli], hi: [मूली], te: [ముల్లంగి]}
+- {name: Cauliflower, en: [cauliflower], hi: [फूलगोभी, फूल गोभी], te: [కాలీఫ్లవర్, కాలిఫ్లవర్]}
+- {name: Cluster beans, en: [cluster beans, guar], hi: [ग्वार फली, गवार फली, ग्वार], te: [గోరుచిక్కుడు, గోరు చిక్కుడు]}
+- {name: Coriander(Leaves), en: [coriander, coriander leaves, cilantro], hi: [धनिया, हरा धनिया], te: [కొత్తిమీర]}
+- {name: Coconut, en: [coconut, coconuts], hi: [नारियल], te: [కొబ్బరి, కొబ్బరికాయ, కొబ్బరికాయలు]}
+- {name: Carrot, en: [carrot, carrots], hi: [गाजर], te: [క్యారెట్, క్యారట్, కారెట్]}
+- {name: Mint(Pudina), en: [mint, pudina], hi: [पुदीना], te: [పుదీనా]}
+- {name: Drumstick, en: [drumstick, drumsticks], hi: [सहजन, सहजना], te: [మునగకాయ, మునక్కాయ, మునగకాయలు]}
+- {name: Ginger(Green), en: [ginger, green ginger], hi: [अदरक], te: [అల్లం]}
+- {name: Beetroot, en: [beetroot, beet root], hi: [चुकंदर, चुकन्दर], te: [బీట్‌రూట్, బీట్రూట్]}
+- {name: Lemon, en: [lemon, lemons], hi: [नींबू, नीबू], te: [నిమ్మకాయ, నిమ్మకాయలు, నిమ్మ]}
+- {name: Papaya, en: [papaya], hi: [पपीता], te: [బొప్పాయి]}
+- {name: Paddy(Common), en: [paddy, rice paddy], hi: [धान], te: [వరి, ధాన్యం, వడ్లు]}
+- {name: Beans, en: [beans, french beans], hi: [बीन्स, फ्रेंच बीन्स, फलियां], te: [బీన్స్, చిక్కుడు కాయ]}
+- {name: Cucumbar(Kheera), en: [cucumber, kheera], hi: [खीरा, ककड़ी], te: [దోసకాయ, కీర దోస]}
+- {name: Guava, en: [guava], hi: [अमरूद], te: [జామ, జామకాయ, జామపండు]}
+- {name: Garlic, en: [garlic], hi: [लहसुन], te: [వెల్లుల్లి]}
+- {name: Mango(Raw-Ripe), en: [mango, mangoes, raw mango], hi: [आम], te: [మామిడి, మామిడికాయ, మామిడి పండు]}
+- {name: Sweet Potato, en: [sweet potato], hi: [शकरकंद, शकरकन्द], te: [చిలగడదుంప, చిలగడ దుంప]}
+- {name: Capsicum, en: [capsicum, bell pepper], hi: [शिमला मिर्च], te: [క్యాప్సికమ్, బెంగళూరు మిర్చి, కాప్సికం]}
+- {name: Wheat, en: [wheat], hi: [गेहूं, गेहूँ, गेहुं], te: [గోధుమ, గోధుమలు]}
+- {name: Groundnut, en: [groundnut, peanut, peanuts], hi: [मूंगफली], te: [వేరుశనగ, వేరుశెనగ]}
+- {name: Maize, en: [maize, corn], hi: [मक्का, मकई], te: [మొక్కజొన్న, మొక్కజొన్నలు]}
+- {name: Green Peas, en: [green peas, peas], hi: [मटर, हरी मटर], te: [బఠాణీ, బటాణీ]}
+- {name: Pomegranate, en: [pomegranate], hi: [अनार], te: [దానిమ్మ]}
+- {name: Cotton, en: [cotton], hi: [कपास], te: [పత్తి]}
+- {name: Apple, en: [apple, apples], hi: [सेब], te: [ఆపిల్, యాపిల్]}
+- {name: Orange, en: [orange, oranges], hi: [संतरा], te: [నారింజ, ఆరెంజ్, కమలా]}
+- {name: Grapes, en: [grapes], hi: [अंगूर], te: [ద్రాక్ష]}
+- {name: Soyabean, en: [soybean, soyabean, soya], hi: [सोयाबीन], te: [సోయాబీన్, సోయా]}
+- {name: Water Melon, en: [watermelon, water melon], hi: [तरबूज], te: [పుచ్చకాయ]}
+- {name: Bajra(Pearl Millet/Cumbu), en: [bajra, pearl millet], hi: [बाजरा], te: [సజ్జలు, సజ్జ]}
+- {name: Mustard, en: [mustard], hi: [सरसों], te: [ఆవాలు, ఆవ]}
+- {name: Bengal Gram(Gram)(Whole), en: [bengal gram, chickpea, chana, gram], hi: [चना, चने], te: [శనగలు, సెనగలు, శెనగ]}
+- {name: Spinach, en: [spinach], hi: [पालक], te: [పాలకూర]}
+- {name: Tamarind Fruit, en: [tamarind], hi: [इमली], te: [చింతపండు, చింత పండు]}
+- {name: Pineapple, en: [pineapple], hi: [अनानास], te: [అనాస, పైనాపిల్]}
+- {name: Sweet Corn, en: [sweet corn], hi: [स्वीट कॉर्न], te: [స్వీట్ కార్న్]}
+- {name: Amaranthus, en: [amaranth, amaranthus], hi: [चौलाई], te: [తోటకూర]}

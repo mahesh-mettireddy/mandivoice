@@ -1,0 +1,55 @@
+# Spoken-place resolution. Canonical names follow the provider's state/district spellings (R-DATA-09).
+# Metro groups let a Hyderabad question use neighbouring-district markets (R-DATA-07.1).
+states:
+  - {name: Telangana, en: [telangana], hi: [तेलंगाना], te: [తెలంగాణ]}
+  - {name: Andhra Pradesh, en: [andhra pradesh, andhra], hi: [आंध्र प्रदेश, आंध्र], te: [ఆంధ్రప్రదేశ్, ఆంధ్ర ప్రదేశ్, ఆంధ్ర]}
+  - {name: Karnataka, en: [karnataka], hi: [कर्नाटक], te: [కర్ణాటక]}
+  - {name: Maharashtra, en: [maharashtra], hi: [महाराष्ट्र], te: [మహారాష్ట్ర]}
+  - {name: Tamil Nadu, en: [tamil nadu], hi: [तमिलनाडु, तमिल नाडु], te: [తమిళనాడు]}
+  - {name: Kerala, en: [kerala], hi: [केरल], te: [కేరళ]}
+  - {name: Uttar Pradesh, en: [uttar pradesh], hi: [उत्तर प्रदेश], te: [ఉత్తర ప్రదేశ్]}
+  - {name: Madhya Pradesh, en: [madhya pradesh], hi: [मध्य प्रदेश], te: [మధ్యప్రదేశ్]}
+  - {name: Punjab, en: [punjab], hi: [पंजाब], te: [పంజాబ్]}
+  - {name: Haryana, en: [haryana], hi: [हरियाणा], te: [హర్యానా]}
+  - {name: Gujarat, en: [gujarat], hi: [गुजरात], te: [గుజరాత్]}
+  - {name: Rajasthan, en: [rajasthan], hi: [राजस्थान], te: [రాజస్థాన్]}
+  - {name: West Bengal, en: [west bengal], hi: [पश्चिम बंगाल], te: [పశ్చిమ బెంగాల్]}
+  - {name: Bihar, en: [bihar], hi: [बिहार], te: [బీహార్]}
+  - {name: Odisha, en: [odisha, orissa], hi: [ओडिशा, उड़ीसा], te: [ఒడిశా]}
+districts:
+  - {state: Telangana, name: Hyderabad, en: [hyderabad, secunderabad], hi: [हैदराबाद, सिकंदराबाद], te: [హైదరాబాద్, సికింద్రాబాద్, హైదరాబాదు]}
+  - {state: Telangana, name: Ranga Reddy, en: [ranga reddy, rangareddy], hi: [रंगारेड्डी, रंगा रेड्डी], te: [రంగారెడ్డి, రంగా రెడ్డి]}
+  - {state: Telangana, name: Medchal Malkajgiri, en: [medchal, malkajgiri], hi: [मेडचल], te: [మేడ్చల్, మల్కాజిగిరి]}
+  - {state: Telangana, name: Warangal, en: [warangal], hi: [वारंगल], te: [వరంగల్]}
+  - {state: Telangana, name: Khammam, en: [khammam], hi: [खम्मम], te: [ఖమ్మం]}
+  - {state: Telangana, name: Karimnagar, en: [karimnagar], hi: [करीमनगर], te: [కరీంనగర్]}
+  - {state: Telangana, name: Nizamabad, en: [nizamabad], hi: [निज़ामाबाद, निजामाबाद], te: [నిజామాబాద్]}
+  - {state: Telangana, name: Nalgonda, en: [nalgonda], hi: [नलगोंडा], te: [నల్గొండ]}
+  - {state: Telangana, name: Siddipet, en: [siddipet], hi: [सिद्दीपेट], te: [సిద్దిపేట్, సిద్దిపేట]}
+  - {state: Telangana, name: Sangareddy, en: [sangareddy], hi: [संगारेड्डी], te: [సంగారెడ్డి]}
+  - {state: Andhra Pradesh, name: Guntur, en: [guntur], hi: [गुंटूर], te: [గుంటూరు]}
+  - {state: Andhra Pradesh, name: Krishna, en: [krishna, vijayawada], hi: [कृष्णा, विजयवाड़ा], te: [కృష్ణా, విజయవాడ]}
+  - {state: Andhra Pradesh, name: Visakhapatnam, en: [visakhapatnam, vizag], hi: [विशाखापत्तनम], te: [విశాఖపట్నం]}
+  - {state: Andhra Pradesh, name: Kurnool, en: [kurnool], hi: [कुरनूल], te: [కర్నూలు]}
+  - {state: Andhra Pradesh, name: Chittoor, en: [chittoor], hi: [चित्तूर], te: [చిత్తూరు]}
+  - {state: Andhra Pradesh, name: Anantapur, en: [anantapur], hi: [अनंतपुर], te: [అనంతపురం]}
+  - {state: Maharashtra, name: Pune, en: [pune], hi: [पुणे, पूना], te: [పూణే, పుణె]}
+  - {state: Maharashtra, name: Nashik, en: [nashik], hi: [नासिक, नाशिक], te: [నాసిక్]}
+  - {state: Maharashtra, name: Mumbai, en: [mumbai, bombay], hi: [मुंबई], te: [ముంబై]}
+  - {state: Maharashtra, name: Nagpur, en: [nagpur], hi: [नागपुर], te: [నాగపూర్]}
+  - {state: Karnataka, name: Bangalore, en: [bangalore, bengaluru], hi: [बेंगलुरु, बैंगलोर], te: [బెంగళూరు]}
+  - {state: Tamil Nadu, name: Chennai, en: [chennai, madras], hi: [चेन्नई], te: [చెన్నై]}
+  - {state: Uttar Pradesh, name: Lucknow, en: [lucknow], hi: [लखनऊ], te: [లక్నో]}
+  - {state: Uttar Pradesh, name: Agra, en: [agra], hi: [आगरा], te: [ఆగ్రా]}
+  - {state: Madhya Pradesh, name: Indore, en: [indore], hi: [इंदौर], te: [ఇండోర్]}
+  - {state: Rajasthan, name: Jaipur, en: [jaipur], hi: [जयपुर], te: [జైపూర్]}
+  - {state: Bihar, name: Patna, en: [patna], hi: [पटना], te: [పాట్నా]}
+  - {state: West Bengal, name: Kolkata, en: [kolkata, calcutta], hi: [कोलकाता], te: [కోల్‌కతా]}
+  - {state: Gujarat, name: Ahmedabad, en: [ahmedabad], hi: [अहमदाबाद], te: [అహ్మదాబాద్]}
+  - {state: Punjab, name: Ludhiana, en: [ludhiana], hi: [लुधियाना], te: [లుధియానా]}
+  - {state: Punjab, name: Amritsar, en: [amritsar], hi: [अमृतसर], te: [అమృత్‌సర్]}
+  - {state: Delhi, name: Delhi, en: [delhi, new delhi], hi: [दिल्ली], te: [ఢిల్లీ, దిల్లీ]}
+metro_groups:
+  hyderabad:
+    state: Telangana
+    districts: [Hyderabad, Ranga Reddy, Medchal Malkajgiri]

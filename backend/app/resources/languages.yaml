@@ -1,0 +1,13 @@
+# 12 target languages (R-LANG-01). Status lives in language_status.json and changes only after a recorded evaluation.
+- {code: en, name_en: English, name_native: English, whisper: en, tts_repo: sulabhkatiyar/indic-tiny-tts-english, tts_dir: english}
+- {code: hi, name_en: Hindi, name_native: हिन्दी, whisper: hi, tts_repo: sulabhkatiyar/indic-tiny-tts-hindi, tts_dir: hindi}
+- {code: te, name_en: Telugu, name_native: తెలుగు, whisper: te, tts_repo: sulabhkatiyar/indic-tiny-tts-telugu, tts_dir: telugu}
+- {code: ta, name_en: Tamil, name_native: தமிழ், whisper: ta, tts_repo: sulabhkatiyar/indic-tiny-tts-tamil, tts_dir: tamil}
+- {code: kn, name_en: Kannada, name_native: ಕನ್ನಡ, whisper: kn, tts_repo: sulabhkatiyar/indic-tiny-tts-kannada, tts_dir: kannada}
+- {code: ml, name_en: Malayalam, name_native: മലയാളം, whisper: ml, tts_repo: sulabhkatiyar/indic-tiny-tts-malayalam, tts_dir: malayalam}
+- {code: mr, name_en: Marathi, name_native: मराठी, whisper: mr, tts_repo: sulabhkatiyar/indic-tiny-tts-marathi, tts_dir: marathi}
+- {code: bn, name_en: Bengali, name_native: বাংলা, whisper: bn, tts_repo: sulabhkatiyar/indic-tiny-tts-bengali, tts_dir: bengali}
+- {code: gu, name_en: Gujarati, name_native: ગુજરાતી, whisper: gu, tts_repo: sulabhkatiyar/indic-tiny-tts-gujarati, tts_dir: gujarati}
+- {code: pa, name_en: Punjabi, name_native: ਪੰਜਾਬੀ, whisper: pa, tts_repo: sulabhkatiyar/indic-tiny-tts-punjabi, tts_dir: punjabi}
+- {code: as, name_en: Assamese, name_native: অসমীয়া, whisper: as, tts_repo: sulabhkatiyar/indic-tiny-tts-assamese, tts_dir: assamese}
+- {code: ur, name_en: Urdu, name_native: اردو, whisper: ur, tts_repo: null, tts_dir: null}

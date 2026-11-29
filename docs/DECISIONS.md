@@ -1,0 +1,122 @@
+# Architecture Decision Log
+
+Authority: `.kiro/specs/voice-to-deal/design.md`. Each record: context, decision, alternatives, evidence, trade-offs, status. Evidence labels as in `MODEL_EVALUATION.md` (V verified, A assumption).
+
+## ADR-001 Approvals are database pending actions, not LangGraph interrupts
+- **Context:** Gated actions need an explicit user tap. The trade needs approvals from two users who act hours apart.
+- **Decision:** Agent-proposed gated tool calls create `pending_actions` rows bound to an `args_hash` that includes the content hash of the referenced draft. A decision endpoint executes the stored arguments in the same transaction. The agent turn ends at the card. The counterparty's trade approval is not a pending action: it is a tap on the trade (`POST /api/trades/{id}/approve`) recorded in `trade_approvals(trade_id, user_id, terms_hash)`. (Revised after review: two mechanisms were collapsed into one pattern plus one direct tap.)
+- **Alternatives:** (a) LangGraph `interrupt()` per approval. (b) Voice "yes".
+- **Evidence:** LangGraph interrupt pauses a graph and resumes with `Command(resume=…)` [V docs]. A cross-user approval does not fit one user's graph, and a resumed node re-executes from its start, which complicates side effects (A, general LangGraph semantics, to confirm in S-06).
+- **Trade-offs:** + durable, auditable, restart-safe, model-independent. − LangGraph's built-in HITL feature is unused.
+- **Status:** accepted.
+
+## ADR-002 `commit_trade` is a SYSTEM tool inside one SQLite transaction
+- **Decision:** Only the approval service can call it, after recording the second approval, using `BEGIN IMMEDIATE`, conditional inventory `UPDATE`, unique constraints and state guards.
+- **Alternatives:** Model-callable commit with validation; optimistic concurrency with retries.
+- **Trade-offs:** + exactly-once by construction; the model cannot reach commit. − single writer (acceptable at demo scale).
+- **Status:** accepted.
+
+## ADR-003 LangGraph for the turn loop, with a plain-loop exit
+- **Context:** The stack is frozen with LangGraph. The loop is five nodes with bounded iterations.
+- **Decision:** Implement behind an `AgentRuntime` interface using LangGraph + `AsyncSqliteSaver`. Spike S-06 is time-boxed to 1 h. If it blocks, ship the same nodes as a plain async loop with checkpoint-less state in `app.db`.
+- **Evidence:** langgraph 1.2.24 and langgraph-checkpoint-sqlite 3.1.3 exist on PyPI [V]; install on Python 3.11 not tested (A).
+- **Trade-offs:** + keeps the approved stack. − extra dependency weight for a small graph. Honest note: a plain loop would be simpler.
+- **Status:** accepted pending S-06.
+
+## ADR-004 Money as integer paise per kg, quantity as integer grams
+- **Alternatives:** `Decimal` columns; floats.
+- **Why:** Agmarknet reports rupees per quintal; 1 quintal = 100 kg gives exact paise per kg for integer-rupee prices. Integers avoid driver and rounding issues; total = round-half-up(g × paise/kg ÷ 1000) once.
+- **Status:** accepted.
+
+## ADR-005 Deterministic templates render every number, party and status
+- **Context:** Qwen3-1.7B quality in Telugu/Hindi is unverified (A). The TTS models do not convert currency or decimals [V Telugu card].
+- **Decision:** Replies come from localized templates filled with stored values. LLM prose is optional, digit-stripped, and off by default.
+- **Alternatives:** Free LLM generation in the user's language.
+- **Trade-offs:** + accurate confirmations, testable round trip. − less fluent, needs native-speaker review of catalogs; flagged as a requirement (R-LANG-02.6). It does not violate "no scripted agent responses" because templates render real tool results; the rule R-ZMD-03.2 forbids canned replies keyed to the demo scenario.
+- **Status:** accepted.
+
+## ADR-006 Model downloads are done by `app`, the GGUF included
+- **Decision:** `app` downloads pinned, SHA-256-verified files to a shared volume; `llm` waits for a `.ok` marker and mounts the volume read-only.
+- **Alternatives:** `llama-server -hf …` downloads by itself (no checksum, no progress for the UI).
+- **Evidence:** Anonymous pinned downloads answer 200 [V]. `/bin/sh` in the llama.cpp image is **A** (S-05).
+- **Fallback:** `llm` downloads with `--model-url` and the readiness bar shows "LLM starting" without progress.
+- **Status:** accepted pending S-05.
+
+## ADR-007 Market data chain and bundled snapshot
+- **Decision:** official (key) → keyless mirror → cache → dated snapshot → unavailable. Snapshot is created by script from real responses and labelled historical.
+- **Alternatives:** official API only (key required, violates keyless rule); hand-copied sample prices (violates zero mock data).
+- **Evidence:** keyless mirror works [V 2026-11-29, one observation]; keeps 30 days only, so the snapshot must be built before submission.
+- **Risk:** single hobbyist-run mirror; mitigated by cache and snapshot.
+- **Status:** accepted.
+
+## ADR-008 Batch ASR via REST upload, not streaming
+- **Decision:** `MediaRecorder` blob → `POST /api/voice/transcribe`.
+- **Alternatives:** WebSocket streaming ASR; browser Web Speech API (sends audio to a cloud service, inconsistent Indic support).
+- **Trade-offs:** + simple, works with faster-whisper. − latency equals utterance length + processing.
+- **Status:** accepted.
+
+## ADR-009 TTS via ONNX Runtime, eSpeak NG for Urdu
+- **Evidence:** ONNX path needs no PyTorch [V]; Urdu model absent from collection [V]; eSpeak NG lists `ur` [V].
+- **Risks (A):** package module-name collision; non-Telugu number handling; eSpeak Urdu quality.
+- **Status:** accepted pending S-04.
+
+## ADR-010 Polling over SSE
+- **Decision:** `/api/readiness` every 3 s while not ready; `/api/inbox` every 10 s. No SSE/WebSocket in P0.
+- **Trade-offs:** + less code and failure modes. − delay up to 10 s for incoming offers. Revisit if the demo needs live updates.
+- **Status:** accepted.
+
+## ADR-011 Authentication
+- **Decision:** handle + password (≥ 8 chars), Argon2id, opaque server-side sessions, CSRF header, lockout. No OTP, email or phone.
+- **Alternatives:** PIN only (weak); OTP/SMS (needs a provider and PII).
+- **Trade-offs:** Typing a password is hard for low-literacy users; a family member or helper may need to set it up. Acknowledged limitation.
+- **Status:** accepted.
+
+## ADR-012 Approvals only by authenticated tap
+- **Decision:** Voice can request and explain; only a tap approves. Optional voice-confirm is out of P0.
+- **Why:** ASR errors and replay make voice a weak consent signal; the brief says voice confirmation is not biometric authentication.
+- **Status:** accepted.
+
+## ADR-013 Language status is evidence-driven
+- **Decision:** `language_status.json` changes only after a recorded evaluation (R-LANG-02). The UI and docs read this file.
+- **Status:** accepted.
+
+## ADR-014 Additions to the 17 tools
+- **Decision:** add `publish_requirement` (symmetry with `publish_listing`) and `close_posting` (P1). Keep the 17 names unchanged.
+- **Status:** accepted.
+
+## ADR-015 No reservation of stock by offers
+- **Decision:** inventory is checked at offer, at trade preparation and at commit; only commit decrements.
+- **Alternatives:** reserve on prepare (griefing risk, expiry bookkeeping).
+- **Trade-offs:** a trade can fail at commit if stock sold elsewhere; handled by `INVENTORY_UNAVAILABLE`.
+- **Status:** accepted.
+
+## ADR-016 Planner extracts, state machine constrains
+- **Decision:** The LLM returns intent, slots and one action; `StateGuard` lists legal actions per workflow state. Numbers need grounding in transcript or stored values.
+- **Why:** Small models choose reliably from short lists; numbers are the highest-risk output.
+- **Status:** accepted pending S-01.
+
+## ADR-017 Reviews in Kiro
+- **Decision:** Goldfish-style reviews use Kiro sub-agents with persona files fetched from the EGM repo, because the EGM plugin is not installed for Kiro and Kiro is not in EGM's supported-harness list. See `docs/reviews/EGM_REVIEW.md` for limits.
+- **Status:** accepted.
+
+## ADR-018 Trade terms are immutable; a counter cancels the pending trade
+- **Context:** The first draft had `terms_version` and "approvals reset", but no operation could change terms after `prepare_trade` (offer `ACCEPTED` was terminal). Two reviewers found it independently.
+- **Decision:** Terms never change. A counteroffer by the recipient on an offer with a pending trade cancels that trade (`TERMS_CHANGED`) atomically and creates the new open offer. Reject, cancel or expiry returns the offer to `OPEN` if unexpired. The terms hash excludes the trade id so the preparer's card matches what is stored.
+- **Alternatives:** Versioned terms with approval resets (more state, resettable-approval griefing).
+- **Status:** accepted.
+
+## ADR-019 Free text never reaches the model
+- **Decision:** ModelViews expose ids, enums, numbers, dates and charset-checked canonical names only. Display names, handles, varieties, notes and market strings are shown in the UI but not given to the model. Commodity and place resolution are deterministic.
+- **Why:** The first draft allowed seller names and `variety` into context (reviewer finding). Structural exclusion beats filtering.
+- **Status:** accepted.
+
+## ADR-020 Scope tiers superseded by vertical slices
+- **Decision:** The v1.3 task plan no longer treats Core/MSS/Target as release tiers. It uses S0, V1 visitor voice market discovery, V2 sell, V3 negotiate, V4 bilateral trade/contact/history, and V5 proof/package. Voice is the first release gate and is never deferred behind backend breadth.
+- **Retained/deferred:** all 17 named tool contracts remain in the authoritative requirements/design, but are implemented slice by slice; requirement-side matching, additional languages, optional Gemini and public deployment remain later work. Neural TTS is P0 for the candidate validated language and P1 for the rest.
+- **Status:** supersedes the v1.1 ADR-020 text.
+
+## Change log
+| Date | Change | Reason |
+|---|---|---|
+| 2026-11-29 | Initial ADRs | specification phase |
+| 2026-11-29 | ADR-001 revised; ADR-018..020 added | Goldfish review findings |

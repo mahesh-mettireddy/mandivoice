@@ -1,0 +1,149 @@
+"""Bounded agent turn: plan (LLM) -> validate -> execute tool -> evaluate -> compose (design §4).
+
+Max 5 executed tool calls and a wall-clock budget per turn (R-AGT-01.2). The model proposes; code decides.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+import time
+from typing import Any
+
+from .. import clock, db as dbm
+from ..config import settings
+from ..domain.units import DomainError
+from ..tools import market_tools  # noqa: F401  (registers tools)
+from ..tools.registry import REGISTRY, Caller, run_tool
+from . import actions, composer, planner
+from .actions import BUILDERS, NeedsInput, missing_slot
+from .composer import Reply
+from .state import Facts, build_facts, load_conversation, save_state
+
+NEEDS_INPUT = {"COMMODITY_AMBIGUOUS", "COMMODITY_UNKNOWN", "PLACE_AMBIGUOUS", "UNIT_UNSUPPORTED", "QUANTITY_OUT_OF_RANGE",
+               "PRICE_OUT_OF_RANGE", "NUMBER_NOT_GROUNDED", "PRICE_UNIT_MISSING", "VALIDATION_FAILED", "PRECONDITION_FAILED"}
+
+
+def stateguard(caller: Caller, f: Facts, done: list[str]) -> list[str]:
+    """Legal actions for the current caller and workflow state (design §4.4). SYSTEM tools are never offered."""
+    allowed = ["get_market_prices"]
+    if not f.slots.get("commodity") and not f.commodity_options:
+        allowed.append("search_markets")
+    if caller.authenticated:
+        for name in ("create_listing", "search_sellers", "get_trade_history", "create_purchase_requirement"):
+            if name in REGISTRY and name in BUILDERS:
+                allowed.append(name)
+        # actions that need an existing id are offered only when that state exists (extended per slice in actions.py)
+        for name, cond in actions.STATE_CONDITIONS.items():
+            if name in REGISTRY and name in BUILDERS and cond(f):
+                allowed.append(name)
+    return allowed + ["ask", "respond"]
+
+
+def _trace_rows(conn: sqlite3.Connection, turn_id: str) -> list[dict[str, Any]]:
+    return [{"tool": r["tool"], "args": json.loads(r["args_json"] or "{}"), "authz": r["authz_decision"], "status": r["status"],
+             "error_code": r["error_code"], "ms": r["duration_ms"]}
+            for r in conn.execute("SELECT * FROM tool_executions WHERE turn_id=? ORDER BY created_at, rowid", (turn_id,))]
+
+
+def run_turn(conn: sqlite3.Connection, caller: Caller, *, text: str, lang: str, conversation_id: str | None = None,
+             source: str = "text", low_confidence: bool = False) -> dict[str, Any]:
+    t_start, turn_id = time.time(), dbm.new_id()
+    cid, state = load_conversation(conn, caller, conversation_id, lang)
+    f = build_facts(conn, caller, text, lang, state)
+    s = f.slots
+    done: list[str] = []
+    runs: list[tuple[str, dict[str, Any]]] = []
+    plan_trace: list[dict[str, Any]] = []
+    ask: NeedsInput | None = None
+    goal = s.get("goal")
+    err_reply: Reply | None = None
+    llm_down = False
+    busy = False
+
+    for step in range(settings.max_tool_calls + 2):
+        if time.time() - t_start > settings.turn_seconds:
+            break
+        allowed = stateguard(caller, f, done)
+        crop, qty, price = bool(s.get("commodity")), bool(s.get("quantity_g")), bool(s.get("price_paise_per_kg"))
+        try:
+            if not planner.llm_ready():
+                raise planner.LlmUnavailable("not_ready")
+            choice = planner.llm_choose(f.text, crop, qty, price, done, allowed, visitor=not caller.authenticated)
+        except planner.LlmBusy:
+            busy = True
+            break
+        except planner.LlmUnavailable:
+            llm_down = True
+            choice = planner.rules_choose(f.text, crop, done, allowed)
+        plan_trace.append({"step": step + 1, "planner": choice.source, "goal": choice.goal, "action": choice.action, "ms": choice.ms})
+        if choice.goal != "other" or not goal:
+            goal = choice.goal
+        if choice.action == "respond":
+            break
+        if choice.action == "ask":
+            ask = missing_slot(goal, f, caller)
+            break
+        if choice.action in done or choice.action not in allowed:
+            break
+        try:
+            args = BUILDERS[choice.action](conn, caller, f)
+        except NeedsInput as n:
+            ask = n
+            break
+        res = run_tool(conn, caller, choice.action, args, conversation_id=cid, turn_id=turn_id)
+        done.append(choice.action)
+        runs.append((choice.action, res))
+        if res["ok"]:
+            actions.after(choice.action, res["result"], f)
+            continue
+        code = res["error"]["code"]
+        if code in NEEDS_INPUT:
+            ask = NeedsInput("commodity") if "COMMODITY" in code else NeedsInput("location" if "PLACE" in code else "quantity")
+        else:
+            err_reply = composer.error_reply(code, lang, commodity=s.get("commodity"), extra=res["error"])
+        break
+
+    s["goal"] = goal
+    replies: list[Reply] = []
+    if busy:
+        replies.append(composer._r("busy", lang, {}))
+    for name, res in runs:
+        if res["ok"]:
+            replies.extend(actions.compose_result(name, res["result"], f, caller, lang))
+    if err_reply:
+        replies.append(err_reply)
+    if not busy and err_reply is None and ask is None and not runs and not replies:
+        # nothing executed: if the goal needs a missing slot ask for it, otherwise explain what the assistant can do
+        ask = missing_slot(goal, f, caller) if goal in ("price", "sell", "buy") else None
+    if ask is not None:
+        s["awaiting"] = ask.slot
+        replies.append(composer.ask_reply(ask, lang, s))
+    else:
+        s["awaiting"] = None
+    if goal in ("sell", "buy") and not caller.authenticated and not busy:
+        replies.append(composer._r("need_signin", lang, {}))
+    if not replies:
+        replies.append(composer._r("respond_help", lang, {}))
+    if llm_down and runs:
+        replies.append(composer._r("llm_down_rules", lang, {}))
+
+    out_replies: list[dict[str, Any]] = []
+    with dbm.tx(conn):
+        conn.execute("INSERT INTO messages(id, conversation_id, role, text, lang, turn_id, created_at) VALUES(?,?,?,?,?,?,?)",
+                     (dbm.new_id(), cid, "user", f.text, lang, turn_id, clock.iso()))
+        for r in replies:
+            mid = dbm.new_id()
+            conn.execute("INSERT INTO messages(id, conversation_id, role, text, speech_text, lang, template_id, params_json, cards_json, turn_id, created_at)"
+                         " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                         (mid, cid, "assistant", r.text, r.speech_text, lang, r.template_id, json.dumps(r.params, ensure_ascii=False, default=str),
+                          json.dumps(r.cards, ensure_ascii=False, default=str), turn_id, clock.iso()))
+            out_replies.append({"id": mid, "text": r.text, "template_id": r.template_id, "cards": r.cards, "has_speech": bool(r.speech_text)})
+        save_state(conn, cid, s, lang)
+        conn.execute("INSERT OR REPLACE INTO turn_metrics(turn_id, asr_ms, llm_ms, tools_ms, created_at) VALUES(?,?,?,?,?)",
+                     (turn_id, None, sum(p.get("ms") or 0 for p in plan_trace), sum(r[1].get("ms") or 0 for r in runs), clock.iso()))
+    return {"conversation_id": cid, "turn_id": turn_id, "replies": out_replies, "goal": goal,
+            "planner": plan_trace, "trace": _trace_rows(conn, turn_id), "confirm_numbers": [str(m.value) for m in f.mentions] if low_confidence else [],
+            "llm_available": not llm_down}
+
+
+__all__ = ["run_turn", "stateguard", "DomainError"]

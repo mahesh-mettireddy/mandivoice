@@ -1,0 +1,307 @@
+"""FastAPI application: middleware, readiness, market, voice, agent turn, speech (V1 routes)."""
+from __future__ import annotations
+
+import json
+import secrets
+import threading
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field
+
+from .. import clock, db as dbm, i18n
+from ..agent import planner
+from ..agent.loop import run_turn
+from ..config import settings
+from ..domain.resolve import resolve_commodity, resolve_place
+from ..domain.units import DomainError
+from ..services.ratelimit import limiter
+from ..tools.market_tools import market_service
+from ..tools.registry import Caller, run_tool
+from ..voice.asr import AsrBadAudio, AsrBusy, AsrProvider
+from ..voice.tts import TtsBusy, TtsProvider, TtsUnavailable
+from . import deps
+from .deps import caller_from, client_ip, domain_http, get_conn
+
+asr = AsrProvider()
+tts = TtsProvider()
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; "
+                               "script-src 'self'; connect-src 'self'; frame-ancestors 'none'",
+}
+
+
+def _background_start() -> None:
+    try:
+        if asr.available():
+            asr.load()
+    except Exception:  # noqa: BLE001
+        pass
+    for code in settings.tts_preload.split(","):
+        code = code.strip()
+        try:
+            if code and tts.available(code):
+                tts._load(code)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _purge_visitors() -> None:
+    """Physically delete expired visitor conversations, messages and tool executions (R-AGT-01.3)."""
+    with dbm.db() as c:
+        now = clock.iso()
+        with dbm.tx(c):
+            ids = [r[0] for r in c.execute("SELECT id FROM conversations WHERE user_id IS NULL AND expires_at < ?", (now,))]
+            for cid in ids:
+                c.execute("DELETE FROM tool_executions WHERE conversation_id=?", (cid,))
+                c.execute("DELETE FROM messages WHERE conversation_id=?", (cid,))
+                c.execute("DELETE FROM conversations WHERE id=?", (cid,))
+
+
+def _purge_loop() -> None:
+    while True:
+        time.sleep(3600)
+        try:
+            _purge_visitors()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    with dbm.db() as c:
+        dbm.migrate(c)
+        try:
+            market_service.import_snapshot(c)
+        except Exception:  # noqa: BLE001
+            pass
+    _purge_visitors()
+    threading.Thread(target=_background_start, daemon=True).start()
+    threading.Thread(target=_purge_loop, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="MandiVoice", version="0.1.0", lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
+
+
+def _hostname(h: str | None) -> str:
+    h = h or ""
+    if h.startswith("["):
+        return h[1:].split("]")[0]
+    return h.rsplit(":", 1)[0] if h.count(":") == 1 else h
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    host = _hostname(request.headers.get("host"))
+    pub = urlparse(settings.public_base_url).hostname if settings.public_base_url else None
+    allowed_hosts = {"localhost", "127.0.0.1", "::1", "host.docker.internal", "app", "testserver"} | ({pub} if pub else set())
+    if host and host not in allowed_hosts and not deps.is_private_ip_literal(host):
+        return JSONResponse({"error": {"code": "FORBIDDEN", "message": "host not allowed"}}, status_code=400)
+    if request.method in ("POST", "PATCH", "DELETE", "PUT"):
+        origin = request.headers.get("origin")
+        if origin and (urlparse(origin).netloc != request.headers.get("host")):
+            return JSONResponse({"error": {"code": "FORBIDDEN", "message": "cross-origin request rejected"}}, status_code=403)
+    vid = request.cookies.get("mv_visitor")
+    new_cookie = None
+    if not vid or len(vid) < 20:
+        vid, new_cookie = secrets.token_urlsafe(24), True
+    request.state.visitor_id = vid
+    response = await call_next(request)
+    if new_cookie:
+        response.set_cookie("mv_visitor", vid, httponly=True, samesite="lax", max_age=86400 * 7, path="/")
+    for k, v in SECURITY_HEADERS.items():
+        response.headers.setdefault(k, v)
+    return response
+
+
+@app.exception_handler(DomainError)
+async def domain_error(_: Request, e: DomainError):
+    h = domain_http(e)
+    return JSONResponse(h.detail, status_code=h.status_code)
+
+
+@app.exception_handler(HTTPException)
+async def http_error(_: Request, e: HTTPException):
+    detail = e.detail if isinstance(e.detail, dict) and "error" in e.detail else {"error": {"code": "HTTP_ERROR", "message": str(e.detail)}}
+    return JSONResponse(detail, status_code=e.status_code)
+
+
+# ---------------- health / readiness / languages ----------------
+@app.get("/api/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/api/readiness")
+def readiness(conn=Depends(get_conn)) -> dict[str, Any]:
+    llm_ok = planner.llm_ready()
+    tts_state = {}
+    for code in ("en", "hi", "te"):
+        tts_state[code] = tts.state.get(code) or ("ready" if code in tts._models else ("not_started" if tts.available(code) else "missing"))
+    last = conn.execute("SELECT status, retrieved_at FROM market_fetches ORDER BY retrieved_at DESC LIMIT 1").fetchone()
+    return {
+        "llm": {"state": "ready" if llm_ok else ("not_started" if (settings.models_dir / "llm").exists() else "missing")},
+        "asr": {"state": asr.state if asr.state != "not_started" else ("not_started" if asr.available() else "missing"), "model": asr.model_name, "error": asr.error},
+        "tts": tts_state, "db": {"state": "ready"},
+        "market": {"state": "ready", "last_fetch": dict(last) if last else None},
+    }
+
+
+@app.get("/api/languages")
+def get_languages() -> list[dict[str, Any]]:
+    return i18n.languages()
+
+
+# ---------------- market (visitors allowed) ----------------
+def _limit_visitor(request: Request, kind: str, per_min: int, per_hour: int | None, caller: Caller) -> None:
+    if caller.authenticated:
+        if not limiter.hit(f"u:{kind}:{caller.user_id}", settings.user_turn_per_min if kind == "turn" else settings.user_voice_per_min):
+            raise DomainError("RATE_LIMITED", "too many requests")
+        return
+    ip = client_ip(request)
+    if not limiter.hit(f"v:{kind}:ip:{ip}", per_min, per_hour) or not limiter.hit(f"v:{kind}:ck:{request.state.visitor_id}", per_min, per_hour):
+        raise DomainError("RATE_LIMITED", "too many requests")
+
+
+@app.get("/api/market/prices")
+def market_prices(request: Request, q: str = "", commodity: str | None = None, state: str | None = None, district: str | None = None,
+                  conn=Depends(get_conn)) -> dict[str, Any]:
+    caller = caller_from(conn, request)
+    _limit_visitor(request, "market", settings.v_market_per_min, settings.v_market_per_hour, caller)
+    text = (q or commodity or "")[:120]
+    if not commodity:
+        cands = resolve_commodity(text, conn)
+        if not cands:
+            raise DomainError("COMMODITY_UNKNOWN", "commodity not recognised")
+        commodity = cands[0]["name"]
+    if text and not (state or district):
+        p = resolve_place(text, conn)
+        state, district = p["state"], p["district"]
+    res = run_tool(conn, caller, "get_market_prices", {"commodity": commodity, "state": state, "district": district})
+    if not res["ok"]:
+        e = res["error"]
+        raise DomainError(e["code"], e["message"], providers_tried=e.get("providers_tried", []))
+    return res["result"]
+
+
+@app.get("/api/market/commodities")
+def market_commodities(conn=Depends(get_conn)) -> list[dict[str, str]]:
+    from ..domain.resolve import _commodities
+    return [{"name": e["name"], "en": e["en"][0], "hi": (e.get("hi") or [""])[0], "te": (e.get("te") or [""])[0]} for e in _commodities()]
+
+
+# ---------------- voice ----------------
+@app.post("/api/voice/transcribe")
+def transcribe(request: Request, audio: UploadFile = File(...), language: str = Form("en"), conn=Depends(get_conn)) -> dict[str, Any]:
+    caller = caller_from(conn, request)
+    if language not in {l["code"] for l in i18n.languages()}:
+        raise DomainError("VALIDATION_FAILED", "unsupported language")
+    _limit_visitor(request, "voice", settings.v_voice_per_min, settings.v_voice_per_hour, caller)
+    cap = 5_000_000 if caller.authenticated else settings.v_audio_max_bytes
+    data = audio.file.read(cap + 1)
+    if len(data) > cap:
+        raise HTTPException(413, {"error": {"code": "AUDIO_TOO_LARGE", "message": f"audio larger than {cap} bytes"}})
+    if audio.content_type and not audio.content_type.split(";")[0] in ("audio/webm", "audio/ogg", "audio/mp4", "audio/wav", "audio/x-wav", "audio/mpeg", "video/webm", "application/octet-stream"):
+        raise HTTPException(415, {"error": {"code": "AUDIO_TYPE", "message": "unsupported audio type"}})
+    if not asr.available():
+        raise HTTPException(503, {"error": {"code": "ASR_NOT_READY", "message": "speech recognition model is not installed yet"}})
+    max_s = 30 if caller.authenticated else settings.v_audio_max_seconds
+    try:
+        out = asr.transcribe(data, language, max_seconds=max_s)
+    except AsrBusy:
+        raise HTTPException(503, {"error": {"code": "BUSY", "message": "recognizer is busy"}})
+    except AsrBadAudio as e:
+        raise HTTPException(422, {"error": {"code": e.code, "message": e.code}})
+    # audio bytes are never stored; only the transcript is returned (R-VOICE-06.1)
+    return out
+
+
+class TurnIn(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+    language: str = "en"
+    conversation_id: str | None = None
+    source: str = "text"
+    asr_low_confidence: bool = False
+
+
+@app.post("/api/agent/turn")
+def agent_turn(body: TurnIn, request: Request, conn=Depends(get_conn)) -> dict[str, Any]:
+    caller = caller_from(conn, request)
+    if body.language not in {l["code"] for l in i18n.languages()}:
+        raise DomainError("VALIDATION_FAILED", "unsupported language")
+    _limit_visitor(request, "turn", settings.v_turn_per_min, settings.v_turn_per_hour, caller)
+    out = run_turn(conn, caller, text=body.text, lang=body.language, conversation_id=body.conversation_id, source=body.source,
+                   low_confidence=body.asr_low_confidence)
+    status = {l["code"]: l["status"] for l in i18n.languages()}.get(body.language, "unavailable")
+    out["language_status"] = status
+    out["ui_catalog"] = i18n.has_catalog(body.language)
+    return out
+
+
+@app.post("/api/messages/{message_id}/speech")
+def message_speech(message_id: str, request: Request, conn=Depends(get_conn)) -> Response:
+    caller = caller_from(conn, request)
+    row = conn.execute("SELECT m.speech_text, m.lang, c.user_id, c.visitor_id FROM messages m JOIN conversations c ON c.id=m.conversation_id "
+                       "WHERE m.id=? AND m.role='assistant'", (message_id,)).fetchone()
+    owned = row and ((caller.user_id and row["user_id"] == caller.user_id) or (not caller.user_id and row["user_id"] is None and row["visitor_id"] == caller.visitor_id))
+    if not owned:
+        raise DomainError("NOT_FOUND", "message not found")
+    if caller.authenticated:
+        pass
+    else:
+        if not limiter.hit(f"v:speech:ip:{client_ip(request)}", settings.v_speech_per_min) or not limiter.hit(f"v:speech:ck:{caller.visitor_id}", settings.v_speech_per_min):
+            raise DomainError("RATE_LIMITED", "too many requests")
+    try:
+        wav = tts.synthesize(row["speech_text"], row["lang"])
+    except TtsUnavailable:
+        raise HTTPException(503, {"error": {"code": "TTS_NOT_READY", "message": "no voice installed for this language yet"}})
+    except TtsBusy:
+        raise HTTPException(503, {"error": {"code": "BUSY", "message": "speech is busy"}})
+    return Response(wav, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/turns/{turn_id}/trace")
+def turn_trace(turn_id: str, request: Request, conn=Depends(get_conn)) -> dict[str, Any]:
+    caller = caller_from(conn, request)
+    row = conn.execute("SELECT c.user_id, c.visitor_id FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.turn_id=? LIMIT 1", (turn_id,)).fetchone()
+    owned = row and ((caller.user_id and row["user_id"] == caller.user_id) or (not caller.user_id and row["user_id"] is None and row["visitor_id"] == caller.visitor_id))
+    if not owned:
+        raise DomainError("NOT_FOUND", "turn not found")
+    from ..agent.loop import _trace_rows
+    return {"turn_id": turn_id, "trace": _trace_rows(conn, turn_id)}
+
+
+@app.get("/api/credits")
+def credits() -> dict[str, Any]:
+    return {"project_licence": "Apache-2.0", "items": [
+        {"name": "Agmarknet market prices", "licence": "Government Open Data License - India", "note": "Published on data.gov.in; served via api.dharun.dev"},
+        {"name": "Qwen3-1.7B (GGUF by ggml-org)", "licence": "Apache-2.0"},
+        {"name": "faster-whisper / Whisper small (Systran CTranslate2)", "licence": "MIT"},
+        {"name": "Indic Tiny TTS (Sulabh Katiyar)", "licence": "CC-BY-4.0", "note": "Voices trained on AI4Bharat Rasa (CC-BY-4.0); Vocos (MIT); Matcha-TTS (MIT)"},
+        {"name": "llama.cpp", "licence": "MIT"}]}
+
+
+# ---------------- static SPA ----------------
+def mount_static() -> None:
+    d = Path(settings.static_dir)
+    if not d.exists():
+        return
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str) -> Response:
+        if path.startswith("api/"):
+            raise HTTPException(404, {"error": {"code": "NOT_FOUND", "message": "no such route"}})
+        f = (d / path).resolve()
+        if path and f.is_file() and str(f).startswith(str(d.resolve())):
+            return FileResponse(f)
+        return FileResponse(d / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+mount_static()
