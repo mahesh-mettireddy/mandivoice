@@ -13,6 +13,6 @@ export interface ChatMsg {
 export interface LangInfo { code: string; name_en: string; name_native: string; status: string; ui_catalog: boolean; tts_dir: string | null }
 export interface Readiness {
   llm: { state: string }; asr: { state: string; model: string; error: string | null }; tts: Record<string, string>;
-  db: { state: string }; market: { state: string };
+  db: { state: string }; market: { state: string }; downloads?: Record<string, { state: string; done: number; total: number; error: string | null }>;
 }
 export interface Me { authenticated: boolean; user?: { id: string; handle: string; display_name: string; preferred_lang: string; state: string | null; district: string | null; contact_phone: string | null }; csrf?: string }

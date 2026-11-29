@@ -11,7 +11,7 @@ export default function MarketCard({ data }: { data: any }) {
   const freshIcon = fresh === "today" ? "●" : fresh === "recent" ? "◐" : "○";
   const prov = data.provenance ?? {};
   return (
-    <article className="rounded-2xl border border-leaf-100 bg-white p-4 shadow-sm" aria-label={`${data.commodity_local} ${t("tab_market")}`}>
+    <article className="card p-4" aria-label={`${data.commodity_local} ${t("tab_market")}`}>
       <header className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-xl font-bold text-leaf-900">
           {data.commodity_local}

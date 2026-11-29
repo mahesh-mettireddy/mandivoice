@@ -4,6 +4,7 @@ export type Lang = string;
 
 const en = {
   app: "MandiVoice", tagline: "Talk to the market in your language",
+  chip_price: "Tomato price in Hyderabad", chip_sell: "I want to sell 500 kg of onions", chip_buy: "I need 300 kg of potatoes", suggestions: "Tap to try", downloading: "Preparing voice models", typing: "Thinking…",
   tab_talk: "Talk", tab_market: "Market", tab_deals: "Deals", tab_history: "History",
   mic_idle: "Tap and speak", mic_listening: "Listening… tap to stop", mic_processing: "Understanding…", mic_speaking: "Speaking… tap to stop",
   mic_approval: "Waiting for your tap on the card", still_working: "Still working, please wait…",
@@ -40,6 +41,7 @@ const en = {
 
 const hi: Partial<typeof en> = {
   tagline: "अपनी भाषा में मंडी से बात करें",
+  chip_price: "हैदराबाद में टमाटर का भाव", chip_sell: "मुझे 500 किलो प्याज़ बेचना है", chip_buy: "मुझे 300 किलो आलू चाहिए", suggestions: "दबाकर आज़माएँ", downloading: "आवाज़ के मॉडल तैयार हो रहे हैं", typing: "सोच रहा हूँ…",
   tab_talk: "बोलें", tab_market: "बाज़ार", tab_deals: "सौदे", tab_history: "इतिहास",
   mic_idle: "दबाएँ और बोलें", mic_listening: "सुन रहा हूँ… रोकने के लिए दबाएँ", mic_processing: "समझ रहा हूँ…", mic_speaking: "बोल रहा हूँ… रोकने के लिए दबाएँ",
   mic_approval: "कार्ड पर आपके दबाने का इंतज़ार", still_working: "अभी काम चल रहा है, कृपया रुकें…",
@@ -75,6 +77,7 @@ const hi: Partial<typeof en> = {
 
 const te: Partial<typeof en> = {
   tagline: "మీ భాషలో మార్కెట్‌తో మాట్లాడండి",
+  chip_price: "హైదరాబాద్ లో టమాటా ధర", chip_sell: "నేను 500 కిలోల ఉల్లిపాయలు అమ్మాలి", chip_buy: "నాకు 300 కిలోల బంగాళాదుంపలు కావాలి", suggestions: "నొక్కి ప్రయత్నించండి", downloading: "వాయిస్ మోడల్స్ సిద్ధమవుతున్నాయి", typing: "ఆలోచిస్తున్నాను…",
   tab_talk: "మాట్లాడండి", tab_market: "మార్కెట్", tab_deals: "ఒప్పందాలు", tab_history: "చరిత్ర",
   mic_idle: "నొక్కి మాట్లాడండి", mic_listening: "వింటున్నాను… ఆపడానికి నొక్కండి", mic_processing: "అర్థం చేసుకుంటున్నాను…", mic_speaking: "మాట్లాడుతున్నాను… ఆపడానికి నొక్కండి",
   mic_approval: "కార్డుపై మీరు నొక్కే వరకు వేచి ఉన్నాను", still_working: "ఇంకా పని జరుగుతోంది, దయచేసి ఆగండి…",

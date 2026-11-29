@@ -100,14 +100,20 @@ export default function Talk() {
     <section className="mx-auto flex max-w-3xl flex-col gap-3 px-3 pb-6">
       <div className="flex min-h-[40vh] flex-col gap-3 py-3" aria-live="polite">
         {msgs.length === 0 && (
-          <div className="rounded-2xl bg-white p-4 text-center shadow-sm">
-            <p className="text-lg font-semibold text-leaf-900">{t("tagline")}</p>
-            <p className="mt-1 text-soil-700">{t("try_asking")}</p>
+          <div className="card fade-in p-5 text-center">
+            <p className="text-5xl" aria-hidden="true">🎤</p>
+            <p className="mt-2 text-xl font-bold text-leaf-900">{t("tagline")}</p>
+            <p className="mt-3 text-sm font-semibold text-soil-700">{t("suggestions")}</p>
+            <div className="mt-2 flex flex-col gap-2">
+              {(["chip_price", "chip_sell", "chip_buy"] as const).map((k) => (
+                <button key={k} className="chip" onClick={() => void sendTurn(t(k), "text")}>💬 {t(k)}</button>
+              ))}
+            </div>
           </div>
         )}
         {msgs.map((m) => (
           <div key={m.id} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
-            <div className={`max-w-[92%] rounded-2xl p-3 shadow-sm ${m.role === "user" ? "bg-leaf-600 text-white" : "bg-white"}`}>
+            <div className={`fade-in max-w-[92%] p-3 ${m.role === "user" ? "bubble-user" : "bubble-bot"}`}>
               {m.role === "user" && m.source === "voice" && <div className="text-xs opacity-80">🎤 {t("heard")}</div>}
               <p className="whitespace-pre-wrap text-base">{m.text}</p>
               {m.role === "user" && (
@@ -138,13 +144,14 @@ export default function Talk() {
             </div>
           </div>
         ))}
+        {busy && <div className="bubble-bot fade-in w-fit p-3" role="status" aria-label={t("typing")}><span className="dots"><span /><span /><span /></span></div>}
         <div ref={endRef} />
       </div>
 
-      <div className="sticky bottom-14 z-10 rounded-2xl bg-soil-50/95 pb-1 pt-2 backdrop-blur">
+      <div className="card sticky bottom-20 z-10 p-3 backdrop-blur">
         <div className="flex flex-col items-center gap-2">
           <button onClick={onMic} disabled={phase === "processing"} aria-label={label}
-            className={`flex h-24 w-24 items-center justify-center rounded-full text-4xl text-white shadow-lg disabled:opacity-80 ${color} ${phase === "listening" ? "pulse" : ""}`}>
+            className={`mic flex h-28 w-28 items-center justify-center rounded-full text-5xl text-white disabled:opacity-80 ${phase === "idle" ? "" : color} ${phase === "listening" ? "pulse" : ""}`}>
             <span aria-hidden="true">{icon}</span>
           </button>
           <p className="text-center text-base font-semibold" role="status">{label}</p>
@@ -155,8 +162,8 @@ export default function Talk() {
         </div>
         <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); void sendTurn(text, "text"); }}>
           <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t("type_placeholder")} aria-label={t("type_placeholder")} lang={lang}
-            className="min-h-12 flex-1 rounded-xl border border-leaf-600 bg-white px-3" />
-          <button type="submit" disabled={busy || !text.trim()} className="min-h-12 min-w-24 rounded-xl bg-leaf-700 px-4 font-semibold text-white disabled:opacity-50">{t("send")}</button>
+            className="min-h-12 flex-1 rounded-full border border-leaf-100 bg-soil-50 px-4" />
+          <button type="submit" disabled={busy || !text.trim()} className="min-h-12 min-w-24 rounded-full bg-leaf-700 px-5 font-semibold text-white disabled:opacity-50">{t("send")}</button>
         </form>
       </div>
     </section>

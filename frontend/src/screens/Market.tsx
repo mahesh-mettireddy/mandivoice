@@ -33,7 +33,7 @@ export default function Market() {
 
   return (
     <section className="mx-auto max-w-3xl space-y-3 px-3 pb-6 pt-3">
-      <form onSubmit={go} className="space-y-2 rounded-2xl bg-white p-4 shadow-sm">
+      <form onSubmit={go} className="card space-y-2 p-4">
         <label className="block text-sm font-semibold">{t("search_crop")}
           <select className="mt-1 min-h-12 w-full rounded-xl border border-leaf-600 bg-white px-2" value={crop} onChange={(e) => setCrop(e.target.value)}>
             {crops.map((c) => <option key={c.name} value={c.name}>{(c as any)[lang] || c.en} ({c.name})</option>)}
@@ -45,7 +45,8 @@ export default function Market() {
         <button type="submit" disabled={busy} className="min-h-12 w-full rounded-xl bg-leaf-700 px-4 text-lg font-semibold text-white disabled:opacity-60">{busy ? t("loading") : t("search")}</button>
       </form>
       {err && <p className="rounded-xl bg-red-50 p-3 text-alert-700" role="alert">{err}</p>}
-      {card && <MarketCard data={card} />}
+      {busy && <div className="space-y-2" aria-busy="true"><div className="skeleton h-24" /><div className="skeleton h-16" /></div>}
+      {!busy && card && <div className="fade-in"><MarketCard data={card} /></div>}
     </section>
   );
 }

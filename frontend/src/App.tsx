@@ -73,21 +73,24 @@ export default function App() {
   return (
     <Ctx.Provider value={ctx}>
       <div className="flex min-h-screen flex-col pb-16">
-        <header className="bg-leaf-900 px-4 py-3 text-white">
-          <div className="mx-auto flex max-w-3xl items-center justify-between">
-            <h1 className="text-xl font-bold">🌾 {ctx.t("app")}</h1>
-            <span className="text-sm opacity-90">{me.authenticated ? `${ctx.t("signed_in_as")} ${me.user?.display_name}` : ""}</span>
+        <header className="hero px-4 pb-4 pt-3 text-white">
+          <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
+            <div>
+              <h1 className="text-2xl font-extrabold tracking-tight"><span aria-hidden="true">🌾 </span>{ctx.t("app")}</h1>
+              <p className="text-sm opacity-90">{ctx.t("tagline")}</p>
+            </div>
+            {me.authenticated && <span className="rounded-full bg-white/15 px-3 py-1 text-sm backdrop-blur">👤 {me.user?.display_name}</span>}
           </div>
         </header>
         <StatusStrip />
         <main className="flex-1">{tab === "talk" ? <Talk /> : tab === "market" ? <Market /> : tab === "deals" ? <Deals /> : tab === "history" ? <History /> : <Account />}</main>
-        <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-leaf-100 bg-white" aria-label="main">
-          <ul className="mx-auto flex max-w-3xl">
+        <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-leaf-100 bg-white/95 backdrop-blur" aria-label="main">
+          <ul className="mx-auto flex max-w-3xl gap-1 p-1">
             {TABS.map((x) => (
               <li key={x.id} className="flex-1">
                 <button onClick={() => setTab(x.id)} aria-current={tab === x.id ? "page" : undefined}
-                  className={`flex min-h-14 w-full flex-col items-center justify-center text-sm ${tab === x.id ? "font-bold text-leaf-700 border-t-4 border-leaf-600" : "text-soil-700 border-t-4 border-transparent"}`}>
-                  <span aria-hidden="true">{x.icon}</span>{x.id === "account" && me.authenticated ? (me.user?.display_name ?? "").slice(0, 10) : ctx.t(x.key)}
+                  className={`nav-pill flex min-h-14 w-full flex-col items-center justify-center rounded-2xl text-xs ${tab === x.id ? "bg-leaf-100 font-bold text-leaf-900" : "text-soil-700"}`}>
+                  <span aria-hidden="true" className="text-xl leading-none">{x.icon}</span>{x.id === "account" && me.authenticated ? (me.user?.display_name ?? "").slice(0, 10) : ctx.t(x.key)}
                 </button>
               </li>
             ))}
