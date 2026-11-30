@@ -7,6 +7,7 @@ export default defineConfig({
   testDir: "tests/e2e",
   timeout: 180_000,
   retries: 0,
+  workers: 1, // the app runs on a small CPU: parallel browsers starve the language model and make timing tests flaky
   use: {
     baseURL: process.env.BASE_URL ?? "http://localhost:8000",
     channel: process.env.PW_CHANNEL ?? "chrome",
