@@ -87,7 +87,7 @@ test("typed Telugu seller, typed Hindi buyer: one approval card per step, stock 
 
   // seller (Telugu, typed): publish 500 kg at 22 per kg
   let t = Date.now();
-  await seller.page.locator("button.chip").first().waitFor();
+  await waitReady(seller.page);
   await say(seller.page, "నా దగ్గర 500 కిలోల టమాటా ఉంది, కిలో 22 రూపాయలకు అమ్మాలి");
   const sCard = seller.page.getByTestId("approval-card");
   await expect(sCard.first()).toBeVisible({ timeout: 180_000 });

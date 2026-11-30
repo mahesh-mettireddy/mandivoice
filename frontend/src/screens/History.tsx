@@ -7,7 +7,7 @@ export function ReceiptView({ id, onClose }: { id: string; onClose: () => void }
   const { t } = useApp();
   const [r, setR] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { api<any>(`/api/receipts/${id}`).then(setR).catch((e) => setErr(e instanceof ApiError ? e.message : t("error"))); }, [id, t]);
+  useEffect(() => { api<any>(`/api/receipts/${id}`).then(setR).catch((e) => setErr(e instanceof ApiError ? e.message : t("error"))); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (err) return <p className="text-alert-700" role="alert">{err}</p>;
   if (!r) return <p>{t("loading")}</p>;
   const tm = r.terms;

@@ -79,8 +79,11 @@ export default function Deals() {
   const { t, me, inbox, refreshInbox, go } = useApp();
   const [mine, setMine] = useState<any>({ listings: [], requirements: [] });
   const [help, setHelp] = useState(() => localStorage.getItem("mv_help") !== "0");
-  const load = async () => { try { setMine(await api<any>("/api/listings/mine")); } catch { /* signed out */ } refreshInbox(); };
+  const loadMine = async () => { try { setMine(await api<any>("/api/listings/mine")); } catch { /* signed out */ } };
+  const load = async () => { await loadMine(); refreshInbox(); };
   useEffect(() => { if (me.authenticated) void load(); }, [me.authenticated]); // eslint-disable-line react-hooks/exhaustive-deps
+  // stock changes when a trade commits: refresh the listings each time the inbox is refreshed
+  useEffect(() => { if (me.authenticated && inbox) void loadMine(); }, [inbox]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!me.authenticated) {
     return (
