@@ -39,8 +39,8 @@ Everything below ran on one dev machine (Windows 11, i5-8250U, 4 cores, 8 GB RAM
 | Contact sharing after a trade, tied to the exact phone number shown | Covered by backend tests. |
 | Visitors (not signed in) can ask prices, rate-limited | Covered by backend tests. |
 | Spoken replies in English, Hindi, Telugu | Audio is produced. Nobody has listened to check pronunciation. |
-| `docker compose up` from a fresh clone | Done on the dev machine only: built, downloaded and checked models, two-user trade committed. Not tried on a second machine. |
-| Automated tests | 116 backend tests pass (`pytest`). Browser tests (Playwright, Chrome, one worker): the 4-test demo rehearsal passed in three runs. In the last full 17-test run, 16 passed. The older voice test timed out because the tests before it had queued model calls (the model serves one request at a time). It passes when run alone. |
+| `docker compose up` from a fresh clone | Done on the dev machine only (fresh clone, then rebuilt at each commit up to `6b93d2b`): models downloaded and checked, two-user trade committed. Not tried on a second machine. |
+| Automated tests | 116 backend tests pass (`pytest`, build `6b93d2b`). Browser tests (Playwright, Chrome, one worker): the 4-test demo rehearsal passed 4 of 4 in two runs on build `c9dfd88`. In full 17-test runs the older voice test can time out: the model serves one request at a time and the tests before it queue requests. It passes when run alone. |
 
 ## Languages (honest status)
 

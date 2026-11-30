@@ -91,7 +91,7 @@ th { color: #17612f; }
     <div class="card">
       <h3>Run and recorded (2026-11-30)</h3>
       <ul>
-        <li>116 backend tests pass in the project's recorded run on 2026-11-30, including concurrent approvals and phone-number leak checks. In Chrome (one worker) the 4-test demo rehearsal passed three times; in the last full 17-test browser run 16 passed and one timed out while the model was busy (docs/TEST_PLAN.md).</li>
+        <li>116 backend tests pass in the project's recorded run on 2026-11-30, including concurrent approvals and phone-number leak checks. In Chrome (one worker) the 4-test demo rehearsal passed 4 of 4 in two runs. In full browser runs the older voice test can time out while the model is busy with queued requests (docs/TEST_PLAN.md).</li>
         <li>Two-user trade in Docker with the real model: price, listing, offer, counter, approvals, committed receipt, history. Telugu seller, Hindi buyer, typed input.</li>
         <li>Voice round trip in Docker, English, synthetic audio: heard correctly, tool chosen by the model, reply returned.</li>
         <li>Planner on 35 held-out phrases: 29 to 30 correct actions and 32 to 33 correct goals (native run and Docker run). Guards in code stop a wrong write step.</li>
