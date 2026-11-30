@@ -5,7 +5,7 @@ import time
 sys.path.insert(0, "backend")
 sys.stdout.reconfigure(encoding="utf-8")
 
-from app.agent import planner  # noqa: E402
+from app.agent import planner
 
 B = planner.BASE
 V = "get_market_prices, ask, respond"

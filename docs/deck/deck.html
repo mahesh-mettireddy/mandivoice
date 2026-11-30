@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>MandiVoice pitch deck</title>
+<style>
+@page { size: 1280px 720px; margin: 0; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; color: #1d2a22; }
+section { width: 1280px; height: 720px; padding: 56px 72px; page-break-after: always; position: relative; overflow: hidden; background: #fbf7ef; }
+section.dark { background: radial-gradient(120% 140% at 0% 0%, #2f9a52 0%, #17612f 45%, #0f3d1e 100%); color: #fff; }
+h1 { font-size: 64px; margin: 0 0 12px; letter-spacing: -1px; }
+h2 { font-size: 40px; margin: 0 0 24px; color: #0f3d1e; }
+h3 { font-size: 24px; margin: 0 0 6px; color: #17612f; }
+p, li { font-size: 24px; line-height: 1.4; margin: 0 0 10px; }
+ul { margin: 0; padding-left: 28px; }
+.sub { font-size: 28px; opacity: .92; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; }
+.card { background: #fff; border-radius: 18px; padding: 22px 26px; box-shadow: 0 2px 10px rgba(15,61,30,.12); }
+.small, .src { font-size: 16px; color: #5b5b4a; }
+.dark .small { color: #dcefe0; }
+table { border-collapse: collapse; width: 100%; font-size: 20px; }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #e3d8be; vertical-align: top; }
+th { color: #17612f; }
+.tag { display: inline-block; border-radius: 999px; padding: 2px 12px; font-size: 18px; background: #dcefe0; color: #0f3d1e; }
+.warn { background: #fff3d6; color: #7a5a1f; }
+.num { font-size: 56px; font-weight: 800; color: #17612f; line-height: 1; }
+.foot { position: absolute; bottom: 24px; left: 72px; right: 72px; font-size: 14px; color: #7a7a6a; }
+.dark .foot { color: #cfe7d5; }
+</style></head><body>
+
+<section class="dark">
+  <p class="sub" style="margin-top:120px">Scaler x Wispr Flow hackathon · Livelihoods and Small Business</p>
+  <h1>MandiVoice</h1>
+  <p class="sub" style="max-width:900px">A voice-first agent that helps farmers and small traders check real mandi prices, publish what they sell or need, and agree a trade that both sides approve.</p>
+  <p class="small" style="margin-top:48px">github.com/mahesh-mettireddy/mandivoice · Apache-2.0 · runs with <b>docker compose up</b>, no API key</p>
+</section>
+
+<section>
+  <h2>The problem</h2>
+  <div class="cols">
+    <div>
+      <ul>
+        <li>Farmers sell through a few known buyers. Price knowledge sits with the buyer.</li>
+        <li>Official prices exist (Agmarknet) but live on websites and apps built for typing and reading English or Hindi.</li>
+        <li>Apps that do exist assume literacy, data plans and patience with forms.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Who is affected</h3>
+      <p><span class="num">146.45 million</span></p>
+      <p>operational landholders in India (Agriculture Census 2015-16). 86.07% of them operate less than two hectares.</p>
+      <p class="src">Source: Ministry of Agriculture reply, Lok Sabha, citing Agriculture Census 2015-16 (sansad.in, AU2152).</p>
+    </div>
+  </div>
+  <div class="foot">MandiVoice · problem</div>
+</section>
+
+<section>
+  <h2>The solution: say it, check it, tap it</h2>
+  <div class="cols">
+    <div class="card">
+      <h3>1. Speak or type a goal</h3><p>"Tomato price in Hyderabad." "I want to sell 500 kg."</p>
+      <h3>2. Real prices, honestly labelled</h3><p>Agmarknet wholesale reference prices with source, report date and freshness. Never presented as a buyer offer.</p>
+      <h3>3. Draft, find, negotiate</h3><p>Listing or buying need, matching, offer and counter-offer.</p>
+    </div>
+    <div class="card">
+      <h3>4. Both people tap to approve</h3><p>A trade is recorded only after both parties approve identical terms. Stock updates and a receipt are written in one transaction.</p>
+      <h3>5. Optional phone sharing</h3><p>After the trade, each person may choose to share the exact number shown on their card.</p>
+      <p class="small">No payments, logistics, KYC or legal contracts. A trade is a recorded agreement.</p>
+    </div>
+  </div>
+  <div class="foot">MandiVoice · solution</div>
+</section>
+
+<section>
+  <h2>How it is built (and kept safe)</h2>
+  <table>
+    <tr><th style="width:26%">Layer</th><th>What it does</th></tr>
+    <tr><td>Speech in</td><td>faster-whisper (small, CPU, INT8) in the app container</td></tr>
+    <tr><td>Planner</td><td>Qwen3-1.7B (Q4_K_M) on llama.cpp. It returns only {goal, action} chosen from a list code has already narrowed.</td></tr>
+    <tr><td>Tools</td><td>Code builds every argument from the user's words and stored rows. Numbers are never written by the model.</td></tr>
+    <tr><td>Approvals</td><td>Each commitment is a card the signed-in user taps. Bound to a hash of the exact terms.</td></tr>
+    <tr><td>Speech out</td><td>Indic Tiny TTS voices (en, hi, te). Every price and quantity read aloud comes from templates filled with stored values.</td></tr>
+    <tr><td>Data</td><td>SQLite. Money in integer paise, quantity in integer grams. Audit log is append-only.</td></tr>
+  </table>
+  <p class="small" style="margin-top:14px">Two containers: app (React + FastAPI) and llm (llama.cpp). Models download on first start from pinned revisions and are checked by hash.</p>
+  <div class="foot">MandiVoice · architecture</div>
+</section>
+
+<section>
+  <h2>What we ran, and what we did not</h2>
+  <div class="cols">
+    <div class="card">
+      <h3>Run and recorded (2026-11-30)</h3>
+      <ul>
+        <li>66 backend tests pass, including concurrent approvals and leak checks.</li>
+        <li>Two-user trade in Docker with the real model: price, listing, offer, counter, approvals, committed receipt, history. Telugu seller, Hindi buyer, typed input.</li>
+        <li>Voice round trip in Docker, English, synthetic audio: heard correctly, tool chosen by the model, reply returned.</li>
+        <li>Planner on 35 held-out phrases: 30 correct actions, 33 correct goals.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Not yet done <span class="tag warn">honest status</span></h3>
+      <ul>
+        <li>No language is marked "verified". That needs recordings from independent speakers.</li>
+        <li>Hindi and Telugu speech recognition was weak on synthetic audio. Typing and browser dictation are the fallback.</li>
+        <li>Nine of twelve target languages are labelled unavailable in the app.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot">Evidence: docs/TEST_PLAN.md, docs/MODEL_EVALUATION.md, docs/HACKATHON_COMPLIANCE.md</div>
+</section>
+
+<section>
+  <h2>Market</h2>
+  <div class="cols">
+    <div class="card">
+      <p class="num">146.45 million</p>
+      <p>operational holders. About 126 million operate under two hectares.</p>
+      <p class="src">Lok Sabha reply citing Agriculture Census 2015-16 (sansad.in, AU2152).</p>
+    </div>
+    <div class="card">
+      <p class="num">4,320</p>
+      <p>mandis linked to the Agmarknet portal for price display, per a Government reply to Parliament.</p>
+      <p class="src">Lok Sabha reply AU5063 (sansad.in). Other sources quote different counts, so treat it as an order of magnitude.</p>
+    </div>
+  </div>
+  <p style="margin-top:22px">Beginning segment: small growers of perishable vegetables and the local traders who buy from them. Perishables have daily price changes and short selling windows, so a fast price check matters most there.</p>
+  <p class="small">We have not sized revenue. We do not claim a serviceable market figure, and none is measured.</p>
+  <div class="foot">MandiVoice · market</div>
+</section>
+
+<section>
+  <h2>Dependencies and risks</h2>
+  <table>
+    <tr><th style="width:28%">Dependency</th><th>Risk and what we did</th></tr>
+    <tr><td>Agmarknet via a public mirror (api.dharun.dev)</td><td>Mirror may change or throttle. Falls back to a local observation cache, then a dated snapshot, then says "unavailable". Government Open Data License - India; attribution on every card.</td></tr>
+    <tr><td>Open models (Qwen3, Whisper, Indic Tiny TTS)</td><td>Apache-2.0, MIT, CC-BY-4.0. Pinned revisions with SHA-256 checks. Credits in THIRD_PARTY_NOTICES.md.</td></tr>
+    <tr><td>CPU-only hardware</td><td>Cold price question measured at 4 s on a 4-core laptop after warm-up. Planner call about 3 to 6 s.</td></tr>
+    <tr><td>Speech quality in Indian languages</td><td>The main technical risk. Mitigated by honest per-language status, typing fallback, and a plan to evaluate larger models.</td></tr>
+    <tr><td>Trust and identity</td><td>Voice is not identity. Every commitment needs an authenticated tap. KYC is out of scope.</td></tr>
+  </table>
+  <div class="foot">MandiVoice · dependencies</div>
+</section>
+
+<section>
+  <h2>Go-to-market</h2>
+  <div class="cols">
+    <div class="card">
+      <h3>Phase 1: prove it with real speakers</h3>
+      <ul><li>Run language evaluations with independent speakers in Telugu, Hindi and English.</li><li>Publish the results, including failures.</li></ul>
+      <h3>Phase 2: through trusted intermediaries</h3>
+      <ul><li>Farmer producer organisations, mandi associations and agri extension workers who help members use the tool.</li></ul>
+    </div>
+    <div class="card">
+      <h3>Phase 3: sustain</h3>
+      <ul><li>Free price answers for everyone, under rate limits.</li><li>Possible later fees from traders and organisations for listing tools and reports. Not built, not tested.</li></ul>
+      <h3>Why this can spread</h3>
+      <ul><li>Runs on one modest server with no per-query cloud cost.</li><li>Open licence, so partners can host it themselves.</li></ul>
+    </div>
+  </div>
+  <div class="foot">MandiVoice · go-to-market (plan, not results)</div>
+</section>
+
+<section class="dark">
+  <h1 style="margin-top:150px">Try it</h1>
+  <p class="sub"><b>docker compose up</b> then open <b>http://localhost:8000</b></p>
+  <p class="sub">github.com/mahesh-mettireddy/mandivoice</p>
+  <p class="small" style="margin-top:40px">Built during the Scaler x Wispr Flow hackathon. Prices: Agmarknet, Government of India (GODL-India). Models and voices credited in THIRD_PARTY_NOTICES.md.</p>
+</section>
+</body></html>

@@ -1,5 +1,4 @@
 """Live smoke test against a running server: visitor price turns in three languages, speech, trace."""
-import json
 import sys
 import time
 

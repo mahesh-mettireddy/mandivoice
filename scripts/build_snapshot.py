@@ -11,14 +11,14 @@ import hashlib
 import json
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app.domain.resolve import _commodities  # noqa: E402
-from app.providers.market import ATTRIBUTION, LICENCE, SOURCE_NAME, DharunProvider, ProviderError  # noqa: E402
+from app.domain.resolve import _commodities
+from app.providers.market import ATTRIBUTION, LICENCE, SOURCE_NAME, DharunProvider, ProviderError
 
 
 def main() -> None:
@@ -39,7 +39,7 @@ def main() -> None:
         time.sleep(0.15)
     if not rows:
         raise SystemExit("no rows fetched; snapshot not written")
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     name = f"mandi-{now:%Y-%m-%d}.jsonl.gz"
     d = ROOT / "data" / "snapshots"
     d.mkdir(parents=True, exist_ok=True)

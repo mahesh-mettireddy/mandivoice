@@ -30,7 +30,8 @@ Everything below was run on a dev machine (Windows, i5-8250U, 4 cores, 8 GB RAM)
 | Contact sharing after a trade, bound to the exact number shown | Works, covered by tests. |
 | Visitors can ask prices by voice, rate-limited | Works. |
 | Spoken replies in English, Hindi, Telugu | Works with synthetic round trips. |
-| Docker Compose from a fresh clone | See `docs/HACKATHON_COMPLIANCE.md` for the run record. |
+| Docker Compose from a fresh clone | Ran on the dev machine: built, downloaded and checked models, two-user trade committed. |
+| Browser voice test (Playwright, Chrome fake microphone, synthetic English audio) | 3 of 3 passed. |
 
 ## Languages (honest status)
 
@@ -69,11 +70,18 @@ cd ../frontend && npm ci && npm run build && npx tsc --noEmit
 
 Run the app without Docker: start a llama.cpp server on port 8080 with `Qwen3-1.7B-Q4_K_M.gguf`, then run `uvicorn app.api.app:app` from `backend/` with `MODELS_DIR` pointing at your models folder.
 
+Browser tests (app running): `cd frontend; python ../scripts/make_fake_mic.py tests/e2e/tomato_price_en.wav; FAKE_MIC_WAV=$PWD/tests/e2e/tomato_price_en.wav npm run e2e`
+
 Scripts: `scripts/build_snapshot.py` (dated Agmarknet snapshot), `scripts/build_lock.py` (model lock file), `scripts/eval_planner.py` (planner evaluation).
 
 ## Try it alone
 
 Open the app in a normal window as the seller and in a private window as the buyer, both at the same address. Register two users and follow the deal flow.
+
+## Demo and deck
+
+- Pitch deck (PDF, selectable text): `docs/deck/MandiVoice_pitch_deck.pdf`
+- Demo video script: `docs/DEMO_SCRIPT.md`
 
 ## Specs and docs
 

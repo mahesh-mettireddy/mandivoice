@@ -12,10 +12,10 @@ MODELS = ROOT / ".models"
 sys.path.insert(0, str(MODELS / "tts" / "english"))  # one shared code snapshot; model folders differ per language
 sys.path.insert(0, str(ROOT / "backend"))
 
-from indic_tiny_tts import TinyTTSOnnx  # noqa: E402
-from faster_whisper import WhisperModel  # noqa: E402
+from faster_whisper import WhisperModel
+from indic_tiny_tts import TinyTTSOnnx
 
-from app.domain.numbers import extract  # noqa: E402
+from app.domain.numbers import extract
 
 LINES = {
     "english": ("en", "The tomato price in Hyderabad is twenty rupees per kilogram. You have five hundred kilograms of tomatoes."),

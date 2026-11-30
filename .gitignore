@@ -18,3 +18,5 @@ frontend/dist/
 backend/.venv/
 *.wav
 
+frontend/test-results/
+frontend/playwright-report/
