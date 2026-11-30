@@ -20,6 +20,9 @@ DOMAIN_PROMPT = {
 }
 
 
+CONFIRM_BELOW_LOGPROB = -0.45  # below this the words are shown for the user to check before anything is sent
+
+
 class AsrBusy(Exception):
     pass
 
@@ -143,6 +146,7 @@ class AsrProvider:
         shown = clean_for_edit(text) if reason else text
         return {"text": shown, "language": lang, "avg_logprob": round(avg, 3), "duration": round(dur, 2),
                 "script_ok": script_ok(shown, lang), "usable": reason is None, "unusable_reason": reason,
+                "needs_confirmation": reason is None and avg < CONFIRM_BELOW_LOGPROB,
                 "asr_ms": int((time.time() - t0) * 1000), "model": self.model_name}
 
 def parse_routes(spec: str) -> dict[str, str]:
@@ -164,6 +168,8 @@ class AsrRouter:
         self.default = AsrProvider(settings.asr_model)
         self.routes = parse_routes(settings.asr_routes)
         self._extra: dict[str, AsrProvider] = {}
+        self._wait_lock = threading.Lock()
+        self._queued = 0
 
     def provider_for(self, lang: str) -> AsrProvider:
         name = self.routes.get(lang)
@@ -225,15 +231,41 @@ class AsrRouter:
 
     def transcribe(self, audio: bytes, lang: str, *, max_seconds: int) -> dict[str, Any]:
         p = self.provider_for(lang)
-        small = p is not self.default and constrained_memory()
-        if small:
-            # On a small machine the language model, the voices and two recognizers do not fit together (ADR-022).
-            # Release the small recognizer, and only load the large one if the memory is really there.
-            self.default.unload()
-            if available_mb() < settings.asr_large_min_free_mb and p._model is None:
-                p, small = self.default, False
-        try:
+        if p is self.default or not constrained_memory():
             return p.transcribe(audio, lang, max_seconds=max_seconds)
+        return self._in_worker(p, audio, lang, max_seconds)
+
+    def _in_worker(self, p: AsrProvider, audio: bytes, lang: str, max_seconds: int) -> dict[str, Any]:
+        """Run the large model in its own short-lived process (ADR-022). The memory comes back to the machine when it exits,
+        so the language model keeps its pages. If the memory is not there, the small model answers instead."""
+        import json
+        import subprocess
+        import sys
+
+        with self._wait_lock:
+            if self._queued >= 3:
+                raise AsrBusy()
+            self._queued += 1
+        try:
+            with _RUN:
+                if available_mb() < settings.asr_large_min_free_mb:
+                    self.default.unload()  # the small recognizer is the one thing we can drop to make room
+                if available_mb() < settings.asr_large_min_free_mb:
+                    return self.default.transcribe(audio, lang, max_seconds=max_seconds)
+                proc = subprocess.run(
+                    [sys.executable, "-m", "app.voice.asr_worker", p.model_name, lang, str(max_seconds)],
+                    input=audio, capture_output=True, timeout=settings.asr_worker_timeout_s, check=False)
+                try:
+                    out = json.loads(proc.stdout.decode("utf-8") or "{}")
+                except ValueError:
+                    out = {"error": "WORKER_FAILED"}
+                if "error" in out:
+                    if out["error"] in ("AUDIO_DECODE_FAILED", "AUDIO_TOO_SHORT", "AUDIO_TOO_LONG"):
+                        raise AsrBadAudio(out["error"])
+                    raise AsrBusy()  # a failed worker is reported as busy; the user can retry or type
+                return dict(out)
+        except subprocess.TimeoutExpired as e:
+            raise AsrBusy() from e
         finally:
-            if small:
-                p.unload()  # give the memory back before the planner runs
+            with self._wait_lock:
+                self._queued -= 1

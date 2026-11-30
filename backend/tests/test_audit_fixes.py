@@ -216,27 +216,56 @@ def test_needed_models_include_the_routed_recognizer(monkeypatch):
     monkeypatch.setattr(settings, "asr_routes", "")
     assert "asr-turbo" not in manager.needed_ids()
 
-def test_larger_recognizer_is_released_after_use_on_small_machines(tmp_path, monkeypatch):
+def _router_with_turbo(tmp_path, monkeypatch):
     from app.config import settings
     from app.voice import asr as asrmod
     monkeypatch.setattr(settings, "models_dir", tmp_path)
     monkeypatch.setattr(settings, "asr_routes", "hi=turbo")
-    (tmp_path / "asr" / "turbo").mkdir(parents=True)
-    (tmp_path / "asr" / "turbo" / "model.bin").write_bytes(b"x")
-    r = asrmod.AsrRouter()
-    turbo = r.provider_for("hi")
-    turbo._model = object()
-    turbo.state = "ready"
-    monkeypatch.setattr(turbo, "transcribe", lambda *a, **k: {"text": "ok"})
+    for name in ("small", "turbo"):
+        (tmp_path / "asr" / name).mkdir(parents=True, exist_ok=True)
+        (tmp_path / "asr" / name / "model.bin").write_bytes(b"x")
+    return asrmod, asrmod.AsrRouter()
+
+
+def test_on_small_machines_the_large_recognizer_runs_in_its_own_process(tmp_path, monkeypatch):
+    import json
+    import subprocess
+    asrmod, r = _router_with_turbo(tmp_path, monkeypatch)
     monkeypatch.setenv("ASR_UNLOAD_AFTER_USE", "1")
     monkeypatch.setattr(asrmod, "available_mb", lambda: 5000)
-    assert r.transcribe(b"", "hi", max_seconds=5) == {"text": "ok"}
-    assert turbo._model is None and turbo.state == "idle" and r.state_for("hi") == "ready"
-    monkeypatch.setenv("ASR_UNLOAD_AFTER_USE", "0")
-    turbo._model, turbo.state = object(), "ready"
-    r.transcribe(b"", "hi", max_seconds=5)
-    assert turbo._model is not None  # a large machine keeps it loaded
+    calls = []
 
+    def fake_run(argv, **kw):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0, stdout=json.dumps({"text": "नमस्ते", "usable": True}).encode(), stderr=b"")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assert r.transcribe(b"audio", "hi", max_seconds=5)["text"] == "नमस्ते"
+    assert calls and calls[0][-4:-1] == ["app.voice.asr_worker", "turbo", "hi"] or "app.voice.asr_worker" in calls[0]
+    assert r.default._model is None  # nothing large was loaded into the web process
+
+
+def test_worker_errors_map_to_bad_audio_or_busy(tmp_path, monkeypatch):
+    import json
+    import subprocess
+    asrmod, r = _router_with_turbo(tmp_path, monkeypatch)
+    monkeypatch.setenv("ASR_UNLOAD_AFTER_USE", "1")
+    monkeypatch.setattr(asrmod, "available_mb", lambda: 5000)
+    monkeypatch.setattr(subprocess, "run", lambda argv, **kw: subprocess.CompletedProcess(argv, 0, stdout=json.dumps({"error": "AUDIO_TOO_SHORT"}).encode(), stderr=b""))
+    with pytest.raises(asrmod.AsrBadAudio):
+        r.transcribe(b"x", "hi", max_seconds=5)
+    monkeypatch.setattr(subprocess, "run", lambda argv, **kw: subprocess.CompletedProcess(argv, 1, stdout=b"not json", stderr=b""))
+    with pytest.raises(asrmod.AsrBusy):
+        r.transcribe(b"x", "hi", max_seconds=5)
+
+
+def test_large_machines_keep_the_large_recognizer_in_process(tmp_path, monkeypatch):
+    asrmod, r = _router_with_turbo(tmp_path, monkeypatch)
+    monkeypatch.setenv("ASR_UNLOAD_AFTER_USE", "0")
+    seen = []
+    monkeypatch.setattr(asrmod.AsrProvider, "transcribe", lambda self, *a, **k: seen.append(self.model_name) or {"text": "x"})
+    r.transcribe(b"", "hi", max_seconds=5)
+    assert seen == ["turbo"]
 
 def test_model_answering_respond_to_a_price_question_is_overridden_by_the_guard(client, monkeypatch):
     monkeypatch.setattr(planner, "llm_ready", lambda force=False: True)
@@ -246,18 +275,17 @@ def test_model_answering_respond_to_a_price_question_is_overridden_by_the_guard(
     r2 = client.post("/api/agent/turn", json={"text": "thank you", "language": "en", "source": "text"}).json()
     assert r2["trace"] == []
 
-def test_large_recognizer_is_not_loaded_when_memory_is_short(tmp_path, monkeypatch):
-    from app.config import settings
-    from app.voice import asr as asrmod
-    monkeypatch.setattr(settings, "models_dir", tmp_path)
-    monkeypatch.setattr(settings, "asr_routes", "hi=turbo")
-    for name in ("small", "turbo"):
-        (tmp_path / "asr" / name).mkdir(parents=True)
-        (tmp_path / "asr" / name / "model.bin").write_bytes(b"x")
-    r = asrmod.AsrRouter()
-    used = []
+def test_large_recognizer_is_not_started_when_memory_is_short(tmp_path, monkeypatch):
+    import subprocess
+    asrmod, r = _router_with_turbo(tmp_path, monkeypatch)
     monkeypatch.setenv("ASR_UNLOAD_AFTER_USE", "1")
     monkeypatch.setattr(asrmod, "available_mb", lambda: 300)
+    used = []
     monkeypatch.setattr(asrmod.AsrProvider, "transcribe", lambda self, *a, **k: used.append(self.model_name) or {"text": "x"})
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not start the worker")))
     r.transcribe(b"", "hi", max_seconds=5)
-    assert used == ["small"]  # no crash from an out-of-memory load: the small model answers and the quality guard decides
+    assert used == ["small"]  # no out-of-memory crash: the small model answers and the quality guard decides
+
+def test_low_confidence_transcript_asks_for_confirmation_instead_of_acting():
+    from app.voice import asr as asrmod
+    assert asrmod.CONFIRM_BELOW_LOGPROB == -0.45

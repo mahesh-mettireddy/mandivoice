@@ -7,7 +7,7 @@ import { useApp } from "../ctx";
 import type { ChatMsg, TurnOut } from "../types";
 
 type Phase = "idle" | "listening" | "processing" | "speaking";
-interface Transcript { text: string; usable: boolean; script_ok: boolean; avg_logprob: number }
+interface Transcript { text: string; usable: boolean; script_ok: boolean; avg_logprob: number; needs_confirmation?: boolean }
 
 /** Talk: one scroll region for the conversation, one fixed composer below it. Nothing overlaps (MV-06). */
 export default function Talk() {
@@ -93,6 +93,13 @@ export default function Talk() {
         // Nothing is sent to the agent. The words (if any) go to the edit box, focused, with a localized prompt to retry (MV-01, MV-13).
         setText(r.text ?? "");
         setNotice(t("unclear_speech"));
+        focusInput();
+        return;
+      }
+      if (r.needs_confirmation) {
+        // the recognizer was unsure: show the words and let the person fix and send them (nothing is acted on yet)
+        setText(r.text);
+        setNotice(t("check_heard"));
         focusInput();
         return;
       }

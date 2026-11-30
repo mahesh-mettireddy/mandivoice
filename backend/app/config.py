@@ -55,6 +55,7 @@ class Settings:
     asr_routes: str = field(default_factory=lambda: _env("ASR_ROUTES", "hi=turbo,te=turbo"))
     asr_threads: int = field(default_factory=lambda: _int("ASR_CPU_THREADS", 4))
     tts_preload: str = field(default_factory=lambda: _tts_preload())
+    asr_worker_timeout_s: int = field(default_factory=lambda: _int("ASR_WORKER_TIMEOUT_S", 240))
     asr_large_min_free_mb: int = field(default_factory=lambda: _int("ASR_LARGE_MIN_FREE_MB", 1700))
     llm_slots: int = field(default_factory=lambda: _int("LLM_SLOTS", 1))
     gemini_api_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY", ""))
