@@ -182,6 +182,8 @@
 - R-VOICE-02.4 THE SYSTEM SHALL check that at least 60 % of the letters of the transcript belong to the expected script blocks for the language (Latin for English). IF not, THEN THE SYSTEM SHALL not act on it, SHALL keep the text visible and editable, and SHALL offer text input (not an endless "please repeat" loop).
 - R-VOICE-02.5 THE ASR SHALL sit behind an `AsrProvider` interface so that a different model can replace it without changing callers.
 - R-VOICE-02.8 WHERE the ASR is ready and the LLM is not, THE UI SHALL still enable the microphone and THE SYSTEM SHALL answer simple price questions through a deterministic path (number, commodity and place extraction then `get_market_prices`) and say that the assistant is still preparing.
+- R-VOICE-02.9 Clear, standalone market-price questions with a resolved crop MAY use the existing read-only market tool directly. Ambiguous questions and active deal follow-ups continue through the planner.
+- R-VOICE-02.10 Talk MAY show live planning and tool activity. Tool activity is emitted only when the validated tool begins or finishes, and contains no arguments or model prompts.
 - R-VOICE-02.7 `POST /api/voice/transcribe` and `POST /api/messages/{id}/speech` SHALL be available to visitors under the limits of R-SEC-03.2.
 - R-VOICE-02.6 IF ASR average log-probability is below a configured threshold, THEN THE UI SHALL mark every number in the transcript as "please confirm".
 
@@ -254,6 +256,7 @@ A language is `verified` only if, on its evaluation set (≥ 12 recorded utteran
 - R-AGT-02.3 THE LLM SHALL run with thinking disabled, temperature 0 and `cache_prompt` false for planning calls. THE SYSTEM SHALL NOT assume bit-exact reproducibility.
 
 ### R-AGT-03 — Context assembly (P0)
+- R-AGT-03.0 A follow-up without a new explicit crop retains the grounded crop. Explicit corrections and seller-discovery requests do not create buying needs or approval cards. The planner may use bounded, structured conversation state.
 - R-AGT-03.1 THE SYSTEM SHALL build the model context from: system policy, allowed tool catalog, the caller's language and district, the last 6 own messages, the caller's own current drafts and pending actions, and compact results of this turn's tools, each rendered through a per-tool *ModelView* allowlist of fields.
 - R-AGT-03.2 THE SYSTEM SHALL read business facts from tables, never from a conversational summary.
 - R-AGT-03.4 THE model SHALL receive the caller's *own* current utterance (and last 6 own messages) after sanitization (control and bidirectional characters stripped, length-capped, NFKC-normalized) as **untrusted input** inside a delimited data field; nothing in it can change policy, tools or authorization (R-SEC-01.1). THE model SHALL NOT receive counterparty free text, secrets, passwords, tokens, contact numbers or other private data.

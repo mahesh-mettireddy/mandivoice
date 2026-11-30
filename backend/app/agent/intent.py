@@ -10,7 +10,11 @@ import re
 SEARCH = re.compile(
     r"\b(find|search|show|look(?:ing)? for|locate|get me|any|available|nearby)\b.{0,40}\b(sellers?|listings?|suppliers?|growers?|farmers?)\b"
     r"|\b(sellers?|listings?)\b.{0,30}\b(find|near|nearby|available)\b|\bwho (?:sells|is selling|has)\b"
+    r"|\b(?:where|(?:available\s+)?places?)\b.{0,30}\b(?:buy|purchase)\b"
     r"|विक्रेता|बेचने वाले|बेचने वाला|ढूंढ|ढूँढ|అమ్మేవాళ్|అమ్మకందారు|వెతుక")
+CROP_CORRECTION = re.compile(r"\b(?:i (?:asked|meant|said)(?: for)?)\s+(.+?)(?:\s*[,;]\s*|\s+)(?:but\s+)?you\s+(?:provided|gave|showed|searched for)\b", re.IGNORECASE)
+BULK_DISCOUNT = re.compile(r"\bdiscounts?\b.{0,45}\bbulk\b|\bbulk\b.{0,45}\bdiscounts?\b", re.IGNORECASE)
+BUY_QUANTITY = re.compile(r"\b(?:i|we)\s+(?:want|need)(?:\s+to\s+buy)?\s+([^.!?;,]+)", re.IGNORECASE)
 SELL = re.compile(r"\bsell(?!er)|\bselling\b|बेच|बिक्री|అమ్మ(?!ేవాళ్|కందారు)")
 BUY = re.compile(r"\bbuy|\bneed|\bwant\b|purchase|खरीद|चाहिए|चाहिये|కావాలి|కొన")
 PRICE = re.compile(r"price|rate|cost|bhav|bhaav|मंडी|भाव|रेट|दाम|कीमत|ధర|రేటు|రేట్")

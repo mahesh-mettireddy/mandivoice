@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, setCsrf } from "./api";
+import Icon from "./components/Icon";
 import StatusStrip, { LanguagePicker } from "./components/StatusStrip";
 import { Ctx, type Announcement } from "./ctx";
 import { tr, type Key } from "./i18n";
@@ -10,12 +11,12 @@ import Market from "./screens/Market";
 import Talk from "./screens/Talk";
 import type { LangInfo, Me, Readiness } from "./types";
 
-const TABS: { id: string; key: Key; icon: string }[] = [
-  { id: "talk", key: "tab_talk", icon: "🎤" },
-  { id: "market", key: "tab_market", icon: "📈" },
-  { id: "deals", key: "tab_deals", icon: "🤝" },
-  { id: "history", key: "tab_history", icon: "🧾" },
-  { id: "account", key: "sign_in", icon: "👤" },
+const TABS: { id: string; key: Key }[] = [
+  { id: "talk", key: "tab_talk" },
+  { id: "market", key: "tab_market" },
+  { id: "deals", key: "tab_deals" },
+  { id: "history", key: "tab_history" },
+  { id: "account", key: "sign_in" },
 ];
 
 export default function App() {
@@ -64,7 +65,7 @@ export default function App() {
         setReadiness(r);
         const allReady = r.llm.state === "ready" && r.asr.state === "ready";
         timer = window.setTimeout(poll, allReady ? 20000 : 3000);
-      } catch { timer = window.setTimeout(poll, 5000); }
+      } catch { if (!stop) timer = window.setTimeout(poll, 5000); }
     };
     void poll();
     return () => { stop = true; window.clearTimeout(timer); };
@@ -72,28 +73,33 @@ export default function App() {
 
   const ctx = useMemo(() => ({ lang, setLang, languages, readiness, me, refreshMe, t: (k: Key) => tr(lang, k), go: setTab, inbox, refreshInbox, takeAnnouncements, announceTick }), [lang, setLang, languages, readiness, me, refreshMe, inbox, refreshInbox, takeAnnouncements, announceTick]);
 
-  const body = tab === "talk" ? <Talk /> : (
+  const body = tab === "talk" ? null : (
     <div className="min-h-0 flex-1 overflow-y-auto">{tab === "market" ? <Market /> : tab === "deals" ? <Deals /> : tab === "history" ? <History /> : <Account />}</div>
   );
 
   return (
     <Ctx.Provider value={ctx}>
-      <div className="flex h-dvh flex-col overflow-hidden">
-        <header className="hero shrink-0 px-3 py-2 text-white">
-          <div className="mx-auto flex max-w-3xl items-center justify-between gap-2">
-            <h1 className="truncate text-xl font-extrabold tracking-tight">{ctx.t("app")}</h1>
+      <div className="app-shell">
+        <header className="app-header">
+          <div className="header-inner">
+            <h1 className="brand"><span className="brand-mark"><Icon name="brand" /></span>{ctx.t("app")}</h1>
             <LanguagePicker />
           </div>
         </header>
-        <StatusStrip />
-        <main className="flex min-h-0 flex-1 flex-col">{body}</main>
-        <nav className="shrink-0 border-t border-leaf-100 bg-white" aria-label="main">
-          <ul className="mx-auto flex max-w-3xl gap-1 p-1">
+        <main className="workspace">
+          <StatusStrip />
+          <div className="talk-host" hidden={tab !== "talk"}>
+            <Talk key={me.user?.id ?? "visitor"} active={tab === "talk"} />
+          </div>
+          {body}
+        </main>
+        <nav className="app-nav" aria-label="main">
+          <ul>
             {TABS.map((x) => (
-              <li key={x.id} className="min-w-0 flex-1">
+              <li key={x.id} className="min-w-0">
                 <button onClick={() => setTab(x.id)} aria-current={tab === x.id ? "page" : undefined}
-                  className={`nav-pill flex min-h-14 w-full flex-col items-center justify-center rounded-2xl border-t-4 px-0.5 text-[11px] leading-tight ${tab === x.id ? "border-leaf-600 bg-leaf-100 font-bold text-leaf-900" : "border-transparent text-soil-700"}`}>
-                  <span aria-hidden="true" className="text-lg leading-none">{x.icon}</span>
+                  className="nav-pill">
+                  <Icon name={x.id} size={20} />
                   <span className="max-w-full truncate">{x.id === "account" && me.authenticated ? (me.user?.display_name ?? "").slice(0, 10) : ctx.t(x.key)}</span>
                 </button>
               </li>

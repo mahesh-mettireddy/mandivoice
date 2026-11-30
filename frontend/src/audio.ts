@@ -15,7 +15,8 @@ export function useRecorder(maxSeconds: number, onDone: (blob: Blob) => void) {
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState<"denied" | "insecure" | "unsupported" | null>(null);
   const rec = useRef<MediaRecorder | null>(null);
-  const chunks = useRef<Blob[]>([]);
+  const opening = useRef(false);
+  const generation = useRef(0);
   const timer = useRef<number | undefined>(undefined);
   const stream = useRef<MediaStream | null>(null);
 
@@ -24,20 +25,41 @@ export function useRecorder(maxSeconds: number, onDone: (blob: Blob) => void) {
     if (rec.current && rec.current.state !== "inactive") rec.current.stop();
   }, []);
 
+  const discard = useCallback(() => {
+    generation.current += 1;
+    window.clearTimeout(timer.current);
+    if (rec.current && rec.current.state !== "inactive") rec.current.stop();
+    rec.current = null;
+    stream.current?.getTracks().forEach((track) => track.stop());
+    stream.current = null;
+    setRecording(false);
+  }, []);
+
   const start = useCallback(async () => {
+    if (opening.current || rec.current) return;
     const s = micSupport();
     if (s !== "ok") { setError(s); return; }
+    const current = generation.current;
+    opening.current = true;
     try {
       const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+      if (current !== generation.current) {
+        st.getTracks().forEach((track) => track.stop());
+        return;
+      }
       stream.current = st;
       const mime = MIMES.find((m) => MediaRecorder.isTypeSupported(m));
       const mr = new MediaRecorder(st, mime ? { mimeType: mime } : undefined);
-      chunks.current = [];
-      mr.ondataavailable = (e) => { if (e.data.size) chunks.current.push(e.data); };
+      const chunks: Blob[] = [];
+      mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
       mr.onstop = () => {
         st.getTracks().forEach((t) => t.stop());
+        if (current !== generation.current) return;
+        window.clearTimeout(timer.current);
+        rec.current = null;
+        stream.current = null;
         setRecording(false);
-        const blob = new Blob(chunks.current, { type: mr.mimeType || "audio/webm" });
+        const blob = new Blob(chunks, { type: mr.mimeType || "audio/webm" });
         if (blob.size > 0) onDone(blob);
       };
       rec.current = mr;
@@ -46,73 +68,124 @@ export function useRecorder(maxSeconds: number, onDone: (blob: Blob) => void) {
       setError(null);
       timer.current = window.setTimeout(stop, maxSeconds * 1000);
     } catch {
-      setError("denied");
+      if (current === generation.current) {
+        discard();
+        setError("denied");
+      }
+    } finally {
+      opening.current = false;
     }
-  }, [maxSeconds, onDone, stop]);
+  }, [discard, maxSeconds, onDone, stop]);
 
-  useEffect(() => () => { window.clearTimeout(timer.current); stream.current?.getTracks().forEach((t) => t.stop()); }, []);
-  return { recording, error, start, stop };
+  useEffect(() => discard, [discard]);
+  return { recording, error, start, stop, discard };
 }
 
-/** Plays spoken replies one after another; falls back to browser speech when no neural voice is installed (R-VOICE-05.4). */
+type SpeechItem = { id: string; text: string; lang?: string };
+
+function fetchSpeech(id: string, signal: AbortSignal) {
+  return api<Blob>(`/api/messages/${id}/speech`, { method: "POST", signal })
+    .then((blob) => ({ blob }), (error: unknown) => ({ error }));
+}
+
+function playAudio(blob: Blob, signal: AbortSignal, onPlaying: () => void) {
+  return new Promise<void>((resolve) => {
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    const finish = () => {
+      signal.removeEventListener("abort", finish);
+      audio.onended = audio.onerror = audio.onplaying = null;
+      audio.pause();
+      URL.revokeObjectURL(url);
+      resolve();
+    };
+    signal.addEventListener("abort", finish, { once: true });
+    audio.onended = audio.onerror = finish;
+    audio.onplaying = onPlaying;
+    void audio.play().catch(finish);
+  });
+}
+
+function playBrowser(text: string, lang: string, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = SPEECH_LANG[lang] ?? "en-IN";
+    const finish = () => {
+      signal.removeEventListener("abort", cancel);
+      utterance.onend = utterance.onerror = null;
+      resolve();
+    };
+    const cancel = () => {
+      finish();
+      window.speechSynthesis.cancel();
+    };
+    signal.addEventListener("abort", cancel, { once: true });
+    utterance.onend = utterance.onerror = finish;
+    window.speechSynthesis.speak(utterance);
+  });
+}
+
+/** Prepare at most one reply ahead while the current audio plays. */
 export function usePlayer(lang: string) {
   const [speaking, setSpeaking] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const audio = useRef<HTMLAudioElement | null>(null);
-  const cancelled = useRef(false);
-  const runId = useRef(0);
+  const current = useRef<AbortController | null>(null);
 
   const stop = useCallback(() => {
-    cancelled.current = true;
-    audio.current?.pause();
-    window.speechSynthesis?.cancel();
+    current.current?.abort();
+    current.current = null;
     setSpeaking(false);
     setActiveId(null);
+    setNote(null);
   }, []);
 
-  const playOne = useCallback(async (id: string, text: string) => {
+  useEffect(() => () => current.current?.abort(), []);
+
+  const play = useCallback(async (items: SpeechItem[]) => {
+    stop();
+    if (!items.length) return;
+    const controller = new AbortController();
+    current.current = controller;
+    const { signal } = controller;
+    setSpeaking(true);
+    let pending = fetchSpeech(items[0].id, signal);
     try {
-      const blob = await api<Blob>(`/api/messages/${id}/speech`, { method: "POST" });
-      const url = URL.createObjectURL(blob);
-      await new Promise<void>((resolve) => {
-        const a = new Audio(url);
-        audio.current = a;
-        a.onended = () => { URL.revokeObjectURL(url); resolve(); };
-        a.onerror = () => { URL.revokeObjectURL(url); resolve(); };
-        a.onpause = () => { URL.revokeObjectURL(url); resolve(); };
-        a.play().catch(() => resolve());
-      });
-      setNote(null);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 503 && window.speechSynthesis) {
-        await new Promise<void>((resolve) => {
-          const u = new SpeechSynthesisUtterance(text);
-          u.lang = SPEECH_LANG[lang] ?? "en-IN";
-          u.onend = () => resolve();
-          u.onerror = () => resolve();
-          window.speechSynthesis.speak(u);
-        });
-        setNote("browser");
-      } else if (e instanceof ApiError && e.code === "RATE_LIMITED") {
-        setNote("rate");
+      for (const [index, item] of items.entries()) {
+        if (signal.aborted) break;
+        setActiveId(item.id);
+        setNote(null);
+        const result = await pending;
+        if (signal.aborted) break;
+        const next = items[index + 1];
+        let prefetched = false;
+        const prefetch = () => {
+          if (next && !prefetched && !signal.aborted) {
+            prefetched = true;
+            pending = fetchSpeech(next.id, signal);
+          }
+        };
+        if ("blob" in result && result.blob) {
+          await playAudio(result.blob, signal, prefetch);
+        } else if ("error" in result && result.error instanceof ApiError) {
+          if (result.error.status === 503 && window.speechSynthesis) {
+            setNote("browser");
+            prefetch();
+            await playBrowser(item.text, item.lang ?? lang, signal);
+          } else if (result.error.code === "RATE_LIMITED") {
+            setNote("rate");
+          }
+        }
+        prefetch();
+      }
+    } finally {
+      if (current.current === controller) {
+        current.current = null;
+        setSpeaking(false);
+        setActiveId(null);
       }
     }
-  }, [lang]);
-
-  const play = useCallback(async (items: { id: string; text: string }[]) => {
-    audio.current?.pause();
-    window.speechSynthesis?.cancel();
-    cancelled.current = false;
-    const mine = ++runId.current;
-    setSpeaking(true);
-    for (const it of items) {
-      if (cancelled.current || mine !== runId.current) break;
-      setActiveId(it.id);
-      await playOne(it.id, it.text);
-    }
-    if (mine === runId.current && !cancelled.current) { setSpeaking(false); setActiveId(null); }
-  }, [playOne]);
+  }, [lang, stop]);
 
   return { speaking, activeId, note, play, stop };
 }

@@ -10,19 +10,22 @@ function dot(state: string | undefined): { cls: string; label: "ready" | "prepar
 /** Compact language picker with the honest status next to it (R-LANG-02). Sits in the header. */
 export function LanguagePicker() {
   const { lang, setLang, languages, t } = useApp();
-  const cur = languages.find((l) => l.code === lang);
-  const badge = cur?.status === "verified" ? t("st_verified") : cur?.status === "experimental" ? t("st_experimental") : t("st_unavailable");
+  const current = languages.find((item) => item.code === lang);
+  const status = (value: string) => t(value === "verified" ? "st_verified" : value === "experimental" ? "st_experimental" : "st_unavailable");
   return (
-    <div className="flex min-w-0 items-center gap-2">
-      <label className="min-w-0">
-        <span className="sr-only">{t("language")}</span>
-        <select className="min-h-12 w-full max-w-[11rem] rounded-xl border border-white/40 bg-white/95 px-2 text-sm text-ink" value={lang} onChange={(e) => setLang(e.target.value)} aria-label={t("language")}>
+    <div className="min-w-0">
+      <label className="language-picker">
+        <span className="language-face" aria-hidden="true">
+          <strong>{current?.name_native ?? t("language")}</strong>
+          {current && <small>{status(current.status)}</small>}
+        </span>
+        <select className="language-select" value={lang} onChange={(e) => setLang(e.target.value)} aria-label={t("language")}>
+          {!languages.length && <option value={lang}>{t("language")}</option>}
           {languages.map((l) => (
-            <option key={l.code} value={l.code}>{l.name_native} ({l.name_en}) · {l.status === "verified" ? t("st_verified") : l.status === "experimental" ? t("st_experimental") : t("st_unavailable")}</option>
+            <option key={l.code} value={l.code}>{l.name_native}{l.name_native !== l.name_en && ` (${l.name_en})`} · {status(l.status)}</option>
           ))}
         </select>
       </label>
-      {cur && cur.status !== "verified" && <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-sun-600" title={t("experimental_notice")}>{badge}</span>}
     </div>
   );
 }
@@ -38,7 +41,6 @@ export default function StatusStrip() {
   const dl = dls.some((d) => d.state === "downloading");
   const total = dls.reduce((a, d) => a + d.total, 0);
   const pct = total ? Math.round((100 * dls.reduce((a, d) => a + (d.state === "ready" ? d.total : d.done), 0)) / total) : 0;
-  const cur = readiness && lang;
   if (!readiness || (!pending.length && !dl)) return null;
   return (
     <div className="shrink-0 border-b border-leaf-100 bg-white px-3 py-1" role="status" data-testid="readiness">
@@ -56,7 +58,6 @@ export default function StatusStrip() {
             );
           })}
         </ul>
-        <span className="hidden">{cur}</span>
       </div>
     </div>
   );

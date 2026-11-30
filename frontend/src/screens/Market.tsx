@@ -34,6 +34,7 @@ export default function Market() {
 
   return (
     <section className="mx-auto max-w-3xl space-y-3 px-3 pb-6 pt-3">
+      <h2 className="text-2xl font-bold">{t("tab_market")}</h2>
       <form onSubmit={go} className="card space-y-2 p-4">
         <label className="block text-sm font-semibold">{t("search_crop")}
           <select className="mt-1 min-h-12 w-full rounded-xl border border-leaf-600 bg-white px-2" value={crop} onChange={(e) => setCrop(e.target.value)}>

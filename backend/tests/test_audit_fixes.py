@@ -164,6 +164,78 @@ def test_price_card_names_the_district_when_it_has_data(client):
 
 
 # ---------------- MV-05: stalls fall back with honest copy ----------------
+def test_clear_price_lookup_skips_planning(client, monkeypatch):
+    monkeypatch.setattr(planner, "llm_ready", lambda force=False: True)
+
+    def fail_if_called(*args, **kwargs):
+        assert kwargs["timeout"] > 25  # background warm-up may still call the model
+
+    monkeypatch.setattr(planner, "llm_choose", fail_if_called)
+    response = client.post("/api/agent/turn", json={"text": "tomato price in Hyderabad", "language": "en"})
+    assert response.status_code == 200
+    out = response.json()
+    assert out["goal"] == "price"
+    assert [p["planner"] for p in out["planner"]] == ["rules"]
+    assert [t["tool"] for t in out["trace"]] == ["get_market_prices"]
+    assert any(reply["cards"] for reply in out["replies"])
+
+
+def test_voice_followup_keeps_crop_location_and_bulk_quantity(client, monkeypatch):
+    user = _signed_in(client)
+    monkeypatch.setattr(planner, "llm_ready", lambda force=False: True)
+    contexts = []
+
+    def plan(text, *args, **kwargs):
+        if "discounts" in text:
+            contexts.append(kwargs["context"])
+            return planner.Choice("buy", "create_purchase_requirement", "llm")
+        return planner.Choice("price", "get_market_prices", "llm")
+
+    monkeypatch.setattr(planner, "llm_choose", plan)
+    first = user.post("/api/agent/turn", {
+        "text": "What are the one kg Tomatoes price in Hyderabad? I want 500 kgs, so I need price.",
+        "language": "en", "source": "voice",
+    }).json()
+    conversation_id = first["conversation_id"]
+    second = user.post("/api/agent/turn", {
+        "text": "Do we get any discounts if we buy in bulk and what are the available places I can buy?",
+        "language": "en", "source": "voice", "conversation_id": conversation_id,
+    }).json()
+    assert contexts == [{"goal": "price", "crop": "Tomato", "district": "Hyderabad", "quantity_g": 500_000}]
+    assert "bulk_discount" in [reply["template_id"] for reply in second["replies"]]
+    third = user.post("/api/agent/turn", {
+        "text": "Yeah fine but I asked for tomatoes you provided wheat.",
+        "language": "en", "conversation_id": conversation_id,
+    }).json()
+    assert third["replies"][0]["template_id"] == "crop_corrected"
+    for result in (second, third):
+        assert [step["tool"] for step in result["trace"]] == ["search_sellers"]
+        args = result["trace"][0]["args"]
+        assert args["commodity"] == "Tomato"
+        assert args["district"] == "Hyderabad"
+        assert float(args["min_quantity"]["value"]) == 500
+        assert all(card["type"] != "approval" for reply in result["replies"] for card in reply["cards"])
+
+
+def test_stream_emits_only_executed_tool_and_returns_the_turn(client, monkeypatch):
+    monkeypatch.setattr(planner, "llm_ready", lambda force=False: True)
+    monkeypatch.setattr(planner, "llm_choose", lambda *a, **k: planner.Choice("price", "get_market_prices", "llm", 1))
+    response = client.post("/api/agent/turn", headers={"Accept": "application/x-ndjson"},
+                           json={"text": "tomato price in Hyderabad for 5 kg", "language": "en"})
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/x-ndjson")
+    events = [json.loads(line) for line in response.iter_lines()]
+    assert events[:-1] == [
+        {"type": "planning"},
+        {"type": "tool_start", "tool": "get_market_prices", "path": "llm"},
+        {"type": "tool_end", "tool": "get_market_prices", "status": "ok"},
+    ]
+    assert events[-1]["type"] == "result"
+    turn = events[-1]["turn"]
+    assert turn["trace"][0]["tool"] == "get_market_prices"
+    assert any(reply["cards"] for reply in turn["replies"])
+
+
 def test_planner_timeout_uses_rules_once_and_says_so(client, monkeypatch):
     calls = []
 
@@ -173,7 +245,7 @@ def test_planner_timeout_uses_rules_once_and_says_so(client, monkeypatch):
 
     monkeypatch.setattr(planner, "llm_ready", lambda force=False: True)
     monkeypatch.setattr(planner, "llm_choose", stall)
-    r = client.post("/api/agent/turn", json={"text": "tomato price in Hyderabad", "language": "en", "source": "text"}).json()
+    r = client.post("/api/agent/turn", json={"text": "tomato price in Hyderabad", "language": "en", "source": "voice", "asr_low_confidence": True}).json()
     turn_calls = [c for c in calls if c is not None and c <= 25]  # the start-up warm-up uses a longer timeout
     assert len(turn_calls) == 1  # the model is not retried within the same turn
     texts = " ".join(x["text"] for x in r["replies"])
@@ -270,7 +342,7 @@ def test_large_machines_keep_the_large_recognizer_in_process(tmp_path, monkeypat
 def test_model_answering_respond_to_a_price_question_is_overridden_by_the_guard(client, monkeypatch):
     monkeypatch.setattr(planner, "llm_ready", lambda force=False: True)
     monkeypatch.setattr(planner, "llm_choose", lambda *a, **k: planner.Choice("other", "respond", "llm", 5))
-    r = client.post("/api/agent/turn", json={"text": "tomato price in Hyderabad", "language": "en", "source": "text"}).json()
+    r = client.post("/api/agent/turn", json={"text": "tomato price in Hyderabad", "language": "en", "source": "voice", "asr_low_confidence": True}).json()
     assert [t["tool"] for t in r["trace"]] == ["get_market_prices"] and any(p["planner"] == "guard" for p in r["planner"])
     r2 = client.post("/api/agent/turn", json={"text": "thank you", "language": "en", "source": "text"}).json()
     assert r2["trace"] == []

@@ -63,3 +63,6 @@ no_candidates: "Search for sellers first, then I can prepare an offer."
 draft_saved: "I saved a draft: {qty} of {commodity}."
 trade_review: "Please check the trade: {qty} of {commodity} at {price} per kilo, total {total}. Tap Approve to accept. The other person must approve the same terms."
 requirement_draft: "I saved your buying need: {qty} of {commodity}. Check the card and tap Approve to publish it."
+
+crop_corrected: "You asked for {commodity}. I’ll use that crop."
+bulk_discount: "Bulk discounts depend on the seller. The reported mandi price is a reference. You can negotiate with a seller if a listing is available."

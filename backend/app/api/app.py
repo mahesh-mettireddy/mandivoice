@@ -1,6 +1,9 @@
 """FastAPI application: middleware, readiness, market, voice, agent turn, speech (V1 routes)."""
 from __future__ import annotations
 
+import asyncio
+import json
+import logging
 import secrets
 import threading
 import time
@@ -10,7 +13,9 @@ from typing import Any
 from urllib.parse import urlparse
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.concurrency import run_in_threadpool
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .. import clock, i18n
@@ -287,17 +292,55 @@ class TurnIn(BaseModel):
 
 
 @app.post("/api/agent/turn")
-def agent_turn(body: TurnIn, request: Request, conn=Depends(get_conn)) -> dict[str, Any]:
+def agent_turn(body: TurnIn, request: Request, conn=Depends(get_conn)) -> Any:
     caller = caller_from(conn, request)
     if body.language not in {l["code"] for l in i18n.languages()}:
         raise DomainError("VALIDATION_FAILED", "unsupported language")
     _limit_visitor(request, "turn", settings.v_turn_per_min, settings.v_turn_per_hour, caller)
-    out = run_turn(conn, caller, text=body.text, lang=body.language, conversation_id=body.conversation_id, source=body.source,
-                   low_confidence=body.asr_low_confidence)
-    status = {l["code"]: l["status"] for l in i18n.languages()}.get(body.language, "unavailable")
-    out["language_status"] = status
-    out["ui_catalog"] = i18n.has_catalog(body.language)
-    return out
+    def execute(connection, progress=None):
+        out = run_turn(connection, caller, text=body.text, lang=body.language, conversation_id=body.conversation_id,
+                       source=body.source, low_confidence=body.asr_low_confidence, progress=progress)
+        out["language_status"] = next(item["status"] for item in i18n.languages() if item["code"] == body.language)
+        out["ui_catalog"] = i18n.has_catalog(body.language)
+        return out
+
+    if request.headers.get("accept") != "application/x-ndjson":
+        return execute(conn)
+
+    async def stream():
+        loop = asyncio.get_running_loop()
+        events: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        listening = threading.Event()
+        listening.set()
+
+        def emit(event: dict[str, Any]) -> None:
+            if listening.is_set():
+                loop.call_soon_threadsafe(events.put_nowait, event)
+
+        def work() -> None:
+            try:
+                with dbm.db() as connection:
+                    out = execute(connection, emit)
+                emit({"type": "result", "turn": out})
+            except DomainError as exc:
+                emit({"type": "error", "code": exc.code})
+            except Exception as exc:  # noqa: BLE001 (send a terminal event after headers are committed)
+                logging.getLogger(__name__).error("Streaming agent turn failed (%s)", type(exc).__name__)
+                emit({"type": "error", "code": "INTERNAL_ERROR"})
+
+        task = asyncio.create_task(run_in_threadpool(work))
+        try:
+            while True:
+                event = await events.get()
+                yield json.dumps(jsonable_encoder(event), ensure_ascii=False) + "\n"
+                if event["type"] in ("result", "error"):
+                    await task
+                    break
+        finally:
+            listening.clear()
+
+    return StreamingResponse(stream(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no", "Vary": "Accept"})
 
 
 @app.post("/api/messages/{message_id}/speech")

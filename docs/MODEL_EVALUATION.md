@@ -100,3 +100,17 @@ Targets: R-LANG-02.1–02.6. Small samples give wide uncertainty; report counts,
 | Container image sizes | – | NOT MEASURED |
 | RAM with all models loaded | – | NOT MEASURED; working assumption 8 GB host |
 | First-start duration | – | NOT MEASURED |
+
+## 7. Local latency check (2026-11-30)
+
+Windows host with the existing CPU-only Docker stack. Docker reported a 3.758 GiB memory limit and the app reported constrained-memory mode.
+
+| Check | Result |
+|---|---:|
+| Existing API, six typed price lookups via `scripts/latency_probe.py` | 7.5 s median, 6.5–27.4 s range |
+| Updated API, three clear typed price lookups with warm market data | 0.069 s median, 0.052–0.164 s range |
+| Synthetic English clip, transcription endpoint | 11.164 s elapsed, 8.307 s reported by ASR |
+| Same transcript, updated agent turn | 0.104 s |
+| Same reply, first synthesis in the isolated process | 7.269 s to return the WAV |
+
+The baseline used the running app. The updated FastAPI routes ran in-process in the same container environment with an isolated SQLite database seeded from the tracked snapshot and market data primed by the market endpoint. The synthetic clip took 5.35 s to speak. The speech timings are one sample each and timings exclude recording time and browser audio playback. Hindi and Telugu model residency and spoken-number accuracy require separate measurement.

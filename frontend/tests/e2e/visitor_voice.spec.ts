@@ -33,3 +33,37 @@ test("empty marketplace is stated, not faked", async ({ page }) => {
   await page.getByRole("button", { name: /Deals/i }).click();
   await expect(page.getByText(/Sign in/i).first()).toBeVisible();
 });
+
+test("Talk keeps its conversation and stops queued audio when leaving the tab", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.Audio = function () { return document.createElement("audio"); } as unknown as typeof Audio;
+    HTMLMediaElement.prototype.play = function () {
+      this.dispatchEvent(new Event("playing"));
+      return Promise.resolve();
+    };
+  });
+  await page.route("**/api/agent/turn", (route) => route.fulfill({
+    json: {
+      conversation_id: "example", planner: [], trace: [], confirm_numbers: [],
+      replies: [
+        { id: "first", text: "First reply", has_speech: true },
+        { id: "second", text: "Second reply", has_speech: true },
+      ],
+    },
+  }));
+  await page.route("**/api/messages/*/speech", (route) => route.fulfill({ contentType: "audio/wav", body: "test audio" }));
+
+  await page.goto("/");
+  const playingNext = page.waitForRequest("**/api/messages/second/speech");
+  await page.locator("button.chip").first().click();
+  await playingNext;
+  await expect(page.getByRole("button", { name: /Speaking/ })).toBeVisible();
+
+  const nav = page.getByRole("navigation", { name: "main" });
+  await nav.getByRole("button", { name: "Market" }).click();
+  await expect(page.getByTestId("conversation")).toBeHidden();
+  await nav.getByRole("button", { name: "Talk" }).click();
+  await expect(page.getByText("First reply")).toBeVisible();
+  await expect(page.getByText("Second reply")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Tap and speak/ })).toBeVisible();
+});

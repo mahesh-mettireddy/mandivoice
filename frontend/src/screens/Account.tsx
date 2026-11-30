@@ -74,7 +74,7 @@ export default function Account() {
         {mode === "up" && <label className="block text-sm font-semibold">{t("display_name")}
           <input className="mt-1 min-h-12 w-full rounded-xl border border-leaf-600 px-3" value={name} onChange={(e) => setName(e.target.value)} lang={lang} required maxLength={40} /></label>}
         <label className="block text-sm font-semibold">{t("password")}
-          <div className="flex gap-2"><input type={showPw ? "text" : "password"} autoComplete={mode === "in" ? "current-password" : "new-password"} className="mt-1 min-h-12 w-full rounded-xl border border-leaf-600 px-3" value={pw} onChange={(e) => setPw(e.target.value)} required minLength={8} />
+          <div className="flex gap-2"><input type={showPw ? "text" : "password"} autoComplete={mode === "in" ? "current-password" : "new-password"} className="mt-1 min-h-12 min-w-0 w-full rounded-xl border border-leaf-600 px-3" value={pw} onChange={(e) => setPw(e.target.value)} required minLength={8} />
             <button type="button" className="mt-1 min-h-12 rounded-xl border border-leaf-600 px-3" onClick={() => setShowPw(!showPw)}>{showPw ? t("hide") : t("show")}</button></div></label>
         {mode === "up" && <>
           <label className="block text-sm font-semibold">{t("state")}

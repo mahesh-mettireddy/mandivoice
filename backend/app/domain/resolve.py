@@ -81,6 +81,8 @@ def resolve_commodity(text: str, conn: sqlite3.Connection | None = None) -> list
         for a in e.get("en", []):
             vocab[_norm(a)] = e["name"]
     for tok in re.findall(r"[a-z]{4,}", t):
+        if tok in {"what", "which", "where", "when", "that", "this", "with", "want", "have", "need"}:
+            continue
         m = difflib.get_close_matches(tok, list(vocab), n=1, cutoff=0.82)
         if m:
             found[vocab[m[0]]] = 1

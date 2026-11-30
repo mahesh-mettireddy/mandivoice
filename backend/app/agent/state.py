@@ -10,9 +10,10 @@ from typing import Any
 from .. import clock
 from .. import db as dbm
 from ..domain import numbers as nm
-from ..domain.resolve import resolve_commodity, resolve_place
+from ..domain.resolve import _commodities, _geo, resolve_commodity, resolve_place
 from ..domain.units import DomainError, clean_text, price_to_paise_per_kg, quantity_to_grams
 from ..tools.registry import Caller
+from . import intent
 
 EMPTY: dict[str, Any] = {"goal": None, "commodity": None, "quantity_g": None, "price_paise_per_kg": None, "price_value": None,
                          "state": None, "district": None, "awaiting": None, "listing_id": None, "offer_draft_id": None,
@@ -26,6 +27,8 @@ class Facts:
     mentions: list[nm.Mention]
     slots: dict[str, Any]
     commodity_options: list[str] = field(default_factory=list)
+    new_commodity: bool = False
+    crop_correction: bool = False
     new_quantity: bool = False
     new_price: bool = False
     errors: list[str] = field(default_factory=list)
@@ -56,7 +59,11 @@ def build_facts(conn: sqlite3.Connection, caller: Caller, text: str, lang: str, 
     f = Facts(text=text, lang=lang, mentions=ms, slots=dict(state))
     s = f.slots
     # commodity: resolved by code from the user's own words; keep earlier value unless the user names a new one
-    cands = resolve_commodity(text, conn)
+    correction = intent.CROP_CORRECTION.search(text)
+    cands = resolve_commodity(correction[1] if correction else text, conn)
+    # An approximate spelling match cannot replace an established topic.
+    if state.get("commodity") or correction:
+        cands = [candidate for candidate in cands if candidate["score"] >= 0.8]
     if cands:
         top = [c for c in cands if c["score"] >= cands[0]["score"]]
         if len(top) > 1:
@@ -66,6 +73,8 @@ def build_facts(conn: sqlite3.Connection, caller: Caller, text: str, lang: str, 
                 s["commodity"] = None
         else:
             s["commodity"], s["options"] = top[0]["name"], []
+            f.new_commodity = top[0]["score"] >= 0.8
+            f.crop_correction = correction is not None
     # place
     p = resolve_place(text, conn)
     if p["district"] or p["state"]:
@@ -74,6 +83,8 @@ def build_facts(conn: sqlite3.Connection, caller: Caller, text: str, lang: str, 
         s["state"], s["district"] = caller.state, caller.district
     # quantity and price (grounded in this utterance's mentions)
     q = nm.find(ms, "quantity")
+    if len(q) > 1 and (purchase := intent.BUY_QUANTITY.search(text)):
+        q = nm.find(nm.extract(purchase[1]), "quantity") or q
     if q:
         try:
             s["quantity_g"] = quantity_to_grams(q[0].value, q[0].unit or "kg")
@@ -100,3 +111,24 @@ def build_facts(conn: sqlite3.Connection, caller: Caller, text: str, lang: str, 
             except DomainError as e:
                 f.errors.append(e.code)
     return f
+
+
+def planner_context(state: dict[str, Any]) -> dict[str, Any]:
+    """Allowlisted prior-turn facts. Never send stored messages, contact data, or provider text."""
+    context = {}
+    goal = state.get("goal")
+    if goal in ("price", "sell", "buy", "negotiate", "history", "other"):
+        context["goal"] = goal
+    crop = state.get("commodity")
+    if any(entry["name"] == crop for entry in _commodities()):
+        context["crop"] = crop
+    district = state.get("district")
+    if any(entry["name"] == district for entry in _geo()["districts"]):
+        context["district"] = district
+    quantity = state.get("quantity_g")
+    if type(quantity) is int and quantity > 0:
+        context["quantity_g"] = quantity
+    awaiting = state.get("awaiting")
+    if awaiting in intent.FOLLOW_UP_SLOTS:
+        context["awaiting"] = awaiting
+    return context

@@ -1,0 +1,21 @@
+import type { ReactNode } from "react";
+
+const paths: Record<string, ReactNode> = {
+  talk: <><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-3 0h6" /></>,
+  market: <><path d="M3 3v18h18M6 15l5-5 4 3 6-7m-5 0h5v5" /></>,
+  deals: <path d="M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4" />,
+  history: <><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6m2-4v5l3 2" /></>,
+  account: <><circle cx="12" cy="8" r="4" /><path d="M4 21v-1a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v1" /></>,
+  brand: <path d="M2 12h3l2-5 3 11 3-15 3 17 2-8h4" />,
+  arrow: <path d="M5 12h14m-6-6 6 6-6 6" />,
+  stop: <rect x="7" y="7" width="10" height="10" rx="1" fill="currentColor" />,
+  speaking: <path d="M3 9v6h4l5 4V5L7 9H3m13 0a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" />,
+};
+
+export default function Icon({ name, size = 22 }: { name: string; size?: number }) {
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      {paths[name]}
+    </svg>
+  );
+}
