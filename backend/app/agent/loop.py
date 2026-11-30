@@ -106,7 +106,7 @@ def run_turn(conn: sqlite3.Connection, caller: Caller, *, text: str, lang: str, 
                 action = "search_sellers" if repeat_search and "search_sellers" in allowed else "respond"
                 choice = planner.Choice("buy" if repeat_search else (goal or "other"), action, "correction")
             elif direct_price and not llm_down:
-                choice = planner.Choice("price", "get_market_prices", "rules")
+                choice = planner.Choice("price", "get_market_prices", "direct")
             else:
                 if llm_down or not planner.llm_ready():
                     raise planner.LlmUnavailable("not_ready")

@@ -15,7 +15,7 @@ docker compose up
 ```
 
 1. Open http://localhost:8000. No API key, no `.env` file and no manual model install are needed.
-2. **Wait for Ready.** The line above the microphone reads "Ready · Tap and speak" once everything has loaded.
+2. **Wait for Ready.** The status line next to the microphone button reads "Ready · Tap and speak" once everything has loaded.
    - On the first start the app downloads about 3.6 GB of pinned models from Hugging Face into a Docker volume, with a progress bar.
    - After the download, loading takes about 5 minutes on a 4-core laptop. Later starts skip the download.
    - Every model file is checked against a SHA-256 or git object hash in [`models.lock.json`](models.lock.json).
@@ -48,9 +48,9 @@ Threads follow the CPUs Docker gives the containers:
 The model server prints what it chose at start, for example `llama-server: 8 CPUs seen, 4 threads, 8 batch threads`.
 
 What helps most, in order:
-1. **Memory for Docker: 6 GB or more.** This keeps the language model and the larger Hindi and Telugu speech model in memory together. Hindi and Telugu recordings then take about 20 s, not about a minute. It also avoids reloading the model from disk after a recording.
+1. **Memory for Docker: 6 GB or more.** This keeps the language model and the larger Hindi and Telugu speech model in memory together. Outside Docker, with memory to spare, Hindi and Telugu recordings took 21 to 29 s each. A Docker VM with 6 GB has not been measured; it should avoid the one-minute times seen at 3.8 GB and the model reload from disk after a recording.
 2. **More CPUs for Docker** (Docker Desktop → Settings → Resources → CPUs). More cores read the prompt faster. Threads adapt to the new count on the next start.
-3. **Wait for Ready after a restart.** The first answer after a restart reads the whole prompt, which takes about 70 s on a 4-core laptop.
+3. **Wait for Ready after a restart.** Reaching Ready includes about 70 s of prompt warm-up on a 4-core laptop (measured on a temporary server). Asking before Ready waits for that warm-up.
 
 To override the automatic choice, set `LLM_THREADS`, `LLM_BATCH_THREADS` or `ASR_CPU_THREADS` in a `.env` file next to `docker-compose.yml`. The keys are listed in [`.env.example`](.env.example).
 
@@ -64,7 +64,7 @@ Models are not stored in git. They total about 3.6 GB, which is over GitHub's fi
  Browser (React SPA)  ──HTTP──►  app container (FastAPI, port 8000)                    llm container (not published)
    microphone, cards,            ├─ speech in:  faster-whisper small (English)         llama.cpp server
    approval taps                 │              large-v3-turbo (Hindi, Telugu)         Qwen3-1.7B Q4_K_M
-                                 ├─ agent loop: StateGuard → planner ─────────────────►  returns {goal, action}
+                                 ├─ agent loop: StateGuard → planner ─────────────────►  returns 'goal action'
                                  │              → validator → tool → template reply
                                  ├─ tools:      prices, listings, offers, trades (approval-gated)
                                  ├─ data:       SQLite (WAL), audit log, receipts
@@ -75,11 +75,11 @@ Models are not stored in git. They total about 3.6 GB, which is over GitHub's fi
 The agent handles each turn in four steps:
 
 1. **StateGuard** works out which actions this user may take now. For example, a visitor may only look up prices, and "publish" is offered only when a draft exists.
-2. **The planner** handles a clear, standalone price question with a known crop directly: code calls the read-only price tool. Every other turn goes to the language model. The model answers with two words, a goal and one action from the allowed list. A grammar limits it to exactly those words.
+2. **The agent loop** handles a clear, standalone price question with a known crop directly: code calls the read-only price tool, and "Show steps" labels this `direct`. Every other turn goes to the language model. The model answers with two words, a goal and one action from the allowed list. A grammar limits it to exactly those words.
 3. **Code builds the arguments.** Crop, quantity, price and place come from the user's own words and from the database. The validator checks them, and an explicit-intent check refuses any write step the current words do not ask for.
 4. **Write steps** (publish, offer, counteroffer, accept, cancel) create an approval card. Nothing is written until the signed-in user taps Approve.
 
-While a turn runs, Talk shows the agent's steps live (heard, understood, checked, ran, answered), then keeps them under each answer with the real timings. Progress events carry no prompts or arguments.
+While a turn runs, Talk shows the agent's steps live (heard, understood, checked, ran, answered), then keeps the first planning step and the first tool under each answer with their timings. A step that needs your approval shows "Waiting for your tap" until you tap. Progress events carry no prompts or arguments.
 
 **Stack:** React 19, TypeScript 5, Vite 8 and Tailwind 4 for the frontend. Python 3.11, FastAPI and Pydantic v2 for the backend, with SQLite. Speech uses faster-whisper 1.2 (CTranslate2) and ONNX Runtime. The language model runs on llama.cpp server `v1.1.0`, pinned by image digest, using Qwen3-1.7B. Exact versions are in `backend/uv.lock` and `frontend/package-lock.json`. Specs: `.kiro/specs/voice-to-deal/`.
 
@@ -95,7 +95,7 @@ Everything below ran on one dev machine: Windows 11, i5-8250U, 4 cores, 8 GB RAM
 |---|---|
 | Price lookup from Agmarknet (through the public mirror `api.dharun.dev`), with source, report date and freshness | Works. If the mirror fails, the app uses its local cache, then a bundled dated snapshot, and then says "unavailable". |
 | Direct price path (clear price question, model skipped) | Typed through the API on the rebuilt Docker stack: 0.84 to 1.72 s (median 0.93 s, three questions). The same kind of question through the model before this change: median 7.5 s. |
-| Model step latency | Per planner call, median 9.43 s before and **5.10 s after** the compact answer format and `-tb 8` (four phrases, warm cache). Typed turns that use the model took 4.2 to 7.0 s afterwards. Details: `docs/MODEL_EVALUATION.md` section 8. |
+| Model step latency | Per planner call, median 9.43 s before and **5.10 s after** the compact answer format and `-tb 8` (four phrases, warm cache, on a temporary server with `-c 8192 -np 2`). Typed turns that use the model took 4.2 to 7.0 s afterwards. Details: `docs/MODEL_EVALUATION.md` section 8. |
 | Planning by the language model (all other turns) | 35 test phrases in English, Hindi and Telugu that were not in the model's examples. With the current answer format in Docker: 31 picked the right step and 31 the right goal (earlier runs: 29 to 30 steps, 32 to 33 goals). A wrong choice cannot write anything by itself: write steps need the user's words to ask for them, and then a tap. |
 | Two-user deal: price, draft listing, publish, search, offer, counteroffer, accept, both approve, receipt, history | Ran end to end with the real model in Docker, Telugu seller and Hindi buyer, **typed**. Stock went down and both users could open the receipt. |
 | English microphone price question in Chrome | Passed with synthetic audio. The heard text was exact, the price lookup ran, and the card showed price per kg, place, report date and source. |
@@ -103,7 +103,7 @@ Everything below ran on one dev machine: Windows 11, i5-8250U, 4 cores, 8 GB RAM
 | Visitors (not signed in) can ask prices, rate-limited | Covered by backend tests. |
 | Spoken replies in English, Hindi and Telugu | Audio is produced. Nobody has listened to check pronunciation. |
 | `docker compose up` from a fresh clone | Done on the dev machine only: a fresh clone, then rebuilt at each commit up to `6b93d2b`. Models downloaded and checked, two-user trade committed. Not tried on a second machine. The stack was rebuilt again with the direct price path, live progress and the faster planner, and checked with typed turns and the planner test phrases. |
-| Automated tests | 125 backend tests pass (`pytest`), and ruff and strict mypy pass on `app/domain` and `app/tools`. Browser tests use Playwright in Chrome with one worker. The 4-test demo rehearsal passed 4 of 4 in two runs on build `c9dfd88`. A later pass ran 15 targeted layout, language and cancellation cases, and all 15 passed. In full runs the older voice test can hit the visitor rate limit or time out while the model is busy. It passes when run alone. |
+| Automated tests | 126 backend tests pass (`pytest`), and ruff and strict mypy pass on `app/domain` and `app/tools`. Browser tests use Playwright in Chrome with one worker. The 4-test demo rehearsal passed 4 of 4 in two runs on build `c9dfd88`. A later pass ran 15 targeted layout, language and cancellation cases, and all 15 passed. On the redesigned UI (commit `e1838c6`), 14 of 14 browser tests passed: 10 layout checks and the 4-test demo rehearsal (`docs/TEST_PLAN.md`, last row). In full runs the older voice test can hit the visitor rate limit or time out while the model is busy. It passes when run alone. |
 
 ## Languages (honest status)
 
@@ -125,7 +125,7 @@ The app shows each language's status next to its name.
 
 - **Speed:**
   - Clear price questions skip the language model.
-  - Every other turn waits for the model on the CPU, which answers one request at a time. One planning step now takes about 4 to 7 s with the model warm (median 5.1 s per call), and up to about 70 s right after a restart, before the prompt cache is warm.
+  - Every other turn waits for the model on the CPU, which answers one request at a time. One planning step now usually takes 4 to 7 s with the model warm, up to about 12 s (median 5.1 s per call), and up to about 70 s right after a restart, before the prompt cache is warm.
   - If a step takes more than 25 s, the app uses simple keyword rules instead and says so.
   - A **Cancel** button appears while you wait.
 - **Memory:** with less than about 6 GB, the app saves memory in three ways:

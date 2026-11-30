@@ -130,7 +130,7 @@ Findings:
 - Every answer token costs a full decode step (about 0.2 s here), including the braces, quotes and key names a JSON schema forces. The compact grammar keeps the same closed word list but writes 5 tokens instead of 15.
 - Prompt reading is the larger share: about 50 new tokens per turn take 4 to 6 s, although the 2.7k-token prefix is cached. `-tb 8` uses the VM's 8 logical CPUs for prompt reading.
 - The compact prompt is also shorter (2,132 instead of 2,753 tokens), so the start-up warm-up fell from about 89 s to about 70 s.
-- A first call after the app has used a lot of memory can read the model back from disk (one 36 s call in the baseline). With 6 GB or more for Docker this does not happen.
+- A first call after the app has used a lot of memory can read the model back from disk (one 36 s call in the baseline). With 6 GB or more for Docker this should not happen; that setting has not been measured.
 
 After the change, on the shipped stack (`-c 4096 -np 1 -t 4 -tb 8`, compact answer):
 - `scripts/eval_planner.py` (35 held-out phrases, in Docker): action 31/35, goal 31/35, p50 5.05 s, max 11.5 s. The previous Docker run with JSON answers was action 29/35, goal 32/35, p50 6.6 s.

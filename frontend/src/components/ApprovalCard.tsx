@@ -35,9 +35,8 @@ export default function ApprovalCard({ card, onDone }: { card: any; onDone?: (ou
   const s = d.summary ?? {};
   const warn = d.warning?.code === "out_of_band";
   const noRef = d.warning?.code === "no_reference";
-  const status: string = result ? "EXECUTED" : d.status;
+  const status: string = result?.status ?? d.status;
   const terms = s.kind === "trade" ? s.terms : s;
-  const fingerprint = String(d.args_hash ?? "").slice(0, 8).toUpperCase();
 
   const readAloud = useCallback(async () => {
     if (player.speaking) { player.stop(); return; }
@@ -71,11 +70,10 @@ export default function ApprovalCard({ card, onDone }: { card: any; onDone?: (ou
     <article className="ticket approval-ticket" aria-label={t("approval_title")} data-testid="approval-card" data-status={status}>
       <div className="ticket-top">
         <div className="min-w-0">
-          <p className="ticket-kicker">{u("two_key")}</p>
+          <p className="ticket-kicker">{s.kind === "trade" ? u("two_key") : t("approval_title")}</p>
           <h3 className="ticket-title">{title}</h3>
         </div>
-        <span className="fingerprint" title={u("fingerprint")}><small>{u("fingerprint")}</small>#{fingerprint}</span>
-      </div>
+     </div>
 
       {(s.kind === "listing" || s.kind === "offer" || s.kind === "trade" || s.kind === "requirement") && (
         <div className="terms">
@@ -123,8 +121,9 @@ export default function ApprovalCard({ card, onDone }: { card: any; onDone?: (ou
         </div>
       )}
       {status === "EXECUTED" && <p className="notice notice-ok stamp-in" role="status">{result?.confirmation?.text ?? t("approve")}</p>}
-      {status === "REJECTED" && <p className="notice">{t("reject")}</p>}
-      {(status === "SUPERSEDED" || status === "EXPIRED" || status === "FAILED") && <p className="notice notice-warn" role="status">The terms changed or this expired. Ask again to see a new card.</p>}
+      {status === "FAILED" && result?.error && <p className="notice notice-warn" role="alert">{t("error")}</p>}
+      {status === "REJECTED" && <p className="notice" role="status" data-testid="rejected-note">{t("reject")}</p>}
+      {(status === "SUPERSEDED" || status === "EXPIRED" || (status === "FAILED" && !result)) && <p className="notice notice-warn" role="status">The terms changed or this expired. Ask again to see a new card.</p>}
       {msg && <p className="notice notice-warn" role="alert">{msg}</p>}
     </article>
   );

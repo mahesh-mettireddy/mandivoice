@@ -140,6 +140,12 @@ Authority: `.kiro/specs/voice-to-deal/design.md`. Each record: context, decision
 - **Status:** accepted.
 - **Follow-up (same day):** thread counts are no longer fixed at 4 and 8. The llm container uses `nproc`: half of the CPUs (rounded up) for answers, all of them for prompt reading. The recognizer uses half of the CPUs the app process may use. `LLM_THREADS`, `LLM_BATCH_THREADS` and `ASR_CPU_THREADS` override this. This was checked on the dev VM (8 CPUs: 4 and 8 threads, as measured); other machines are unmeasured.
 
+## ADR-024 Direct price path (2026-11-30)
+- **Context:** a clear, standalone price question with a known crop (for example "tomato price in Hyderabad") always ended in the read-only `get_market_prices` call, but waited 5 to 12 s for the model to say so.
+- **Decision:** the agent loop (`agent/loop.py`, `direct_price`) sends such a turn straight to `get_market_prices`. The step is recorded with planner `direct`, and Talk labels it "Direct price lookup". Every other turn, and any price question with a quantity, price or follow-up, still goes to the model.
+- **Why:** measured median for that turn type went from about 7.5 s to 0.93 s through the API on the dev machine. The tool is read-only and has no approval, so skipping the model does not weaken any safety rule.
+- **Trade-off:** the visitor price flow and the demo price question no longer show model routing. R-LANG-04.1 asks for "model-chosen tool" in the end-to-end voice check; that was met on earlier builds (TEST_PLAN, English voice rows) but not re-run on the final build with a phrase that reaches the model.
+- **Status:** accepted. ADR-021's planner output bullet is superseded by ADR-023.
 ## Change log
 | Date | Change | Reason |
 |---|---|---|
@@ -148,3 +154,4 @@ Authority: `.kiro/specs/voice-to-deal/design.md`. Each record: context, decision
 | 2026-11-30 | ADR-021 implementation deviations | implementation reality |
 | 2026-11-30 | ADR-022 larger ASR for hi/te | acceptance audit and synthetic comparison |
 | 2026-11-30 | ADR-023 compact planner answer, -tb 8 | measured planner latency |
+| 2026-11-30 | ADR-024 direct price path | final EGM review (M6) |

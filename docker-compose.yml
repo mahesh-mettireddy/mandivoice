@@ -30,6 +30,7 @@ services:
       ASR_MODEL: ${ASR_MODEL:-small}
       ASR_ROUTES: ${ASR_ROUTES-hi=turbo,te=turbo}
       ASR_UNLOAD_AFTER_USE: ${ASR_UNLOAD_AFTER_USE:-auto}
+      ASR_CPU_THREADS: ${ASR_CPU_THREADS:-}
     volumes: ["models:/models", "mandi-data:/data"]
     depends_on: [llm]
     restart: unless-stopped

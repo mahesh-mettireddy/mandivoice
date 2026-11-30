@@ -46,7 +46,7 @@ flowchart LR
     DB[("SQLite app.db<br/>checkpoints.db<br/>WAL")]
   end
   subgraph LLM["Container 2: llm"]
-    LS["llama.cpp server<br/>Qwen3-1.7B Q4_K_M<br/>JSON schema constrained"]
+    LS["llama.cpp server<br/>Qwen3-1.7B Q4_K_M<br/>GBNF grammar constrained"]
   end
   subgraph Ext["Network"]
     DH["api.dharun.dev<br/>Agmarknet mirror, keyless"]
@@ -159,7 +159,7 @@ Notes:
 }
 ```
 
-- The schema is generated from the tools legal in the current state and sent as `json_schema` to llama.cpp [V: parameter documented]. Conversion of `anyOf` with `const` discriminators is **[A]**, tested in S-01; the fallback is a flat schema (tool enum + arguments object validated in Python).
+- The planner answer is constrained by a GBNF grammar built from the actions legal in the current state: `"<goal> <action>"`, `max_tokens` 12 (ADR-023, replacing the earlier `json_schema` request). Code, not the model, builds every tool argument and rejects any action outside the allowed list (`planner.llm_choose`, tested in `test_planner_rejects_an_action_outside_the_allowed_list`).
 - Thinking is off (`--reasoning off` [V]), temperature 0, `cache_prompt: false`. Reproducibility is not assumed (llama.cpp documents that prompt caching can make results non-identical [V]).
 - The model receives the caller's own sanitized utterance as untrusted quoted input (delimited data field, never merged into policy text); it never sees `user_id`, tokens, contact numbers, other users' data, or any counterparty/provider free text (D10).
 - **Commodity and place are resolved by code** (lexicon + FTS5 + `geography.yaml`) from the transcript; `commodity_text` and `location_text` are hints only.

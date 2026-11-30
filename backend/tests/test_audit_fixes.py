@@ -175,7 +175,7 @@ def test_clear_price_lookup_skips_planning(client, monkeypatch):
     assert response.status_code == 200
     out = response.json()
     assert out["goal"] == "price"
-    assert [p["planner"] for p in out["planner"]] == ["rules"]
+    assert [p["planner"] for p in out["planner"]] == ["direct"]
     assert [t["tool"] for t in out["trace"]] == ["get_market_prices"]
     assert any(reply["cards"] for reply in out["replies"])
 
@@ -445,3 +445,21 @@ def test_parse_answer(content, ok):
     else:
         with pytest.raises(ValueError):
             planner.parse_answer(content)
+
+
+def test_planner_rejects_an_action_outside_the_allowed_list(client, monkeypatch):
+    """R-AGT-03: a model answer naming a tool the StateGuard did not allow is treated as invalid output, never executed."""
+    def fake_post(url, json=None, **kw):
+        class R:
+            status_code = 200
+
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return {"choices": [{"message": {"content": "sell publish_listing"}}], "timings": {}}
+        return R()
+
+    monkeypatch.setattr(planner.httpx, "post", fake_post)
+    with pytest.raises(planner.LlmUnavailable):
+        planner.llm_choose("sell my onions", True, False, False, [], ["get_market_prices", "ask", "respond"], visitor=False)

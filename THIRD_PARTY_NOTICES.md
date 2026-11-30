@@ -30,7 +30,7 @@ Backend (exact versions in `backend/uv.lock`): FastAPI, Starlette, Uvicorn, Pyda
 
 Frontend (exact versions in `frontend/package-lock.json`): React and React DOM (MIT), Vite (MIT), Tailwind CSS (MIT), TypeScript (Apache-2.0).
 
-Fonts: Noto Sans, Noto Sans Devanagari, Noto Sans Telugu through `@fontsource` (SIL Open Font License 1.1).
+Fonts: Bricolage Grotesque, Noto Sans, Noto Sans Devanagari, Noto Sans Telugu through `@fontsource` (SIL Open Font License 1.1).
 
 ## Not used
 

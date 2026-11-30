@@ -1,7 +1,7 @@
 """Planner: the LLM chooses the goal and the next action; code builds the arguments (design §4.3, ADR-016/019).
 
 The model receives the caller's own sanitized utterance as untrusted quoted data (R-AGT-03.4). It never sees user ids,
-contact numbers, secrets or counterparty text. Output is constrained to a JSON schema whose action enum is the StateGuard list.
+contact numbers, secrets or counterparty text. Output is constrained by a GBNF grammar to "<goal> <action>", where action is one of the StateGuard list (ADR-023).
 """
 from __future__ import annotations
 
@@ -75,7 +75,7 @@ class LlmBusy(Exception):
 class Choice:
     goal: str
     action: str
-    source: str  # llm | rules
+    source: str  # llm | rules | direct | correction | guard
     ms: int = 0
     cache_n: int | None = None  # prompt tokens served from the llama.cpp cache
     prompt_n: int | None = None  # prompt tokens evaluated for this call

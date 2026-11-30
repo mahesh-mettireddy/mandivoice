@@ -1,32 +1,13 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { rupees, useApp } from "../ctx";
 import { ui } from "../i18n_ui";
 
-/** Counts up to the value once, so the price lands with a small motion. Respects reduced motion. */
-function useCountUp(target: number | null, ms = 650): number | null {
-  const [v, setV] = useState<number | null>(target == null ? null : 0);
-  useEffect(() => {
-    if (target == null) { setV(null); return; }
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { setV(target); return; }
-    let raf = 0;
-    const t0 = performance.now();
-    const step = (now: number) => {
-      const k = Math.min(1, (now - t0) / ms);
-      setV(Math.round(target * (1 - Math.pow(1 - k, 3))));
-      if (k < 1) raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [target, ms]);
-  return v;
-}
-
+/** Age of the observation in whole days, counted against today in India (IST), not the browser's time zone (R-MKT freshness). */
 function daysOld(iso: string | undefined): number | null {
   if (!iso) return null;
-  const d = new Date(iso + "T00:00:00");
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  return Math.max(0, Math.round((today.getTime() - d.getTime()) / 86_400_000));
+  const todayIst = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const ms = Date.parse(todayIst + "T00:00:00Z") - Date.parse(iso + "T00:00:00Z");
+  return Number.isNaN(ms) ? null : Math.max(0, Math.round(ms / 86_400_000));
 }
 
 function niceDate(iso: string | undefined, lang: string): string {
@@ -42,10 +23,9 @@ export default function MarketCard({ data }: { data: any }) {
   const [why, setWhy] = useState(false);
   const st = data.stats ?? {};
   const median: number | null = data.median_paise_per_kg ?? null;
-  const shownMedian = useCountUp(median);
   const fresh: string = data.freshness;
   const age = daysOld(data.latest_obs_date);
-  const ageText = age === 0 ? u("today_word") : age == null ? "" : `${age} ${age === 1 ? u("day_old") : u("days_old")}`;
+  const ageText = age === 0 && fresh === "today" ? u("today_word") : age === 0 ? "" : age == null ? "" : `${age} ${age === 1 ? u("day_old") : u("days_old")}`;
   const prov = data.provenance ?? {};
   const records: any[] = data.records ?? [];
   const shown = records.length;
@@ -75,7 +55,7 @@ export default function MarketCard({ data }: { data: any }) {
       </div>
 
       <div className="ticket-price">
-        <span className="price-big">{rupees(shownMedian)}</span>
+        <span className="price-big">{rupees(median)}</span>
         <span className="price-unit">{u("per_kg_short")}</span>
       </div>
       {median != null && <p className="price-sub">{rupees(median * 100)} {u("per_q")} · {u("range_mid")} {t("price").toLowerCase()}</p>}

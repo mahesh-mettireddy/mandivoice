@@ -15,7 +15,8 @@ interface Transcript { text: string; usable: boolean; script_ok: boolean; avg_lo
 
 /** Talk: one scroll region for the conversation, one fixed composer below it. Nothing overlaps (MV-06). */
 export default function Talk({ active }: { active: boolean }) {
-  const { lang, t, me, readiness, takeAnnouncements, announceTick, refreshInbox } = useApp();
+  const { lang, t, me, readiness, languages, takeAnnouncements, announceTick, refreshInbox } = useApp();
+  const langStatus = languages.find((l) => l.code === lang)?.status;
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
   const [conv, setConv] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -185,11 +186,12 @@ export default function Talk({ active }: { active: boolean }) {
           <div className="welcome">
             <div className="stage">
               <div className="stage-copy">
-                <p className="stage-kicker"><span className="live-dot" aria-hidden="true" />{u("hero_kicker")}</p>
+                <p className="stage-kicker">{u("hero_kicker")}</p>
                 <h2 className="stage-title">{u("hero_title")}</h2>
                 <p className="stage-sub">{u("hero_sub")}</p>
               </div>
-              <div className="stage-orb"><VoiceStage phase={phase} level={rec.level} size={220} /></div>
+              {/* The orb is a large extra target for the microphone; the labelled mic button below stays the accessible control. */}
+              <div className="stage-orb" aria-hidden="true" onClick={() => { if (phase !== "processing") onMic(); }} style={{ cursor: phase === "processing" ? "default" : "pointer" }}><VoiceStage phase={phase} level={rec.level} size={220} /></div>
             </div>
             <h3 className="starter-heading">{t("suggestions")}</h3>
             <div className="starter-grid">
@@ -224,7 +226,7 @@ export default function Talk({ active }: { active: boolean }) {
         {busy && (
           <div className="msg-row msg-bot">
             <div className="bubble-bot bubble-busy fade-in" role="status" aria-label={t("typing")}>
-              <Pipeline live voice={transcribing || msgs.at(-1)?.source === "voice"} activity={activity} />
+              <Pipeline live transcribing={transcribing} voice={transcribing || msgs.at(-1)?.source === "voice"} activity={activity} />
               <div className="busy-row">
                 <span className="dots"><span /><span /><span /></span>
                 <span className="busy-text">{transcribing ? t("mic_processing") : slow ? t("still_working") : t("typing")}</span>
@@ -240,6 +242,7 @@ export default function Talk({ active }: { active: boolean }) {
         <div className="composer-notes">
           {errText && <p className="note note-bad" role="alert">{errText}</p>}
           {asrMissing && !errText && <p className="note">{t("asr_missing")}</p>}
+          {langStatus && langStatus !== "verified" && <p className="note">{t("experimental_notice")}</p>}
           {transcribing && lang !== "en" && <p className="note">{t("asr_slow")}</p>}
           {warming && !notice && <p className="note">{t("preparing_assistant")}</p>}
           {notice && <p className="note note-bad" role="alert">{notice}</p>}

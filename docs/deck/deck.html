@@ -74,8 +74,8 @@ th { color: #17612f; }
   <h2>How it is built (and kept safe)</h2>
   <table>
     <tr><th style="width:26%">Layer</th><th>What it does</th></tr>
-    <tr><td>Speech in</td><td>faster-whisper (small, CPU, INT8) in the app container</td></tr>
-    <tr><td>Planner</td><td>Qwen3-1.7B (Q4_K_M) on llama.cpp. It returns only {goal, action} chosen from a list code has already narrowed.</td></tr>
+    <tr><td>Speech in</td><td>faster-whisper on CPU (INT8) in the app container: small for English, large-v3-turbo for Hindi and Telugu</td></tr>
+    <tr><td>Planner</td><td>Qwen3-1.7B (Q4_K_M) on llama.cpp. It returns a goal and one action word, limited by a grammar to a list code has already narrowed. Clear price questions skip it.</td></tr>
     <tr><td>Tools</td><td>Code builds every argument from the user's words and stored rows. Numbers are never written by the model.</td></tr>
     <tr><td>Approvals</td><td>Each commitment is a card the signed-in user taps. Bound to a hash of the exact terms.</td></tr>
     <tr><td>Speech out</td><td>Indic Tiny TTS voices (en, hi, te). Every price and quantity read aloud comes from templates filled with stored values.</td></tr>
@@ -91,10 +91,10 @@ th { color: #17612f; }
     <div class="card">
       <h3>Run and recorded (2026-11-30)</h3>
       <ul>
-        <li>125 backend tests pass in the project's recorded run on 2026-11-30, including concurrent approvals and phone-number leak checks. In Chrome (one worker) the 4-test demo rehearsal passed 4 of 4 in two runs. In full browser runs the older voice test can time out while the model is busy with queued requests (docs/TEST_PLAN.md).</li>
+        <li>126 backend tests pass in the project's recorded run on 2026-11-30, including concurrent approvals and phone-number leak checks. In Chrome (one worker), on the redesigned UI, 14 of 14 browser tests passed (10 layout checks and the 4-test demo rehearsal). In full browser runs the older voice test can time out while the model is busy with queued requests (docs/TEST_PLAN.md).</li>
         <li>Two-user trade in Docker with the real model: price, listing, offer, counter, approvals, committed receipt, history. Telugu seller, Hindi buyer, typed input.</li>
-        <li>Voice round trip in Docker, English, synthetic audio: heard correctly, tool chosen by the model, reply returned.</li>
-        <li>Planner on 35 held-out phrases: 29 to 30 correct actions and 32 to 33 correct goals (native run and Docker run). Guards in code stop a wrong write step.</li>
+        <li>Voice round trip in Docker, English, synthetic audio: heard correctly, price lookup ran, reply returned (a clear price question skips the model).</li>
+        <li>Planner on 35 held-out phrases: 31 of 35 correct actions and 31 of 35 correct goals in Docker with the current answer format (earlier runs: 29 to 30 and 32 to 33). Guards in code stop a wrong write step.</li>
       </ul>
     </div>
     <div class="card">
