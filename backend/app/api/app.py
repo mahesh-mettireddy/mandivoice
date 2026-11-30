@@ -90,7 +90,8 @@ def _background_start() -> None:
             safe(asr.named(mid[4:]).warm)
         elif mid.startswith("tts-"):
             code = {"tts-english": "en", "tts-hindi": "hi", "tts-telugu": "te"}[mid]
-            if tts.available(code):
+            # downloaded always, but warmed into memory only when preloaded (small machines load the rest on first use)
+            if tts.available(code) and code in [c.strip() for c in settings.tts_preload.split(",")]:
                 llm_done.wait(timeout=420)
                 safe(tts.warm, code)
     if not ids and asr.available():

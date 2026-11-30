@@ -1,30 +1,40 @@
-# Demo video script (under 3 minutes)
+# Demo video script (under 3 minutes after cutting waiting time)
+
+The hackathon limit is 3 minutes. The plan below ends at 2:50 to leave room.
 
 ## Before recording
-1. `docker compose up`, then **wait for Ready**: the line above the microphone reads "Ready · Tap and speak". On a 4 GB Docker VM this takes several minutes after a first start. Let it sit idle for one more minute.
-2. Use an empty database so earlier test accounts do not appear in search: `docker compose down`, remove the data volume (`<project>_mandi-data`), `docker compose up -d`, wait for Ready again.
-3. Open two windows at http://localhost:8000: a normal one (seller) and a private one (buyer). Register both beforehand in the Account tab (seller language Telugu, buyer Hindi, both Hyderabad).
-4. Microphone allowed in the normal window. Quiet room.
+1. Give Docker 6 GB of memory if you can (Docker Desktop → Settings → Resources → Memory). It still works with 4 GB, only slower.
+2. Start with an empty database so test accounts do not appear in search: `docker compose down`, then `docker volume rm <folder-name>_mandi-data`, then `docker compose up -d`.
+3. **Wait for Ready.** The line above the microphone reads "Ready · Tap and speak". After the models are downloaded this takes about 5 minutes on a 4-core laptop. Then wait one more minute with the page idle.
+4. Open two windows at http://localhost:8000: a normal one (seller) and a private one (buyer). Register both beforehand in the Account tab: seller language Telugu, buyer language Hindi, both state Telangana, district Hyderabad.
+5. Allow the microphone in the normal window. Record in a quiet room.
 
 ## Rules for what is said
-- Read the card on screen. Say the numbers it shows, not numbers from this script. Prices and report dates can differ from the rehearsal.
-- A price from 29 November is "reported on 29 November", not "today's". The card says Recent or Today. Read that word.
+- Read the card on screen. Say the numbers it shows, not numbers from this script.
+- Say the report date from the card. Call a price "today's" only if the card says Today. Otherwise say "reported on" and the date.
 - Every commitment is a tap. Say "tap Approve" each time.
-- English is the only language shown by microphone. Hindi and Telugu are typed.
-- Say once: "Hindi and Telugu speech recognition is experimental. It was only tested with synthetic audio, not with human speakers."
-- Waiting while "Thinking" may be cut. Put a caption "waiting time shortened" on every cut. Do not cut or change a reply.
+- English is the only language used with the microphone. Hindi and Telugu are typed.
+- Say this sentence once: "English speech is working in this recording. Hindi and Telugu speech recognition is experimental: it was only tested with synthetic audio, not with people. No language is marked verified."
+- Waiting while "Thinking" may be cut out. Show the caption "waiting time shortened" on every cut. Never cut or change a reply.
 
 ## Timeline
 
 | Time | Screen | Say / do |
 |---|---|---|
-| 0:00-0:10 | Terminal, then the app | "MandiVoice, a voice-first market agent. One `docker compose up`, no API key." Show both containers healthy and "Ready". |
-| 0:10-0:50 | Talk tab, English, real microphone | Tap the mic, say "What is the tomato price in Hyderabad", tap stop. Show the heard text. Read the card: crop, place, price **per kg** (and per quintal), freshness and **report date**, number of markets, "reported market prices, not buyer offers", source Agmarknet via api.dharun.dev, retrieved time. Open "Show steps": the language model chose `get_market_prices`, code ran it. Rehearsal: transcript exact, ₹18 per kg, Hyderabad, report date 29 Nov, planner 4 to 12 s, whole answer 14 to 24 s after stop. |
-| 0:50-1:00 | Language menu | Show English, Hindi and Telugu marked Experimental, the rest not available. Say the experimental sentence. |
-| 1:00-1:30 | Window 1: seller, Telugu, typed | Type: నా దగ్గర 500 కిలోల టమాటా ఉంది, కిలో 22 రూపాయలకు అమ్మాలి. Read the draft card: 500 kg, ₹22 per kg, total ₹11,000. **Tap Approve** to publish. (Rehearsal: card in about 18 s.) |
-| 1:30-2:05 | Window 2: buyer, Hindi, typed | Type: मुझे 300 किलो टमाटर चाहिए, विक्रेता ढूंढो. Show the match with its **listing reference**. Tap "New offer": 300 kg is already filled in. Set the price to 20. **Tap Approve** on the one offer card. (Rehearsal: match in about 9 s.) |
-| 2:05-2:35 | Window 1: Deals | The offer is in the inbox. Tap Accept. One approval card appears. **Tap Approve** (seller approves the trade). Window 2, Deals: the pending trade shows the same terms, 300 kg at ₹20, total ₹6,000. **Tap Approve** (buyer approves). Status becomes Committed. |
-| 2:35-2:55 | Both windows | Open the receipt in each. Show the same total. Show the seller's listing: 500 kg before, now 200 kg. Say "no payment was processed". |
-| 2:55-3:00 | Close | "The model proposed. Both people approved. Hindi and Telugu speech is experimental." |
+| 0:00-0:10 | Terminal, then the app | "MandiVoice, a voice-first market assistant. One `docker compose up`, no API key." Show both containers healthy and "Ready". |
+| 0:10-0:45 | Talk tab, English, real microphone | Tap the mic. Say "What is the tomato price in Hyderabad". Tap stop. Show the heard text. Read the card: crop, place, price per kg, freshness, report date, number of markets, source. Say: "These are reported market prices, not buyer offers." Open "Show steps": "The language model chose the price lookup; code ran it." |
+| 0:45-0:55 | Language menu | Show English, Hindi and Telugu marked Experimental, the others not available. Say the experimental sentence. |
+| 0:55-1:25 | Window 1: seller, Telugu, typed | Type: నా దగ్గర 500 కిలోల టమాటా ఉంది, కిలో 22 రూపాయలకు అమ్మాలి. Read the card: quantity, price per kg, total. Say "tap Approve" and tap it. The listing is published. |
+| 1:25-1:55 | Window 2: buyer, Hindi, typed | Type: मुझे 300 किलो टमाटर चाहिए, विक्रेता ढूंढो. Show the match and its listing reference. Tap "New offer". The quantity the buyer asked for is filled in. Set the price to 20. Say "tap Approve" and tap it on the one offer card. |
+| 1:55-2:25 | Window 1, Deals, then window 2, Deals | Seller: the offer is in the inbox. Tap Accept. One approval card appears. Say "the seller approves" and tap Approve. Buyer: the pending trade shows the same quantity, price and total. Say "the buyer approves the same terms" and tap Approve. The status becomes Committed. |
+| 2:25-2:45 | Both windows | Open the receipt in each window and show the same total. Show the seller's listing: the remaining quantity went down by what was sold. Say: "No payment is made in this app. Pickup and payment are arranged by the two people." |
+| 2:45-2:50 | Close | "The model proposed. Both people approved. Hindi and Telugu speech recognition is experimental." |
 
-If the microphone mishears, the app shows "I could not hear that clearly" or "I may have misheard", and puts the words in the box. Show that, fix the words, and send. Do not cut it.
+## If something goes wrong
+- If the microphone mishears, the app says "I could not hear that clearly" or "I may have misheard" and puts the words in the text box. Show this, fix the words, and send. Do not cut it out.
+- If the first request shows "No connection to the server", tap Send again. Mention it in the video if it happens on camera.
+
+## Rehearsal notes (do not read aloud)
+Automated rehearsal on 2026-11-30 against the same Docker stack, with a synthetic English microphone and typed Telugu and Hindi:
+- **English lookup:** heard text "What is the tomato price in Hyderabad?". Card ₹18 per kg (₹1,800 per quintal), Hyderabad, 3 markets, report date 29 November 2026. The model step took 4 to 12 s, and the card came 14 to 24 s after stop.
+- **Trade:** seller card about 18 s, buyer match about 9 s. Total ₹6,000 for 300 kg at ₹20. Stock went from 500 kg to 200 kg.

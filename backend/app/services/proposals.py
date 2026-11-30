@@ -12,7 +12,15 @@ from ..domain import market as dm
 from ..domain.units import DomainError, total_paise
 from . import listings, offers, pending, trades
 
-GATED_PROPOSABLE = {"publish_listing", "publish_requirement", "submit_offer", "submit_counteroffer", "prepare_trade"}
+GATED_PROPOSABLE = {"publish_listing", "publish_requirement", "submit_offer", "submit_counteroffer", "prepare_trade", "cancel_pending_trade"}
+
+
+def _pending_trade_hash(conn: sqlite3.Connection, args: dict[str, Any]) -> str | None:
+    t = conn.execute("SELECT terms_hash, status FROM trades WHERE id=?", (args["trade_id"],)).fetchone()
+    return t["terms_hash"] if t and t["status"] == "PENDING" else None
+
+
+pending.REF_HASH["cancel_pending_trade"] = _pending_trade_hash
 
 
 def _ref(conn: sqlite3.Connection, user_id: str, tool: str, args: dict[str, Any]) -> tuple[str, str, str]:
@@ -38,6 +46,13 @@ def _ref(conn: sqlite3.Connection, user_id: str, tool: str, args: dict[str, Any]
         if not o:
             raise DomainError("NOT_FOUND", "offer not found")
         return "offer_accept", o["id"], trades.terms_hash(trades.build_terms(conn, o))
+    if tool == "cancel_pending_trade":
+        t = conn.execute("SELECT * FROM trades WHERE id=? AND (seller_id=? OR buyer_id=?)", (args["trade_id"], user_id, user_id)).fetchone()
+        if not t:
+            raise DomainError("NOT_FOUND", "trade not found")
+        if t["status"] != "PENDING":
+            raise DomainError("PRECONDITION_FAILED", "only a pending trade can be cancelled")
+        return "trade", t["id"], t["terms_hash"]
     raise DomainError("FORBIDDEN", "not a proposable action")
 
 

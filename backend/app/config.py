@@ -58,7 +58,6 @@ class Settings:
     asr_worker_timeout_s: int = field(default_factory=lambda: _int("ASR_WORKER_TIMEOUT_S", 240))
     asr_large_min_free_mb: int = field(default_factory=lambda: _int("ASR_LARGE_MIN_FREE_MB", 1700))
     llm_slots: int = field(default_factory=lambda: _int("LLM_SLOTS", 1))
-    gemini_api_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY", ""))
     trusted_proxies: str = field(default_factory=lambda: _env("TRUSTED_PROXIES", ""))
     # visitor limits (R-SEC-03.2); raise for tests/demos behind one NAT address
     v_voice_per_min: int = field(default_factory=lambda: _int("VISITOR_VOICE_PER_MIN", 6))

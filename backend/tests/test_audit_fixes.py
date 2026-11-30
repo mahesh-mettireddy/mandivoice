@@ -308,3 +308,32 @@ def test_telugu_price_with_a_dative_rupee_word_is_a_price():
     price, qty = nm.find(ms, "price"), nm.find(ms, "quantity")
     assert price and str(price[0].value) == "22" and price[0].unit == "kg"
     assert qty and str(qty[0].value) == "500"
+
+# ---------------- EGM final review fixes ----------------
+def test_cancel_by_voice_creates_one_card_and_the_tap_cancels(users, monkeypatch):
+    """F1: 'cancel the trade' while a trade is pending gives an approval card; approving it cancels the trade."""
+    from tests.test_flow_rest import publish
+    from tests.test_safety import _prepared_trade
+    a, b = users
+    lid = publish(a)
+    tr = _prepared_trade(a, b, lid, 500)
+    monkeypatch.setattr(planner, "llm_ready", lambda force=False: True)
+    monkeypatch.setattr(planner, "llm_choose", lambda *args, **k: planner.Choice("negotiate", "cancel_pending_trade", "llm", 5))
+    r = a.post("/api/agent/turn", {"text": "cancel the trade", "language": "en", "source": "text"}).json()
+    assert [t["status"] for t in r["trace"]] == ["pending_approval"], r["trace"]
+    cards = [c for rep in r["replies"] for c in rep["cards"] if c["type"] == "approval"]
+    assert len(cards) == 1 and cards[0]["data"]["summary"]["kind"] == "cancel_trade"
+    with dbm.db() as c:
+        assert c.execute("SELECT status FROM trades WHERE id=?", (tr["id"],)).fetchone()[0] == "PENDING"  # nothing before the tap
+    assert a.approve(cards[0]).status_code == 200
+    with dbm.db() as c:
+        assert c.execute("SELECT status FROM trades WHERE id=?", (tr["id"],)).fetchone()[0] == "CANCELLED"
+
+
+def test_every_voice_is_downloaded_even_when_only_english_is_preloaded(monkeypatch):
+    """F2: on small machines TTS_PRELOAD is English only, but Hindi and Telugu voice files must still be downloaded."""
+    from app.config import settings
+    from app.models import manager
+    monkeypatch.setattr(settings, "tts_preload", "en")
+    ids = manager.needed_ids()
+    assert {"tts-english", "tts-hindi", "tts-telugu"} <= set(ids) and len(ids) == len(set(ids))

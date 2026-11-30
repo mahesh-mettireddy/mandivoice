@@ -15,8 +15,8 @@ Authority: the requirements in `.kiro/specs/voice-to-deal/requirements.md` §15 
 |---|---|---|---|---|
 | 1 | One complete working voice-first workflow | Voice-to-Deal | 5.1 | Ran end to end in Docker with the real model (text input, te/hi) and a synthetic English voice round trip. Human-speech validation not done. |
 | 2 | Public GitHub repository | existing public repo `https://github.com/mahesh-mettireddy/mandivoice`; link and push this workspace | 0.2, 5.6 | done: repo is linked and pushed |
-| 3 | ≥ ~300 lines original code written during the hackathon | `scripts/loc_count.py`; commit history in the window | 5.6 | not started |
-| 4 | Follow organizer Docker Compose template if provided | align when available | S-05 | blocked on template |
+| 3 | ≥ ~300 lines original code written during the hackathon | commit history in the window | 5.6 | The independent audit counted 5,240 nonblank source lines across 65 tracked application files, committed 29-30 November 2026 (`docs/FINAL_QA_AUDIT.md`). |
+| 4 | Follow organizer Docker Compose template if provided | align when available | S-05 | No organizer template was received. Root `docker-compose.yml` with two services is used. |
 | 5 | Root-level `docker-compose.yml` | in repo root | S-05 | done |
 | 6 | Fresh-clone `docker compose up` | clean-machine test | 5.2 | Verified 2026-11-30 on the dev machine (fresh clone, new volumes): built, models downloaded and checked, healthy, two-user trade committed. Not tested on a second machine. |
 | 7 | Exposed port shows the actual app | SPA served by `app` | S-05 | Verified: http://localhost:8000 served the SPA and API from the compose stack, both containers healthy. |
@@ -37,14 +37,14 @@ Rule: a claim may appear in README, deck or video only when its row says `verifi
 |---|---|---|---|
 | Voice-first agent that completes a trade between two users | TC-E2E-01 run record | Partly verified 2026-11-30: two-user trade committed in Docker through the agent with typed input (te/hi). Voice input verified only with synthetic English audio. | "Completes a two-user trade through the agent; voice input demonstrated in English with synthetic audio, not yet validated with human speakers." |
 | Uses real Agmarknet prices | TC-DATA-09, provenance shown in UI | Verified 2026-11-30: live rows from `api.dharun.dev` (tomato, Hyderabad, 3 markets, 18 Rs/kg, report date 2026-11-29); snapshot of 5,704 rows imported. | "Reads Agmarknet data through a public mirror, with source and date on every card." |
-| No mock data | TC-ZMD-01..05 | unverified | – |
+| No mock data | TC-ZMD-01..05 | Verified by design and tests: fixtures only under `backend/tests/`; the app starts with an empty marketplace (2026-11-30 runs) | – |
 | Works offline of cloud services after model download | models cached; run with network blocked | unverified | not claimed |
 | Telugu / Hindi / English fully supported | R-LANG-02 evaluation | unverified | "targeted; status shown in the app" |
 | 12 languages | evaluation per language | unverified | "12 languages targeted; verified count shown in the app" |
 | Human approval required for every commitment | TC-AGT-06, TC-TRD-02..04, TC-TRD-15 | Verified by tests 2026-11-30 (66 passing) and the live scenario. | – |
-| Exactly-once commit under concurrency | TC-TRD-06..08 | unverified | – |
-| Runs on a laptop CPU, no GPU | TC-NFR-03/04 | unverified | not claimed |
-| First-start download size and time | TC-NFR-04 | estimate only: ≈ 2.0 GB model files (sum of file sizes, excludes images) | "about 2 GB of models (estimate)" |
+| Exactly-once commit under concurrency | TC-TRD-06..08 | Verified by tests 2026-11-30: six simultaneous final approvals give one commit and one receipt; two trades for the last stock commit at most one (`backend/tests/test_safety.py`) | – |
+| Runs on a laptop CPU, no GPU | TC-NFR-03/04 | Verified on one machine 2026-11-30 (i5-8250U, 8 GB RAM, 3.8 GB Docker VM). Timings in README Known limits | "runs on a 4-core laptop CPU; slow" |
+| First-start download size and time | TC-NFR-04 | Measured 2026-11-30: about 3.6 GB of model files (including Whisper large-v3-turbo), then about 4.5 to 5 minutes to Ready on the dev machine | "about 3.6 GB of models; about 5 minutes to Ready after download" |
 | Market size, farmer counts, revenue | external sources, cited in deck | not researched in this phase | do not state numbers without citations |
 
 ## 4. Licences and attributions to ship (`THIRD_PARTY_NOTICES.md`)

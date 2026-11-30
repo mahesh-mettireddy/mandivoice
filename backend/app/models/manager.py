@@ -138,7 +138,9 @@ def needed_ids() -> list[str]:
 
     ids += [f"asr-{n}" for n in dict.fromkeys(parse_routes(settings.asr_routes).values()) if n != settings.asr_model]
     names = {"en": "english", "hi": "hindi", "te": "telugu"}
-    ids += [f"tts-{names[c.strip()]}" for c in settings.tts_preload.split(",") if c.strip() in names]
+    # every voice is downloaded; TTS_PRELOAD only decides which ones are loaded into memory at start (EGM review F2)
+    preload = [c.strip() for c in settings.tts_preload.split(",") if c.strip() in names]
+    ids += [f"tts-{names[c]}" for c in dict.fromkeys([*preload, *names])]
     have = {m["id"] for m in load_lock()}
     return [i for i in ids if i in have]
 
