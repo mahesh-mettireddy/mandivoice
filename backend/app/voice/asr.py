@@ -39,6 +39,26 @@ def script_ok(text: str, lang: str, threshold: float = 0.6) -> bool:
     return hit / len(letters) >= threshold
 
 
+def constrained_memory() -> bool:
+    """True when the machine (or the Docker VM) has less than ~6 GB: the larger recognizer is then unloaded after each use so the
+    language model keeps its pages in memory. ASR_UNLOAD_AFTER_USE=1 or 0 overrides the automatic choice."""
+    import os
+
+    mode = os.environ.get("ASR_UNLOAD_AFTER_USE", "auto").lower()
+    if mode in ("1", "true", "yes"):
+        return True
+    if mode in ("0", "false", "no"):
+        return False
+    try:
+        with open("/proc/meminfo", encoding="ascii") as fh:
+            for line in fh:
+                if line.startswith("MemTotal:"):
+                    return int(line.split()[1]) < 6 * 1024 * 1024  # kB
+    except OSError:
+        pass
+    return False
+
+
 _RUN = threading.Semaphore(1)  # one recognition at a time across all models: they share the same CPU cores
 
 
@@ -59,6 +79,15 @@ class AsrProvider:
 
     def available(self) -> bool:
         return (self.model_dir / "model.bin").exists()
+
+    def unload(self) -> None:
+        """Drop the loaded model (it reloads on the next use). Used on small machines after each Hindi or Telugu request."""
+        import gc
+
+        with self._load_lock:
+            self._model = None
+            self.state = "idle"
+        gc.collect()
 
     def load(self) -> None:
         with self._load_lock:
@@ -174,6 +203,8 @@ class AsrRouter:
             p = AsrProvider(name)
             self._extra[name] = p
         p = p or self.default
+        if p.state == "idle" or (p is not self.default and p.state == "not_started" and p.available() and constrained_memory()):
+            return "ready"  # loaded on demand and released after each use
         if p.state == "not_started":
             return "not_started" if p.available() else "missing"
         return p.state
@@ -201,4 +232,9 @@ class AsrRouter:
         self.default.warm()
 
     def transcribe(self, audio: bytes, lang: str, *, max_seconds: int) -> dict[str, Any]:
-        return self.provider_for(lang).transcribe(audio, lang, max_seconds=max_seconds)
+        p = self.provider_for(lang)
+        try:
+            return p.transcribe(audio, lang, max_seconds=max_seconds)
+        finally:
+            if p is not self.default and constrained_memory():
+                p.unload()  # give the memory back before the planner runs (see ADR-022)

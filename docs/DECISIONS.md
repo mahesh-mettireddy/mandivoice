@@ -125,9 +125,17 @@ Authority: `.kiro/specs/voice-to-deal/design.md`. Each record: context, decision
 - **Model manager** (`models/manager.py`, `models.lock.json`): anonymous pinned downloads, resume, three retries, per-file SHA-256 or git-blob hash. The `llm` container waits for the `.ok` marker.
 - **Native development on Windows.** llama.cpp b12845 was used natively for the spikes; the compose file uses the pinned GHCR image `server-v1.1.0`.
 - **Status:** accepted.
+## ADR-022 Larger speech model for Hindi and Telugu (2026-11-30)
+- **Decision:** `ASR_ROUTES=hi=turbo,te=turbo`. English stays on Whisper small. If the larger model is not on disk, the small one answers and the transcript quality guard rejects looping output.
+- **Why:** an independent audit got unusable Hindi and Telugu text from the microphone. On synthetic speech, small returned looping garbage for Telugu and wrong words for Hindi, and turbo returned usable text (MODEL_EVALUATION S-02).
+- **Cost:** +1.6 GB download, about +1.3 GB RAM when loaded, about 21-29 s per clip on the dev CPU. The UI says so while it waits.
+- **Not decided by this evidence:** accuracy on real speakers. Hindi and Telugu remain `experimental`.
+- **Status:** accepted.
+
 ## Change log
 | Date | Change | Reason |
 |---|---|---|
 | 2026-11-29 | Initial ADRs | specification phase |
 | 2026-11-29 | ADR-001 revised; ADR-018..020 added | Goldfish review findings |
 | 2026-11-30 | ADR-021 implementation deviations | implementation reality |
+| 2026-11-30 | ADR-022 larger ASR for hi/te | acceptance audit and synthetic comparison |

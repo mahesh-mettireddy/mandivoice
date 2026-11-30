@@ -215,3 +215,32 @@ def test_needed_models_include_the_routed_recognizer(monkeypatch):
     assert "asr-small" in ids and "asr-turbo" in ids and ids.count("asr-turbo") == 1
     monkeypatch.setattr(settings, "asr_routes", "")
     assert "asr-turbo" not in manager.needed_ids()
+
+def test_larger_recognizer_is_released_after_use_on_small_machines(tmp_path, monkeypatch):
+    from app.config import settings
+    from app.voice import asr as asrmod
+    monkeypatch.setattr(settings, "models_dir", tmp_path)
+    monkeypatch.setattr(settings, "asr_routes", "hi=turbo")
+    (tmp_path / "asr" / "turbo").mkdir(parents=True)
+    (tmp_path / "asr" / "turbo" / "model.bin").write_bytes(b"x")
+    r = asrmod.AsrRouter()
+    turbo = r.provider_for("hi")
+    turbo._model = object()
+    turbo.state = "ready"
+    monkeypatch.setattr(turbo, "transcribe", lambda *a, **k: {"text": "ok"})
+    monkeypatch.setenv("ASR_UNLOAD_AFTER_USE", "1")
+    assert r.transcribe(b"", "hi", max_seconds=5) == {"text": "ok"}
+    assert turbo._model is None and turbo.state == "idle" and r.state_for("hi") == "ready"
+    monkeypatch.setenv("ASR_UNLOAD_AFTER_USE", "0")
+    turbo._model, turbo.state = object(), "ready"
+    r.transcribe(b"", "hi", max_seconds=5)
+    assert turbo._model is not None  # a large machine keeps it loaded
+
+
+def test_model_answering_respond_to_a_price_question_is_overridden_by_the_guard(client, monkeypatch):
+    monkeypatch.setattr(planner, "llm_ready", lambda force=False: True)
+    monkeypatch.setattr(planner, "llm_choose", lambda *a, **k: planner.Choice("other", "respond", "llm", 5))
+    r = client.post("/api/agent/turn", json={"text": "tomato price in Hyderabad", "language": "en", "source": "text"}).json()
+    assert [t["tool"] for t in r["trace"]] == ["get_market_prices"] and any(p["planner"] == "guard" for p in r["planner"])
+    r2 = client.post("/api/agent/turn", json={"text": "thank you", "language": "en", "source": "text"}).json()
+    assert r2["trace"] == []

@@ -23,7 +23,7 @@ from ..domain.units import DomainError
 from ..services.ratelimit import limiter
 from ..tools.market_tools import market_service
 from ..tools.registry import Caller, run_tool
-from ..voice.asr import AsrBadAudio, AsrBusy
+from ..voice.asr import AsrBadAudio, AsrBusy, constrained_memory
 from ..voice.engine import asr, tts
 from ..voice.tts import TtsBusy, TtsUnavailable
 from . import deps
@@ -84,6 +84,8 @@ def _background_start() -> None:
         if mid == "llm":
             threading.Thread(target=warm_llm_then_signal, daemon=True).start()
         elif mid.startswith("asr-") and asr.named(mid[4:]).available():
+            if asr.named(mid[4:]) is not asr.default and constrained_memory():
+                continue  # loaded on first use and released afterwards on small machines
             llm_done.wait(timeout=420)
             safe(asr.named(mid[4:]).warm)
         elif mid.startswith("tts-"):

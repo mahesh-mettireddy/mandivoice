@@ -14,7 +14,8 @@ import httpx
 ROOT = Path(__file__).resolve().parent.parent
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8000"
 LANG = sys.argv[2] if len(sys.argv) > 2 else "en"
-PHRASE = sys.argv[3] if len(sys.argv) > 3 else "What is the tomato price in Hyderabad"
+DEFAULTS = {"en": "What is the tomato price in Hyderabad", "hi": "हैदराबाद में टमाटर का भाव क्या है", "te": "హైదరాబాద్ లో టమాటా ధర ఎంత"}
+PHRASE = sys.argv[3] if len(sys.argv) > 3 else DEFAULTS.get(LANG, DEFAULTS["en"])
 
 
 def main() -> None:

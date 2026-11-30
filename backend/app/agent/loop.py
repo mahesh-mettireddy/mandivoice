@@ -45,6 +45,9 @@ def _guard(action: str, f: Facts, caller: Caller, done: list[str], allowed: list
     if action == "create_listing" and not s.get("price_paise_per_kg") and not s.get("last_median") and s.get("commodity") \
             and "get_market_prices" not in done and "get_market_prices" in allowed:
         return "get_market_prices"
+    # the model answered "respond" although the words ask for a price of a crop that code resolved: look it up (read-only)
+    if action == "respond" and not done and s.get("commodity") and "get_market_prices" in allowed and intent.classify(f.text) == "price":
+        return "get_market_prices"
     # the current words must really ask for a write step; a pending draft or a garbled turn never revives one (MV-02, MV-03)
     before = before or {}
     if not intent.explicit_ok(action, f.text, goal_state=before.get("goal"), awaiting=before.get("awaiting"),
