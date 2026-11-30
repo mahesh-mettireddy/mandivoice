@@ -463,3 +463,9 @@ def test_planner_rejects_an_action_outside_the_allowed_list(client, monkeypatch)
     monkeypatch.setattr(planner.httpx, "post", fake_post)
     with pytest.raises(planner.LlmUnavailable):
         planner.llm_choose("sell my onions", True, False, False, [], ["get_market_prices", "ask", "respond"], visitor=False)
+
+
+def test_speech_parts_start_with_a_short_first_sentence():
+    parts = appmod.speech_parts("Tomato in Hyderabad is 18 rupees a kilo. Reported on 29 November. Three markets. Not a buyer offer.")
+    assert parts[0] == "Tomato in Hyderabad is 18 rupees a kilo." and len(parts) == 2 and "Not a buyer offer." in parts[1]
+    assert appmod.speech_parts("one line") == ["one line"]

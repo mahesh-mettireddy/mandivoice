@@ -110,8 +110,8 @@ export function useRecorder(maxSeconds: number, onDone: (blob: Blob) => void) {
 
 type SpeechItem = { id: string; text: string; lang?: string };
 
-function fetchSpeech(id: string, signal: AbortSignal) {
-  return api<Blob>(`/api/messages/${id}/speech`, { method: "POST", signal })
+function fetchSpeech(id: string, signal: AbortSignal, part: number) {
+  return api<Blob>(`/api/messages/${id}/speech?part=${part}`, { method: "POST", signal })
     .then((blob) => ({ blob }), (error: unknown) => ({ error }));
 }
 
@@ -176,34 +176,42 @@ export function usePlayer(lang: string) {
     current.current = controller;
     const { signal } = controller;
     setSpeaking(true);
-    let pending = fetchSpeech(items[0].id, signal);
     try {
-      for (const [index, item] of items.entries()) {
+      // Each reply is spoken part by part: the short first sentence starts playing quickly,
+      // and the next part is synthesized while the current one plays.
+      for (const item of items) {
         if (signal.aborted) break;
         setActiveId(item.id);
         setNote(null);
-        const result = await pending;
-        if (signal.aborted) break;
-        const next = items[index + 1];
-        let prefetched = false;
-        const prefetch = () => {
-          if (next && !prefetched && !signal.aborted) {
-            prefetched = true;
-            pending = fetchSpeech(next.id, signal);
-          }
-        };
-        if ("blob" in result && result.blob) {
-          await playAudio(result.blob, signal, prefetch);
-        } else if ("error" in result && result.error instanceof ApiError) {
-          if (result.error.status === 503 && window.speechSynthesis) {
-            setNote("browser");
+        let part = 0;
+        let pending = fetchSpeech(item.id, signal, 0);
+        while (!signal.aborted) {
+          const result = await pending;
+          if (signal.aborted) break;
+          if ("blob" in result && result.blob && result.blob.size > 0) {
+            const nextPart = part + 1;
+            let prefetched = false;
+            const prefetch = () => {
+              if (!prefetched && !signal.aborted) {
+                prefetched = true;
+                pending = fetchSpeech(item.id, signal, nextPart);
+              }
+            };
+            await playAudio(result.blob, signal, prefetch);
             prefetch();
-            await playBrowser(item.text, item.lang ?? lang, signal);
-          } else if (result.error.code === "RATE_LIMITED") {
-            setNote("rate");
+            part = nextPart;
+            continue;
           }
+          if ("error" in result && result.error instanceof ApiError) {
+            if (result.error.status === 503 && window.speechSynthesis && part === 0) {
+              setNote("browser");
+              await playBrowser(item.text, item.lang ?? lang, signal);
+            } else if (result.error.code === "RATE_LIMITED") {
+              setNote("rate");
+            }
+          }
+          break; // no more parts (empty answer) or an error
         }
-        prefetch();
       }
     } finally {
       if (current.current === controller) {

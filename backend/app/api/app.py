@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import secrets
 import threading
 import time
@@ -343,21 +344,41 @@ def agent_turn(body: TurnIn, request: Request, conn=Depends(get_conn)) -> Any:
                              headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no", "Vary": "Accept"})
 
 
+def speech_parts(text: str) -> list[str]:
+    """Split a reply into a short first sentence (so audio starts quickly) and larger following chunks."""
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?।])\s+|\n+", text) if s.strip()]
+    if not sentences:
+        return [text]
+    parts = [sentences[0]]
+    for sentence in sentences[1:]:
+        if len(parts) > 1 and len(parts[-1]) + len(sentence) < 220:
+            parts[-1] = parts[-1] + " " + sentence
+        else:
+            parts.append(sentence)
+    return parts
+
+
 @app.post("/api/messages/{message_id}/speech")
-def message_speech(message_id: str, request: Request, conn=Depends(get_conn)) -> Response:
+def message_speech(message_id: str, request: Request, conn=Depends(get_conn), part: int | None = None) -> Response:
     caller = caller_from(conn, request)
     row = conn.execute("SELECT m.speech_text, m.lang, c.user_id, c.visitor_id FROM messages m JOIN conversations c ON c.id=m.conversation_id "
                        "WHERE m.id=? AND m.role='assistant'", (message_id,)).fetchone()
     owned = row and ((caller.user_id and row["user_id"] == caller.user_id) or (not caller.user_id and row["user_id"] is None and row["visitor_id"] == caller.visitor_id))
     if not owned:
         raise DomainError("NOT_FOUND", "message not found")
-    if caller.authenticated:
+    if caller.authenticated or (part is not None and part > 0):  # one visitor hit per reply, not per part
         pass
     else:
         if not limiter.hit(f"v:speech:ip:{client_ip(request)}", settings.v_speech_per_min) or not limiter.hit(f"v:speech:ck:{caller.visitor_id}", settings.v_speech_per_min):
             raise DomainError("RATE_LIMITED", "too many requests")
+    text = row["speech_text"]
+    if part is not None:
+        parts = speech_parts(text)
+        if part < 0 or part >= len(parts):
+            return Response(status_code=204)
+        text = parts[part]
     try:
-        wav = tts.synthesize(row["speech_text"], row["lang"])
+        wav = tts.synthesize(text, row["lang"])
     except TtsUnavailable:
         raise HTTPException(503, {"error": {"code": "TTS_NOT_READY", "message": "no voice installed for this language yet"}})
     except TtsBusy:
