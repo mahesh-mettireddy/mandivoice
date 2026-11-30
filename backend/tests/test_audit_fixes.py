@@ -300,3 +300,11 @@ def test_voice_loaded_on_demand_counts_as_ready(client, monkeypatch):
     tts = client.get("/api/readiness").json()["tts"]
     assert tts["en"] == "not_started"  # preloaded but not loaded yet: still preparing
     assert tts["hi"] == "ready" and tts["te"] == "ready"  # loaded on first use
+
+def test_telugu_price_with_a_dative_rupee_word_is_a_price():
+    """The demo sentence 'కిలో 22 రూపాయలకు అమ్మాలి' (sell at 22 rupees a kilo) must give quantity 500 kg and price 22 per kg."""
+    from app.domain import numbers as nm
+    ms = nm.extract("నా దగ్గర 500 కిలోల టమాటా ఉంది, కిలో 22 రూపాయలకు అమ్మాలి")
+    price, qty = nm.find(ms, "price"), nm.find(ms, "quantity")
+    assert price and str(price[0].value) == "22" and price[0].unit == "kg"
+    assert qty and str(qty[0].value) == "500"
