@@ -115,8 +115,19 @@ Authority: `.kiro/specs/voice-to-deal/design.md`. Each record: context, decision
 - **Retained/deferred:** all 17 named tool contracts remain in the authoritative requirements/design, but are implemented slice by slice; requirement-side matching, additional languages, optional Gemini and public deployment remain later work. Neural TTS is P0 for the candidate validated language and P1 for the rest.
 - **Status:** supersedes the v1.1 ADR-020 text.
 
+## ADR-021 Implementation deviations from the frozen design (2026-11-29/30)
+- **Plain async loop instead of LangGraph** (the ADR-003 fallback was taken). One loop in `agent/loop.py`; no checkpoint database. Conversation state is a JSON column on `conversations`.
+- **No SQLite FTS5.** Commodity and place resolution use lexicons plus `difflib`. The catalogue is small, so full-text search added nothing.
+- **Action-only model output.** The LLM returns `{goal, action}` under a JSON-schema enum limited to the actions StateGuard allows. Code builds every argument from role-tagged number mentions, slots and database rows, so numbers are grounded by construction. A 1.7B model was unreliable at writing arguments, and the first design let it write numbers. Replaces the argument-writing flow in ADR-016.
+- **Rules fallback** (`rules_choose`) answers price questions when the LLM is down.
+- **`cache_prompt` is true** for planner calls (design said false): the few-shot prefix is static and caching cut latency.
+- **Server warm-up.** At startup the app runs one planner call, one ASR decode and one synthesis per voice, so the first user request does not pay start-up cost. A cold first price question measured 4.0 s after this change (28-58 s before).
+- **Model manager** (`models/manager.py`, `models.lock.json`): anonymous pinned downloads, resume, three retries, per-file SHA-256 or git-blob hash. The `llm` container waits for the `.ok` marker.
+- **Native development on Windows.** llama.cpp b12845 was used natively for the spikes; the compose file uses the pinned GHCR image `server-v1.1.0`.
+- **Status:** accepted.
 ## Change log
 | Date | Change | Reason |
 |---|---|---|
 | 2026-11-29 | Initial ADRs | specification phase |
 | 2026-11-29 | ADR-001 revised; ADR-018..020 added | Goldfish review findings |
+| 2026-11-30 | ADR-021 implementation deviations | implementation reality |

@@ -2,7 +2,8 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import clock, db as dbm
+from app import clock
+from app import db as dbm
 from app.config import settings
 from app.services.ratelimit import limiter
 

@@ -66,16 +66,16 @@ Authority: `.kiro/specs/voice-to-deal/design.md` §9, §10, §14.2, §17. This f
 
 I did not find a newer lightweight alternative that is demonstrably better without adding deployment complexity; no alternative was benchmarked.
 
-## 4. Spike results (to be filled; all NOT RUN)
+## 4. Spike results
 
 | Spike | Date | Machine (CPU, RAM, OS) | Result | Decision |
 |---|---|---|---|---|
-| S-01 LLM structured output | NOT RUN | | valid JSON rate; p50/p95 latency; RSS | |
-| S-02 ASR | NOT RUN | | per-language phrases correct / total | |
-| S-03 market provider and snapshot | NOT RUN | | | |
-| S-04 TTS | NOT RUN | | RTF; reviewer; number handling | |
-| S-05 Compose boot | NOT RUN | | | |
-| S-06 LangGraph loop | NOT RUN | | | |
+| S-01 LLM structured output | 2026-11-29 | i5-8250U 4C/8T, 7.9 GB, Windows 11, llama.cpp b12845 `-t 4` | JSON valid 10/10. Held-out planner set (`scripts/eval_planner.py`, 35 phrases en/hi/te): action 30/35, goal 33/35. About 6 s per planner call; 3.4 s when the prompt prefix is cached. RSS not recorded. | Keep Qwen3-1.7B; loop guards added for the 5 misses. |
+| S-02 ASR | 2026-11-29 | same | Synthetic audio only (TTS to ASR round trip), NOT human speech. faster-whisper small INT8: English good; Hindi weak (wrong numbers); Telugu failed (hallucination, 67-85 s decode). Large-v3-turbo (CT2) downloaded, not yet evaluated. | English is the first validation candidate; hi and te voice input stay `experimental`; typing and browser dictation are the fallback. |
+| S-03 market provider and snapshot | 2026-11-29 | same | `api.dharun.dev/v1/mandi` returned live rows (Hyderabad tomato: 3 markets, 18 Rs/kg, 2026-11-29). `scripts/build_snapshot.py` wrote 5,704 rows; import verified (5,704 observations, date 2026-11-29). | Provider chain: live, cache, snapshot, unavailable. |
+| S-04 TTS | 2026-11-29 | same | en, hi, te voices run through ONNX Runtime at about 0.1 real-time factor. No native-speaker listening review has happened. | Neural TTS for en/hi/te; quality unreviewed. |
+| S-05 Compose boot | see `HACKATHON_COMPLIANCE.md` run log | | | |
+| S-06 LangGraph loop | not run | | LangGraph was not adopted (ADR-021). | Plain loop. |
 | S-07 browser mic | NOT RUN | | browser/OS matrix | |
 
 ## 5. Language evaluation (to be filled; all NOT RUN)

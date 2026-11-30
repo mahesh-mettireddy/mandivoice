@@ -33,7 +33,7 @@ target-version = "py311"
 
 [tool.ruff.lint]
 # B008: FastAPI Depends() in defaults is the framework idiom. S110/SIM118: deliberate best-effort startup and purge paths.
-ignore = ["B008", "S110", "SIM118", "E501", "RUF001", "RUF002", "RUF003", "PLC3002"]
+ignore = ["B008", "S110", "SIM118", "E501", "RUF001", "RUF002", "RUF003", "PLC3002", "SIM117"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["app"]

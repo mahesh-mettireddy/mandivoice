@@ -1,5 +1,5 @@
 """Market tests use a local mock HTTP transport (test fixtures live only here, R-ZMD-01.2)."""
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import httpx
 import pytest
@@ -28,7 +28,7 @@ def _svc(rows, status=200, counter=None):
 
 
 def test_quintal_to_kg_exact_and_recommendation(conn):
-    clock.set_fixed(datetime(2026, 11, 29, 8, 0, tzinfo=timezone.utc))
+    clock.set_fixed(datetime(2026, 11, 29, 8, 0, tzinfo=UTC))
     rows = [_row("A", 1800), _row("B", 2000, district="Ranga Reddy"), _row("C", 2200, district="Medchal Malkajgiri")]
     r = _svc(rows).get_prices(conn, commodity="Tomato", state="Telangana", district="Hyderabad")
     assert r["stats"]["n_markets"] == 3 and r["stats"]["geography_used"] == "metro area"
@@ -37,21 +37,21 @@ def test_quintal_to_kg_exact_and_recommendation(conn):
 
 
 def test_fewer_than_three_markets_gives_no_suggestion(conn):
-    clock.set_fixed(datetime(2026, 11, 29, 8, 0, tzinfo=timezone.utc))
+    clock.set_fixed(datetime(2026, 11, 29, 8, 0, tzinfo=UTC))
     r = _svc([_row("A", 1800), _row("B", 1900)]).get_prices(conn, commodity="Tomato", state="Telangana", district="Hyderabad")
     assert r["stats"]["suggested_ask_paise_per_kg"] is None
 
 
 def test_identical_prices_flagged(conn):
-    clock.set_fixed(datetime(2026, 11, 29, 8, 0, tzinfo=timezone.utc))
+    clock.set_fixed(datetime(2026, 11, 29, 8, 0, tzinfo=UTC))
     r = _svc([_row("A", 1800), _row("B", 1800), _row("C", 1800)]).get_prices(conn, commodity="Tomato", state="Telangana", district="Hyderabad")
     assert r["stats"]["identical_prices"] is True
 
 
 def test_provider_failure_uses_cache_then_unavailable(conn):
-    clock.set_fixed(datetime(2026, 11, 29, 8, 0, tzinfo=timezone.utc))
+    clock.set_fixed(datetime(2026, 11, 29, 8, 0, tzinfo=UTC))
     _svc([_row("A", 1800), _row("B", 1900), _row("C", 2000)]).get_prices(conn, commodity="Tomato", state="Telangana")
-    clock.set_fixed(datetime(2026, 11, 30, 8, 0, tzinfo=timezone.utc))  # next day, beyond 30 min cache
+    clock.set_fixed(datetime(2026, 11, 30, 8, 0, tzinfo=UTC))  # next day, beyond 30 min cache
     r = _svc([], status=503).get_prices(conn, commodity="Tomato", state="Telangana")
     assert r["freshness"] == "recent"  # not "today": never call old prices current (R-DATA-03.2)
     assert any("failed" in t["result"] for t in r["providers_tried"])
@@ -61,7 +61,7 @@ def test_provider_failure_uses_cache_then_unavailable(conn):
 
 
 def test_cache_within_30_minutes_avoids_second_call(conn):
-    clock.set_fixed(datetime(2026, 11, 29, 8, 0, tzinfo=timezone.utc))
+    clock.set_fixed(datetime(2026, 11, 29, 8, 0, tzinfo=UTC))
     calls: list[int] = []
     s = _svc([_row("A", 1800)], counter=calls)
     s.get_prices(conn, commodity="Tomato", state="Telangana")

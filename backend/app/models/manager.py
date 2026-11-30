@@ -77,7 +77,9 @@ def _download(m: dict[str, Any], f: dict[str, Any], client: httpx.Client, on_byt
             if have > f["size"]:
                 part.unlink()
                 have = 0
-            if have < f["size"]:
+            if f["size"] == 0:
+                part.touch()  # empty files (for example __init__.py) need no request
+            elif have < f["size"]:
                 with client.stream("GET", url, headers={"Range": f"bytes={have}-"} if have else {}) as r:
                     if r.status_code == 200 and have:  # server ignored the range
                         part.unlink()

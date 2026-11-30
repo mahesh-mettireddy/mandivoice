@@ -66,6 +66,18 @@ def test_status_reports_missing_without_downloading(tmp_path, monkeypatch):
     assert manager.status()["llm"]["state"] == "missing"
 
 
+def test_empty_files_in_the_lock_are_created_without_a_request(tmp_path, monkeypatch):
+    seen = _setup(tmp_path, monkeypatch, BODY, hashlib.sha256(BODY).hexdigest())
+    lf = tmp_path / "lock.json"
+    lock = json.loads(lf.read_text())
+    lock["models"][0]["files"].append({"path": "pkg/__init__.py", "size": 0, "git_sha1": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"})
+    lf.write_text(json.dumps(lock))
+    manager.ensure("llm")
+    assert manager._state["llm"]["state"] == "ready", manager._state["llm"]
+    assert (tmp_path / "models" / "llm" / "pkg" / "__init__.py").read_bytes() == b""
+    assert len(seen) == 1  # only the real file was requested
+
+
 def test_lock_file_is_pinned_to_revisions():
     from pathlib import Path
     real = json.loads((Path(__file__).resolve().parents[2] / "models.lock.json").read_text(encoding="utf-8"))
