@@ -59,7 +59,7 @@ function BuyForm() {
     catch (e) { setErr(e instanceof ApiError ? e.message : t("error")); }
   };
   return (
-    <details className="rounded-2xl bg-white p-3 shadow-sm">
+    <details className="rounded-2xl bg-white p-3 shadow-sm" data-testid="find-sellers">
       <summary className="min-h-12 cursor-pointer py-2 text-lg font-bold">🛒 {t("browse")} +</summary>
       <div className="space-y-2">
         <select aria-label={t("commodity")} className="min-h-12 w-full rounded-xl border border-leaf-600 bg-white px-2" value={crop} onChange={(e) => setCrop(e.target.value)}>

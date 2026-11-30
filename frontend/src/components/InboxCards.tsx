@@ -20,7 +20,7 @@ export function OfferToMe({ o, onChanged }: { o: any; onChanged: () => void }) {
       <p>{o.listing?.commodity} · {kg(o.quantity_g)} · <b>{rupees(o.price_paise_per_kg)}</b> {t("per_kg")} · <b>{rupees(o.total_paise)}</b></p>
       {!(card || queued) && (
         <div className="mt-2 flex flex-wrap gap-2">
-          <button className="min-h-12 rounded-xl bg-leaf-700 px-4 font-semibold text-white" onClick={() => run(async () => setCard((await api<any>(`/api/offers/${o.id}/accept`, { method: "POST" })).card))}>{t("accept")}</button>
+          <button data-testid="offer-accept" className="min-h-12 rounded-xl bg-leaf-700 px-4 font-semibold text-white" onClick={() => run(async () => setCard((await api<any>(`/api/offers/${o.id}/accept`, { method: "POST" })).card))}>{t("accept")}</button>
           <button className="min-h-12 rounded-xl border border-leaf-600 px-4" onClick={() => setCounter(!counter)}>{t("counter")}</button>
           <button className="min-h-12 rounded-xl border border-alert-700 px-4 text-alert-700" onClick={() => run(async () => { await api(`/api/offers/${o.id}/decline`, { method: "POST" }); onChanged(); })}>{t("decline")}</button>
           <button className="min-h-12 px-3 text-sm underline" onClick={() => run(async () => setChain((await api<any>(`/api/offers/${o.id}/chain`)).chain))}>{t("timeline")}</button>
@@ -66,7 +66,7 @@ export function TradeCard({ v, onChanged }: { v: any; onChanged: () => void }) {
   };
   const tm = v.terms;
   return (
-    <article className="rounded-2xl border-2 border-sun-500 bg-white p-3">
+    <article className="rounded-2xl border-2 border-sun-500 bg-white p-3" data-testid="trade-card" data-status={v.status}>
       <h4 className="font-bold">{t("trade")}: {tm.commodity}</h4>
       <p>{kg(tm.quantity_g)} · {rupees(tm.price_paise_per_kg)} {t("per_kg")} · <b className="text-lg">{rupees(tm.total_paise)}</b></p>
       <p className="text-sm">{t("seller")} @{tm.seller_handle} · {t("buyer")} @{tm.buyer_handle} · {v.counterparty.display_name}</p>
@@ -77,7 +77,7 @@ export function TradeCard({ v, onChanged }: { v: any; onChanged: () => void }) {
       )}
       {v.status === "PENDING" && !v.approved_by_me && (
         <div className="mt-2 grid grid-cols-2 gap-2">
-          <button disabled={busy} className="min-h-14 rounded-xl bg-leaf-700 text-lg font-bold text-white" onClick={() => act("approve", { terms_hash: v.terms_hash, share_contact: share, shown_phone_hash: share ? v.my_phone_hash : null })}>✔ {t("approve")}</button>
+          <button data-testid="trade-approve" disabled={busy} className="min-h-14 rounded-xl bg-leaf-700 text-lg font-bold text-white" onClick={() => act("approve", { terms_hash: v.terms_hash, share_contact: share, shown_phone_hash: share ? v.my_phone_hash : null })}>✔ {t("approve")}</button>
           <button disabled={busy} className="min-h-14 rounded-xl border-2 border-alert-700 text-lg font-bold text-alert-700" onClick={() => act("reject")}>✖ {t("reject")}</button>
         </div>
       )}

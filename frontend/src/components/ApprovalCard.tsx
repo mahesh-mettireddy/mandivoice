@@ -49,7 +49,7 @@ export default function ApprovalCard({ card, onDone }: { card: any; onDone?: (ou
   };
 
   return (
-    <article className="rounded-2xl border-2 border-sun-500 bg-white p-4 shadow" aria-label={t("approval_title")}>
+    <article className="rounded-2xl border-2 border-sun-500 bg-white p-4 shadow" aria-label={t("approval_title")} data-testid="approval-card" data-status={status}>
       <h3 className="text-lg font-bold text-leaf-900">✋ {t("approval_title")}</h3>
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-base">
         {s.kind === "listing" && <>

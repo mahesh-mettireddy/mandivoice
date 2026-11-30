@@ -13,7 +13,7 @@ export function ListingCard({ data, onChanged }: { data: any; onChanged?: () => 
   };
   const close = async () => { try { await api(`/api/listings/${data.id}/close`, { method: "POST" }); onChanged?.(); } catch { setErr(t("error")); } };
   return (
-    <article className="rounded-2xl border border-leaf-100 bg-white p-3">
+    <article className="rounded-2xl border border-leaf-100 bg-white p-3" data-testid="my-listing">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h4 className="text-lg font-bold">{data.commodity}{data.variety ? ` (${data.variety})` : ""}</h4>
         <span className="rounded-full bg-soil-100 px-3 py-1 text-sm font-semibold">{data.status}</span>
@@ -53,18 +53,18 @@ export function MatchCard({ data }: { data: any }) {
     } catch (e) { setErr(e instanceof ApiError ? e.message : t("error")); }
   };
   return (
-    <article className="rounded-2xl border border-leaf-100 bg-white p-3">
+    <article className="rounded-2xl border border-leaf-100 bg-white p-3" data-testid="match-card">
       <div className="flex justify-between gap-2"><h4 className="font-bold">{data.seller_display_name} <span className="text-sm font-normal text-soil-700">@{data.seller_handle}</span></h4><span className="rounded-full bg-leaf-100 px-2 text-sm font-semibold">{data.score}/100</span></div>
       <p className="text-xs text-soil-700" data-testid="listing-ref">{t("listing_ref")} #{ref}</p>
       <p>{data.commodity} · {kg(data.available_g)} · <b>{rupees(data.ask_price_paise_per_kg)}</b> {t("per_kg")}</p>
       <p className="text-sm text-soil-700">{data.district}, {data.state}</p>
       <ul className="mt-1 flex flex-wrap gap-1 text-xs">{(data.reasons ?? []).map((r: any) => <li key={r.code} className="rounded-full bg-soil-100 px-2 py-0.5">{r.code} +{r.points}</li>)}</ul>
-      {!open && !(card || queued) && <button className="mt-2 min-h-12 rounded-xl bg-leaf-700 px-4 font-semibold text-white" onClick={() => setOpen(true)}>{t("new_offer")}</button>}
+      {!open && !(card || queued) && <button data-testid="offer-open" className="mt-2 min-h-12 rounded-xl bg-leaf-700 px-4 font-semibold text-white" onClick={() => setOpen(true)}>{t("new_offer")}</button>}
       {open && !(card || queued) && (
         <div className="mt-2 space-y-2 rounded-xl bg-leaf-50 p-2">
           <Stepper label={`${t("qty")} (kg, max ${availKg})`} value={qty} step={50} min={0} max={availKg} onChange={setQty} />
           <Stepper label={`${t("price")} (₹ ${t("per_kg")})`} value={price} step={1} min={1} max={100000} onChange={setPrice} />
-          <button className="min-h-12 w-full rounded-xl bg-leaf-700 font-semibold text-white" onClick={send}>{t("approve_send")}…</button>
+          <button data-testid="offer-send" className="min-h-12 w-full rounded-xl bg-leaf-700 font-semibold text-white" onClick={send}>{t("approve_send")}…</button>
         </div>
       )}
       {card && <div className="mt-2"><ApprovalCard card={card} /></div>}
