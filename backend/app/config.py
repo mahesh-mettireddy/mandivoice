@@ -73,8 +73,8 @@ class Settings:
     user_voice_per_min: int = field(default_factory=lambda: _int("USER_VOICE_PER_MIN", 30))
     user_turn_per_min: int = field(default_factory=lambda: _int("USER_TURN_PER_MIN", 20))
     max_tool_calls: int = 5
-    turn_seconds: int = field(default_factory=lambda: _int("TURN_SECONDS", 60))
-    planner_timeout_s: int = field(default_factory=lambda: _int("PLANNER_TIMEOUT_S", 25))
+    turn_seconds: int = field(default_factory=lambda: _int("TURN_SECONDS", 150))
+    planner_timeout_s: int = field(default_factory=lambda: _int("PLANNER_TIMEOUT_S", 90))
     pending_action_minutes: int = 60
     offer_hours: int = 48
     trade_hours: int = 24

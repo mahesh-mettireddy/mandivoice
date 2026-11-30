@@ -156,7 +156,7 @@ The app shows each language's status next to its name.
 - **Speed:**
   - Clear price questions skip the language model.
   - Every other turn waits for the model on the CPU, which answers one request at a time. One planning step now usually takes 4 to 7 s with the model warm, up to about 12 s (median 5.1 s per call), and up to about 70 s right after a restart, before the prompt cache is warm.
-  - If a step takes more than 25 s, the app uses simple keyword rules instead and says so.
+  - The app waits up to 90 s for a model step. Only if the model is not ready or fails does it use simple keyword rules, and it says so.
   - A **Cancel** button appears while you wait.
 - **Memory:** with less than about 6 GB, the app saves memory in three ways:
   - It runs the large Hindi and Telugu recognizer in a short-lived separate process, so the language model keeps its memory.

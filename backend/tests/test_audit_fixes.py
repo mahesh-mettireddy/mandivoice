@@ -246,7 +246,7 @@ def test_planner_timeout_uses_rules_once_and_says_so(client, monkeypatch):
     monkeypatch.setattr(planner, "llm_ready", lambda force=False: True)
     monkeypatch.setattr(planner, "llm_choose", stall)
     r = client.post("/api/agent/turn", json={"text": "tomato price in Hyderabad", "language": "en", "source": "voice", "asr_low_confidence": True}).json()
-    turn_calls = [c for c in calls if c is not None and c <= 25]  # the start-up warm-up uses a longer timeout
+    turn_calls = [c for c in calls if c is not None and c <= 150]  # the start-up warm-up uses 400 s
     assert len(turn_calls) == 1  # the model is not retried within the same turn
     texts = " ".join(x["text"] for x in r["replies"])
     assert "simple price lookup" not in texts and "simple rules" in texts
