@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, setCsrf } from "./api";
-import StatusStrip from "./components/StatusStrip";
+import StatusStrip, { LanguagePicker } from "./components/StatusStrip";
 import { Ctx, type Announcement } from "./ctx";
 import { tr, type Key } from "./i18n";
 import Account from "./screens/Account";
@@ -43,8 +43,10 @@ export default function App() {
     if (!authed) { setInbox(null); sinceRef.current = null; annRef.current = []; return; }
     sinceRef.current = new Date().toISOString();
     refreshInbox();
-    const id = window.setInterval(refreshInbox, 10000);
-    return () => window.clearInterval(id);
+    const id = window.setInterval(refreshInbox, 5000);
+    const onVisible = () => { if (document.visibilityState === "visible") refreshInbox(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { window.clearInterval(id); document.removeEventListener("visibilitychange", onVisible); };
   }, [authed, refreshInbox]);
 
   const setLang = useCallback((l: string) => { setLangState(l); localStorage.setItem("mv_lang", l); document.documentElement.lang = l; }, []);
@@ -70,27 +72,29 @@ export default function App() {
 
   const ctx = useMemo(() => ({ lang, setLang, languages, readiness, me, refreshMe, t: (k: Key) => tr(lang, k), go: setTab, inbox, refreshInbox, takeAnnouncements, announceTick }), [lang, setLang, languages, readiness, me, refreshMe, inbox, refreshInbox, takeAnnouncements, announceTick]);
 
+  const body = tab === "talk" ? <Talk /> : (
+    <div className="min-h-0 flex-1 overflow-y-auto">{tab === "market" ? <Market /> : tab === "deals" ? <Deals /> : tab === "history" ? <History /> : <Account />}</div>
+  );
+
   return (
     <Ctx.Provider value={ctx}>
-      <div className="flex min-h-screen flex-col pb-16">
-        <header className="hero px-4 pb-4 pt-3 text-white">
-          <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
-            <div>
-              <h1 className="text-2xl font-extrabold tracking-tight"><span aria-hidden="true">🌾 </span>{ctx.t("app")}</h1>
-              <p className="text-sm opacity-90">{ctx.t("tagline")}</p>
-            </div>
-            {me.authenticated && <span className="rounded-full bg-white/15 px-3 py-1 text-sm backdrop-blur">👤 {me.user?.display_name}</span>}
+      <div className="flex h-dvh flex-col overflow-hidden">
+        <header className="hero shrink-0 px-3 py-2 text-white">
+          <div className="mx-auto flex max-w-3xl items-center justify-between gap-2">
+            <h1 className="truncate text-xl font-extrabold tracking-tight">{ctx.t("app")}</h1>
+            <LanguagePicker />
           </div>
         </header>
         <StatusStrip />
-        <main className="flex-1">{tab === "talk" ? <Talk /> : tab === "market" ? <Market /> : tab === "deals" ? <Deals /> : tab === "history" ? <History /> : <Account />}</main>
-        <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-leaf-100 bg-white/95 backdrop-blur" aria-label="main">
+        <main className="flex min-h-0 flex-1 flex-col">{body}</main>
+        <nav className="shrink-0 border-t border-leaf-100 bg-white" aria-label="main">
           <ul className="mx-auto flex max-w-3xl gap-1 p-1">
             {TABS.map((x) => (
-              <li key={x.id} className="flex-1">
+              <li key={x.id} className="min-w-0 flex-1">
                 <button onClick={() => setTab(x.id)} aria-current={tab === x.id ? "page" : undefined}
-                  className={`nav-pill flex min-h-14 w-full flex-col items-center justify-center rounded-2xl text-xs ${tab === x.id ? "bg-leaf-100 font-bold text-leaf-900" : "text-soil-700"}`}>
-                  <span aria-hidden="true" className="text-xl leading-none">{x.icon}</span>{x.id === "account" && me.authenticated ? (me.user?.display_name ?? "").slice(0, 10) : ctx.t(x.key)}
+                  className={`nav-pill flex min-h-14 w-full flex-col items-center justify-center rounded-2xl border-t-4 px-0.5 text-[11px] leading-tight ${tab === x.id ? "border-leaf-600 bg-leaf-100 font-bold text-leaf-900" : "border-transparent text-soil-700"}`}>
+                  <span aria-hidden="true" className="text-lg leading-none">{x.icon}</span>
+                  <span className="max-w-full truncate">{x.id === "account" && me.authenticated ? (me.user?.display_name ?? "").slice(0, 10) : ctx.t(x.key)}</span>
                 </button>
               </li>
             ))}

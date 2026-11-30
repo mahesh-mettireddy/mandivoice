@@ -57,15 +57,18 @@ export function useRecorder(maxSeconds: number, onDone: (blob: Blob) => void) {
 /** Plays spoken replies one after another; falls back to browser speech when no neural voice is installed (R-VOICE-05.4). */
 export function usePlayer(lang: string) {
   const [speaking, setSpeaking] = useState(false);
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
   const cancelled = useRef(false);
+  const runId = useRef(0);
 
   const stop = useCallback(() => {
     cancelled.current = true;
     audio.current?.pause();
     window.speechSynthesis?.cancel();
     setSpeaking(false);
+    setActiveId(null);
   }, []);
 
   const playOne = useCallback(async (id: string, text: string) => {
@@ -77,6 +80,7 @@ export function usePlayer(lang: string) {
         audio.current = a;
         a.onended = () => { URL.revokeObjectURL(url); resolve(); };
         a.onerror = () => { URL.revokeObjectURL(url); resolve(); };
+        a.onpause = () => { URL.revokeObjectURL(url); resolve(); };
         a.play().catch(() => resolve());
       });
       setNote(null);
@@ -97,14 +101,18 @@ export function usePlayer(lang: string) {
   }, [lang]);
 
   const play = useCallback(async (items: { id: string; text: string }[]) => {
+    audio.current?.pause();
+    window.speechSynthesis?.cancel();
     cancelled.current = false;
+    const mine = ++runId.current;
     setSpeaking(true);
     for (const it of items) {
-      if (cancelled.current) break;
+      if (cancelled.current || mine !== runId.current) break;
+      setActiveId(it.id);
       await playOne(it.id, it.text);
     }
-    if (!cancelled.current) setSpeaking(false);
+    if (mine === runId.current && !cancelled.current) { setSpeaking(false); setActiveId(null); }
   }, [playOne]);
 
-  return { speaking, note, play, stop };
+  return { speaking, activeId, note, play, stop };
 }

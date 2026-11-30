@@ -23,7 +23,8 @@ export default function Market() {
       const qs = new URLSearchParams({ commodity: crop, q: place });
       const r = await api<any>(`/api/market/prices?${qs}`);
       const first = (crops.find((c) => c.name === crop) as any)?.[lang] || crop;
-      setCard({ commodity: r.commodity, commodity_local: first, place, records: r.records.slice(0, 40), stats: r.stats, freshness: r.freshness, latest_obs_date: r.latest_obs_date, provenance: r.provenance,
+      const g = r.geography ?? {};
+      setCard({ commodity: r.commodity, commodity_local: first, place: g.scope === "district" ? g.district : g.scope === "state" ? g.state : "", scope: g.scope, n_total: g.n_total, records: r.records.slice(0, 40), stats: r.stats, freshness: r.freshness, latest_obs_date: r.latest_obs_date, provenance: r.provenance,
         median_paise_per_kg: r.stats.median_paise_per_kg ?? (r.records.length ? r.records[0].modal_paise_per_kg : null), n_markets: r.stats.n_markets || r.records.length });
     } catch (e2) {
       setCard(null);

@@ -2,13 +2,15 @@ import { useState } from "react";
 import { api, ApiError } from "../api";
 import { kg, rupees, useApp } from "../ctx";
 import ApprovalCard from "./ApprovalCard";
+import ReceiptLink from "./ReceiptLink";
+import { useApprovalSlot } from "./useApprovalSlot";
 import { Stepper } from "./DealCards";
 
 export function OfferToMe({ o, onChanged }: { o: any; onChanged: () => void }) {
   const { t } = useApp();
   const [counter, setCounter] = useState(false);
   const [price, setPrice] = useState(Math.round(o.price_paise_per_kg / 100));
-  const [card, setCard] = useState<any>(null);
+  const { card, show: setCard, queued } = useApprovalSlot();
   const [chain, setChain] = useState<any[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const run = async (fn: () => Promise<void>) => { setErr(null); try { await fn(); } catch (e) { setErr(e instanceof ApiError ? e.message : t("error")); } };
@@ -16,7 +18,7 @@ export function OfferToMe({ o, onChanged }: { o: any; onChanged: () => void }) {
     <article className="rounded-2xl border-2 border-leaf-600 bg-white p-3">
       <div className="flex flex-wrap justify-between gap-2"><b>{t("offer_from")} {o.from_name} (@{o.from_handle})</b><span className="text-sm">v{o.version}</span></div>
       <p>{o.listing?.commodity} · {kg(o.quantity_g)} · <b>{rupees(o.price_paise_per_kg)}</b> {t("per_kg")} · <b>{rupees(o.total_paise)}</b></p>
-      {!card && (
+      {!(card || queued) && (
         <div className="mt-2 flex flex-wrap gap-2">
           <button className="min-h-12 rounded-xl bg-leaf-700 px-4 font-semibold text-white" onClick={() => run(async () => setCard((await api<any>(`/api/offers/${o.id}/accept`, { method: "POST" })).card))}>{t("accept")}</button>
           <button className="min-h-12 rounded-xl border border-leaf-600 px-4" onClick={() => setCounter(!counter)}>{t("counter")}</button>
@@ -24,7 +26,7 @@ export function OfferToMe({ o, onChanged }: { o: any; onChanged: () => void }) {
           <button className="min-h-12 px-3 text-sm underline" onClick={() => run(async () => setChain((await api<any>(`/api/offers/${o.id}/chain`)).chain))}>{t("timeline")}</button>
         </div>
       )}
-      {counter && !card && (
+      {counter && !(card || queued) && (
         <div className="mt-2 space-y-2 rounded-xl bg-leaf-50 p-2">
           <Stepper label={`${t("price")} (₹ ${t("per_kg")})`} value={price} step={1} min={1} max={100000} onChange={setPrice} />
           <button className="min-h-12 w-full rounded-xl bg-leaf-700 font-semibold text-white" onClick={() => run(async () => setCard((await api<any>(`/api/offers/${o.id}/counter`, { method: "POST", json: { price: { value: price, per: "kg" } } })).card))}>{t("approve_send")}…</button>
@@ -32,6 +34,7 @@ export function OfferToMe({ o, onChanged }: { o: any; onChanged: () => void }) {
       )}
       {chain && <ol className="mt-2 space-y-1 text-sm">{chain.map((c) => <li key={c.id}>v{c.version} · {c.from_name} → {c.to_name}: {kg(c.quantity_g)} @ {rupees(c.price_paise_per_kg)} · <b>{c.status}</b></li>)}</ol>}
       {card && <div className="mt-2"><ApprovalCard card={card} onDone={onChanged} /></div>}
+      {queued && <p className="mt-2 rounded-xl bg-leaf-100 p-2 text-sm font-semibold text-leaf-900" role="status">{t("approval_at_top")}</p>}
       {err && <p className="text-alert-700" role="alert">{err}</p>}
     </article>
   );
@@ -79,7 +82,7 @@ export function TradeCard({ v, onChanged }: { v: any; onChanged: () => void }) {
         </div>
       )}
       {v.status === "PENDING" && v.approved_by_me && <p className="mt-2 font-semibold">⏳ {t("waiting_other")} <button className="ml-2 min-h-12 underline" onClick={() => act("cancel")}>{t("cancel_trade")}</button></p>}
-      {v.status === "COMMITTED" && <p className="mt-2 font-semibold text-leaf-900">✔ {t("receipt")} #{v.receipt_no}</p>}
+      {v.status === "COMMITTED" && <div className="mt-2 space-y-1"><p className="font-semibold text-leaf-900">✔ {t("deal_done_view")}</p>{v.receipt_id && <ReceiptLink data={{ receipt_id: v.receipt_id, receipt_no: v.receipt_no }} />}</div>}
       {(v.status === "CANCELLED" || v.status === "EXPIRED") && <p className="mt-2 text-alert-700">{v.status}: {v.cancel_reason}</p>}
       {msg && <p className="text-alert-700" role="alert">{msg}</p>}
     </article>

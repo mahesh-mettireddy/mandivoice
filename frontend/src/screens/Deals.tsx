@@ -3,6 +3,7 @@ import { api, ApiError } from "../api";
 import ApprovalCard from "../components/ApprovalCard";
 import { EmptyMarketCard, ListingCard, MatchCard, Stepper } from "../components/DealCards";
 import { OfferFromMe, OfferToMe, TradeCard } from "../components/InboxCards";
+import { DealsHostCtx } from "../components/useApprovalSlot";
 import { useApp } from "../ctx";
 
 interface Crop { name: string; en: string; hi: string; te: string }
@@ -49,6 +50,7 @@ function BuyForm() {
   const [crops, setCrops] = useState<Crop[]>([]);
   const [crop, setCrop] = useState("Tomato");
   const [res, setRes] = useState<any>(null);
+  const [wanted, setWanted] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { api<Crop[]>("/api/market/commodities").then(setCrops).catch(() => undefined); }, []);
   const find = async () => {
@@ -58,12 +60,15 @@ function BuyForm() {
   };
   return (
     <details className="rounded-2xl bg-white p-3 shadow-sm">
-      <summary className="min-h-12 cursor-pointer py-2 text-lg font-bold">🛒 {t("new_offer")} +</summary>
+      <summary className="min-h-12 cursor-pointer py-2 text-lg font-bold">🛒 {t("browse")} +</summary>
       <div className="space-y-2">
         <select aria-label={t("commodity")} className="min-h-12 w-full rounded-xl border border-leaf-600 bg-white px-2" value={crop} onChange={(e) => setCrop(e.target.value)}>
           {crops.map((c) => <option key={c.name} value={c.name}>{(c as any)[lang] || c.en} ({c.name})</option>)}</select>
+        <Stepper label={`${t("qty")} (kg)`} value={wanted} step={50} min={0} max={1000000} onChange={setWanted} />
         <button className="min-h-12 w-full rounded-xl bg-leaf-700 font-semibold text-white" onClick={find}>{t("search")}</button>
-        {res && (res.candidates.length ? res.candidates.map((c: any) => <MatchCard key={c.listing_id} data={c} />) : <EmptyMarketCard data={{ commodity: crop }} />)}
+        {res && (res.candidates.length
+          ? res.candidates.map((c: any) => <MatchCard key={c.listing_id} data={{ ...c, wanted_g: wanted > 0 ? wanted * 1000 : null }} />)
+          : <><p className="font-semibold" role="status">{t("no_sellers_found")}</p><EmptyMarketCard data={{ commodity: crop }} /></>)}
         {err && <p className="text-alert-700" role="alert">{err}</p>}
       </div>
     </details>
@@ -87,6 +92,7 @@ export default function Deals() {
   }
   const ib = inbox ?? {};
   return (
+    <DealsHostCtx.Provider value={true}>
     <section className="mx-auto max-w-3xl space-y-3 px-3 pb-6 pt-3">
       <h2 className="text-xl font-bold">{t("deals_title")}</h2>
       {help && (
@@ -100,14 +106,15 @@ export default function Deals() {
       {(ib.offers_to_me ?? []).map((o: any) => <OfferToMe key={o.id} o={o} onChanged={load} />)}
       {(ib.trades_awaiting_me ?? []).map((v: any) => <TradeCard key={v.id} v={v} onChanged={load} />)}
       {(ib.offers_from_me ?? []).map((o: any) => <OfferFromMe key={o.id} o={o} onChanged={load} />)}
-      {(ib.notices ?? []).slice(0, 8).map((n: any, i: number) => (
-        <p key={i} className="rounded-xl bg-white p-2 text-sm">{n.kind.replace(/_/g, " ")}{n.trade ? ` · ${n.trade.terms.commodity} ${n.trade.cancel_reason ?? ""}` : n.offer ? ` · ${n.offer.listing?.commodity}` : ""}</p>
-      ))}
+      {(ib.notices ?? []).slice(0, 8).map((n: any, i: number) => n.trade
+        ? <TradeCard key={"n" + i} v={n.trade} onChanged={load} />
+        : <p key={"n" + i} className="rounded-xl bg-white p-2 text-sm">{n.kind.replace(/_/g, " ")}{n.offer ? ` · ${n.offer.listing?.commodity}` : ""}</p>)}
       {!(ib.offers_to_me?.length || ib.trades_awaiting_me?.length || ib.offers_from_me?.length || ib.notices?.length) && <p className="text-soil-700">{t("nothing_yet")}</p>}
       <SellForm onChanged={load} />
       <BuyForm />
       <h3 className="font-bold">{t("my_listings")}</h3>
       {mine.listings.length === 0 ? <p className="text-soil-700">{t("nothing_yet")}</p> : mine.listings.map((l: any) => <ListingCard key={l.id} data={l} onChanged={load} />)}
     </section>
+    </DealsHostCtx.Provider>
   );
 }

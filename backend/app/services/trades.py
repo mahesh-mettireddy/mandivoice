@@ -244,7 +244,9 @@ def inbox(conn: sqlite3.Connection, user_id: str) -> dict[str, Any]:
         if o["status"] == "OPEN" and o["to_user_id"] == user_id:
             offers_to_me.append(v)
         elif o["from_user_id"] == user_id and o["status"] in ("OPEN", "COUNTERED", "ACCEPTED"):
-            offers_from_me.append(v)
+            done = conn.execute("SELECT 1 FROM trades WHERE offer_id=? AND status='COMMITTED'", (o["id"],)).fetchone()
+            if not done:  # a committed deal is shown as a receipt, not as an open offer (MV-09)
+                offers_from_me.append(v)
         elif o["status"] in ("DECLINED", "WITHDRAWN", "EXPIRED") and o["created_at"] > clock.plus(days=-7):
             notices.append({"kind": "offer_" + o["status"].lower(), "offer": v})
     for t in conn.execute("SELECT id FROM trades WHERE (seller_id=? OR buyer_id=?) ORDER BY created_at DESC LIMIT 40", (user_id, user_id)):

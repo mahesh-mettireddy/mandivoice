@@ -10,18 +10,20 @@ export default function MarketCard({ data }: { data: any }) {
   const freshLabel = fresh === "today" ? t("fresh_today") : fresh === "recent" ? t("fresh_recent") : t("fresh_historical");
   const freshIcon = fresh === "today" ? "●" : fresh === "recent" ? "◐" : "○";
   const prov = data.provenance ?? {};
+  const shown: number = data.records?.length ?? 0;
+  const total: number = data.n_total ?? shown;
   return (
     <article className="card p-4" aria-label={`${data.commodity_local} ${t("tab_market")}`}>
       <header className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-xl font-bold text-leaf-900">
           {data.commodity_local}
-          {data.commodity_local !== data.commodity && <span className="ml-2 text-sm font-normal text-soil-700">{data.commodity}</span>}
+          {data.commodity_local !== data.commodity && <span lang="en" className="ml-2 text-sm font-normal text-soil-700"><span className="sr-only"> / </span>({data.commodity})</span>}
         </h3>
         <span className={`rounded-full px-3 py-1 text-sm font-semibold ${fresh === "today" ? "bg-leaf-100 text-leaf-900" : fresh === "recent" ? "bg-amber-100 text-sun-600" : "bg-red-100 text-alert-700"}`}>
           <span aria-hidden="true">{freshIcon} </span>{freshLabel} · {data.latest_obs_date}
         </span>
       </header>
-      {data.place && <p className="text-sm text-soil-700">{data.place}</p>}
+      {data.scope && <p className="text-sm font-semibold text-soil-700" data-testid="scope">{data.scope === "all_india" ? t("scope_all_india") : data.place}</p>}
       <div className="mt-3 grid grid-cols-3 gap-2 text-center">
         <div className="col-span-3 rounded-xl bg-leaf-50 p-3">
           <div className="text-sm text-leaf-700">{t("middle")} · {t("per_kg")}</div>
@@ -37,7 +39,7 @@ export default function MarketCard({ data }: { data: any }) {
         <div className="rounded-xl bg-soil-100 p-2"><div className="text-xs">{t("markets")}</div><div className="font-semibold">{data.n_markets}</div></div>
       </div>
       <button className="mt-3 min-h-12 w-full rounded-xl border border-leaf-600 px-4 text-leaf-700" onClick={() => setOpen(!open)} aria-expanded={open}>
-        {t("all_markets")} ({data.records?.length ?? 0}) {open ? "▲" : "▼"}
+        {t("all_markets")} {total > shown ? `· ${t("showing_n_of")} ${shown} ${t("of_total")} ${total}` : `(${shown})`} {open ? "▲" : "▼"}
       </button>
       {open && (
         <ul className="mt-2 divide-y divide-soil-100 text-sm">

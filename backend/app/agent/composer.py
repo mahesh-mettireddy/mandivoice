@@ -122,7 +122,7 @@ def proposal_reply(prop: dict[str, Any], lang: str) -> list[Reply]:
     return [_r(tid, lang, p(False), p(True), [card])]
 
 
-def match_reply(res: dict[str, Any], lang: str, commodity: str) -> list[Reply]:
+def match_reply(res: dict[str, Any], lang: str, commodity: str, wanted_g: int | None = None) -> list[Reply]:
     cands = res["candidates"]
     com = i18n.local_commodity(commodity, lang)
     if not cands:
@@ -133,7 +133,7 @@ def match_reply(res: dict[str, Any], lang: str, commodity: str) -> list[Reply]:
     def p(speech: bool) -> dict[str, Any]:
         place = i18n.local_place(best["state"], best["district"], lang)
         return {"n": len(cands), "commodity": com, "qty": i18n.qty(best["available_g"], lang, speech), "price": i18n.money(best["ask_price_paise_per_kg"], lang, speech), "place": place}
-    return [_r("match_summary", lang, p(False), p(True), [{"type": "match", "data": c} for c in cands[:5]])]
+    return [_r("match_summary", lang, p(False), p(True), [{"type": "match", "data": {**c, "wanted_g": wanted_g}} for c in cands[:5]])]
 
 
 def history_reply(res: dict[str, Any], lang: str) -> list[Reply]:

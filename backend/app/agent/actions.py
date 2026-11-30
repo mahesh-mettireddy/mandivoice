@@ -270,7 +270,7 @@ def compose_result(action: str, result: dict[str, Any], f: Facts, caller: Caller
     if action == "create_purchase_requirement":
         return composer.requirement_reply(result, lang)
     if action == "search_sellers":
-        return composer.match_reply(result, lang, s.get("commodity") or "")
+        return composer.match_reply(result, lang, s.get("commodity") or "", s.get("quantity_g"))
     if action == "get_trade_history":
         return composer.history_reply(result, lang)
     if action in ("publish_listing", "publish_requirement", "submit_offer", "submit_counteroffer", "prepare_trade", "cancel_pending_trade"):
