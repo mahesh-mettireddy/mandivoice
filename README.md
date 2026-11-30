@@ -51,7 +51,7 @@ docker compose up
 The agent handles each turn in four steps:
 
 1. **StateGuard** works out which actions this user may take now. For example, a visitor may only look up prices, and "publish" is offered only when a draft exists.
-2. **The planner** handles a clear, standalone price question with a known crop directly: code calls the read-only price tool. Every other turn goes to the language model. The model returns only a goal and one action from the allowed list. Its output is constrained by a JSON schema.
+2. **The planner** handles a clear, standalone price question with a known crop directly: code calls the read-only price tool. Every other turn goes to the language model. The model answers with two words, a goal and one action from the allowed list. A grammar limits it to exactly those words.
 3. **Code builds the arguments.** Crop, quantity, price and place come from the user's own words and from the database. The validator checks them, and an explicit-intent check refuses any write step the current words do not ask for.
 4. **Write steps** (publish, offer, counteroffer, accept, cancel) create an approval card. Nothing is written until the signed-in user taps Approve.
 
@@ -70,15 +70,16 @@ Everything below ran on one dev machine: Windows 11, i5-8250U, 4 cores, 8 GB RAM
 | What | Result |
 |---|---|
 | Price lookup from Agmarknet (through the public mirror `api.dharun.dev`), with source, report date and freshness | Works. If the mirror fails, the app uses its local cache, then a bundled dated snapshot, and then says "unavailable". |
-| Direct price path (clear price question, model skipped) | Measured in-process in the Docker environment: 3 typed lookups with warm market data, median 0.069 s. The same questions through the model on the running app: 6 lookups, median 7.5 s (range 6.5–27.4 s). |
-| Planning by the language model (all other turns) | 35 test phrases in English, Hindi and Telugu that were not in the model's examples. 29 to 30 picked the right step and 32 to 33 the right goal, over two runs (native and Docker). A wrong choice cannot write anything by itself: write steps need the user's words to ask for them, and then a tap. |
+| Direct price path (clear price question, model skipped) | Typed through the API on the rebuilt Docker stack: 0.84 to 1.72 s (median 0.93 s, three questions). The same kind of question through the model before this change: median 7.5 s. |
+| Model step latency | Per planner call, median 9.43 s before and **5.10 s after** the compact answer format and `-tb 8` (four phrases, warm cache). Typed turns that use the model took 4.2 to 7.0 s afterwards. Details: `docs/MODEL_EVALUATION.md` section 8. |
+| Planning by the language model (all other turns) | 35 test phrases in English, Hindi and Telugu that were not in the model's examples. With the current answer format in Docker: 31 picked the right step and 31 the right goal (earlier runs: 29 to 30 steps, 32 to 33 goals). A wrong choice cannot write anything by itself: write steps need the user's words to ask for them, and then a tap. |
 | Two-user deal: price, draft listing, publish, search, offer, counteroffer, accept, both approve, receipt, history | Ran end to end with the real model in Docker, Telugu seller and Hindi buyer, **typed**. Stock went down and both users could open the receipt. |
 | English microphone price question in Chrome | Passed with synthetic audio. The heard text was exact, the price lookup ran, and the card showed price per kg, place, report date and source. |
 | Contact sharing after a trade, tied to the exact phone number shown | Covered by backend tests. |
 | Visitors (not signed in) can ask prices, rate-limited | Covered by backend tests. |
 | Spoken replies in English, Hindi and Telugu | Audio is produced. Nobody has listened to check pronunciation. |
-| `docker compose up` from a fresh clone | Done on the dev machine only: a fresh clone, then rebuilt at each commit up to `6b93d2b`. Models downloaded and checked, two-user trade committed. Not tried on a second machine. The direct price path and live progress came after `6b93d2b`. They are covered by backend tests and an in-process check, not by a rebuilt stack. |
-| Automated tests | 119 backend tests pass (`pytest`), and ruff and strict mypy pass on `app/domain` and `app/tools`. Browser tests use Playwright in Chrome with one worker. The 4-test demo rehearsal passed 4 of 4 in two runs on build `c9dfd88`. A later pass ran 15 targeted layout, language and cancellation cases, and all 15 passed. In full runs the older voice test can hit the visitor rate limit or time out while the model is busy. It passes when run alone. |
+| `docker compose up` from a fresh clone | Done on the dev machine only: a fresh clone, then rebuilt at each commit up to `6b93d2b`. Models downloaded and checked, two-user trade committed. Not tried on a second machine. The stack was rebuilt again with the direct price path, live progress and the faster planner, and checked with typed turns and the planner test phrases. |
+| Automated tests | 125 backend tests pass (`pytest`), and ruff and strict mypy pass on `app/domain` and `app/tools`. Browser tests use Playwright in Chrome with one worker. The 4-test demo rehearsal passed 4 of 4 in two runs on build `c9dfd88`. A later pass ran 15 targeted layout, language and cancellation cases, and all 15 passed. In full runs the older voice test can hit the visitor rate limit or time out while the model is busy. It passes when run alone. |
 
 ## Languages (honest status)
 
@@ -100,7 +101,7 @@ The app shows each language's status next to its name.
 
 - **Speed:**
   - Clear price questions skip the language model.
-  - Every other turn waits for the model on the CPU, which answers one request at a time. One planning step took 4 to 23 s with the model warm and 55 to 75 s with a cold cache.
+  - Every other turn waits for the model on the CPU, which answers one request at a time. One planning step now takes about 4 to 7 s with the model warm (median 5.1 s per call), and up to about 70 s right after a restart, before the prompt cache is warm.
   - If a step takes more than 25 s, the app uses simple keyword rules instead and says so.
   - A **Cancel** button appears while you wait.
 - **Memory:** with less than about 6 GB, the app saves memory in three ways:

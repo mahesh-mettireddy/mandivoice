@@ -409,3 +409,39 @@ def test_every_voice_is_downloaded_even_when_only_english_is_preloaded(monkeypat
     monkeypatch.setattr(settings, "tts_preload", "en")
     ids = manager.needed_ids()
     assert {"tts-english", "tts-hindi", "tts-telugu"} <= set(ids) and len(ids) == len(set(ids))
+
+# ---------------- planner latency: compact answer ----------------
+def test_planner_asks_for_the_compact_answer_and_reads_it(client, monkeypatch):
+    """The planner sends a GBNF grammar limited to the allowed words and reads "<goal> <action>" (about 5 tokens, not 15)."""
+    sent = []
+
+    def fake_post(url, json=None, **kw):
+        sent.append(json)
+
+        class R:
+            status_code = 200
+
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return {"choices": [{"message": {"content": "price get_market_prices"}}], "timings": {"cache_n": 10, "prompt_n": 3}}
+        return R()
+
+    monkeypatch.setattr(planner.httpx, "post", fake_post)
+    ch = planner.llm_choose("onion rate in Guntur", True, False, False, [], ["get_market_prices", "ask", "respond"], visitor=False)
+    assert (ch.goal, ch.action, ch.source) == ("price", "get_market_prices", "llm")
+    body = sent[0]
+    assert "response_format" not in body and body["max_tokens"] <= 12
+    assert 'action ::= "get_market_prices" | "ask" | "respond"' in body["grammar"]
+    assert all(m["content"].count(" ") == 1 for m in body["messages"] if m["role"] == "assistant")  # examples in the same form
+
+
+@pytest.mark.parametrize("content,ok", [("sell create_listing", True), ('{"goal": "sell", "action": "create_listing"}', True),
+                                        ("sell", False), ("sell create_listing extra", False), ("", False)])
+def test_parse_answer(content, ok):
+    if ok:
+        assert planner.parse_answer(content) == {"goal": "sell", "action": "create_listing"}
+    else:
+        with pytest.raises(ValueError):
+            planner.parse_answer(content)

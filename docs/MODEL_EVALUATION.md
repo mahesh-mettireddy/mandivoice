@@ -114,3 +114,24 @@ Windows host with the existing CPU-only Docker stack. Docker reported a 3.758 Gi
 | Same reply, first synthesis in the isolated process | 7.269 s to return the WAV |
 
 The baseline used the running app. The updated FastAPI routes ran in-process in the same container environment with an isolated SQLite database seeded from the tracked snapshot and market data primed by the market endpoint. The synthetic clip took 5.35 s to speak. The speech timings are one sample each and timings exclude recording time and browser audio playback. Hindi and Telugu model residency and spoken-number accuracy require separate measurement.
+
+## 8. Planner latency work (2026-11-30, 19:40-20:05 IST)
+Same machine, 3.76 GiB Docker VM, CPU only. `scripts/probe_llm.py` breaks one planner call into prompt reading (`prompt_ms`) and answer writing (`predicted_ms`) from llama-server's own timings. Four phrases per row, first call per format excluded (prompt-cache warm-up). Temporary server with `-c 8192 -np 2`.
+
+| Server flags | Answer format | Median per call | Reading the new prompt tokens | Writing the answer |
+|---|---|---:|---:|---:|
+| `-t 4` (shipped before) | JSON schema, 14.5 tokens | 9.43 s | 6.07 s | 3.03 s |
+| `-t 4` | compact grammar "goal action", 5 tokens | 6.11 s | 5.23 s | 0.81 s |
+| `-t 4 -tb 8` | JSON schema | 8.53 s | 5.55 s | 2.94 s |
+| `-t 4 -tb 8` (shipped now) | compact grammar | **5.10 s** | 4.26 s | 0.75 s |
+| `-t 4 -tb 8 -fa on` | JSON schema | not measured: the prompt warm-up took 186 s instead of 89 s, so the run was stopped and flash attention was not adopted | | |
+
+Findings:
+- Every answer token costs a full decode step (about 0.2 s here), including the braces, quotes and key names a JSON schema forces. The compact grammar keeps the same closed word list but writes 5 tokens instead of 15.
+- Prompt reading is the larger share: about 50 new tokens per turn take 4 to 6 s, although the 2.7k-token prefix is cached. `-tb 8` uses the VM's 8 logical CPUs for prompt reading.
+- The compact prompt is also shorter (2,132 instead of 2,753 tokens), so the start-up warm-up fell from about 89 s to about 70 s.
+- A first call after the app has used a lot of memory can read the model back from disk (one 36 s call in the baseline). With 6 GB or more for Docker this does not happen.
+
+After the change, on the shipped stack (`-c 4096 -np 1 -t 4 -tb 8`, compact answer):
+- `scripts/eval_planner.py` (35 held-out phrases, in Docker): action 31/35, goal 31/35, p50 5.05 s, max 11.5 s. The previous Docker run with JSON answers was action 29/35, goal 32/35, p50 6.6 s.
+- Typed turns through the API: clear price questions (code calls the price tool, no model step) 0.84 to 1.72 s, median 0.93 s; turns that use the model 4.2 to 7.0 s (three turns).

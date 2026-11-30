@@ -133,6 +133,12 @@ Authority: `.kiro/specs/voice-to-deal/design.md`. Each record: context, decision
 - **Not decided by this evidence:** accuracy on real speakers. Hindi and Telugu remain `experimental`.
 - **Status:** accepted.
 
+## ADR-023 Compact planner answer and batch threads (2026-11-30)
+- **Decision:** the planner asks llama-server for "<goal> <action>" through a GBNF grammar of the allowed words, instead of a JSON object through a JSON schema. The few-shot examples use the same form. llama-server also gets `-tb 8` (threads for prompt reading).
+- **Why:** on the dev CPU every answer token costs about 0.2 s, and the JSON form spends 10 of its 15 tokens on forced braces, quotes and key names. Measured median per call: 9.43 s before, 5.10 s after (MODEL_EVALUATION section 8). The closed word list, the StateGuard list and the validator are unchanged, so the model can still only pick an allowed action.
+- **Rejected:** flash attention on CPU (`-fa on`), because prompt warm-up doubled; skipping the model for more turn types, because the model should keep choosing the step.
+- **Status:** accepted.
+
 ## Change log
 | Date | Change | Reason |
 |---|---|---|
@@ -140,3 +146,4 @@ Authority: `.kiro/specs/voice-to-deal/design.md`. Each record: context, decision
 | 2026-11-29 | ADR-001 revised; ADR-018..020 added | Goldfish review findings |
 | 2026-11-30 | ADR-021 implementation deviations | implementation reality |
 | 2026-11-30 | ADR-022 larger ASR for hi/te | acceptance audit and synthetic comparison |
+| 2026-11-30 | ADR-023 compact planner answer, -tb 8 | measured planner latency |

@@ -108,16 +108,39 @@ def schema_for(allowed: list[str]) -> dict[str, Any]:
             "required": ["goal", "action"], "additionalProperties": False}
 
 
+def grammar_for(allowed: list[str]) -> str:
+    """GBNF for the compact answer "<goal> <action>". The model can only write one of the listed words, like the JSON schema,
+    but in about 5 tokens instead of 15: every forced brace, quote and key name costs a full decode step on the CPU."""
+    def alt(xs: list[str]) -> str:
+        return " | ".join(f'"{x}"' for x in xs)
+    return f'root ::= goal " " action\ngoal ::= {alt(GOALS)}\naction ::= {alt(allowed)}\n'
+
+
+def answer_text(goal: str, action: str) -> str:
+    return f"{goal} {action}"
+
+
+def parse_answer(content: str) -> dict[str, str]:
+    """Read "<goal> <action>" (or the older JSON form) into {goal, action}."""
+    content = (content or "").strip()
+    if content.startswith("{"):
+        out = json.loads(content)
+        return {"goal": str(out.get("goal", "")), "action": str(out.get("action", ""))}
+    parts = content.split()
+    if len(parts) != 2:
+        raise ValueError("unexpected planner answer")
+    return {"goal": parts[0], "action": parts[1]}
+
+
 def llm_choose(text: str, crop: bool, qty: bool, price: bool, done: list[str], allowed: list[str], *, visitor: bool, timeout: float = 25.0, context: dict[str, Any] | None = None) -> Choice:
     msgs: list[dict[str, str]] = [{"role": "system", "content": SYSTEM}]
     for u, a in SHOTS:
-        msgs += [{"role": "user", "content": u}, {"role": "assistant", "content": json.dumps(a)}]
+        msgs += [{"role": "user", "content": u}, {"role": "assistant", "content": answer_text(a["goal"], a["action"])}]
     content = facts_line(text, crop, qty, price, done, allowed)
     if context:
         content = "Prior conversation: " + json.dumps(context, ensure_ascii=False) + "\n" + content
     msgs.append({"role": "user", "content": content})
-    body = {"messages": msgs, "temperature": 0, "max_tokens": 40, "cache_prompt": True,
-            "response_format": {"type": "json_schema", "json_schema": {"name": "plan", "strict": True, "schema": schema_for(allowed)}}}
+    body = {"messages": msgs, "temperature": 0, "max_tokens": 12, "cache_prompt": True, "grammar": grammar_for(allowed)}
     got_visitor = False
     if visitor:
         if not _visitor_slot.acquire(timeout=min(20, timeout)):
@@ -131,7 +154,7 @@ def llm_choose(text: str, crop: bool, qty: bool, price: bool, done: list[str], a
             r = httpx.post(settings.llm_base_url + "/v1/chat/completions", json=body, timeout=timeout)
             r.raise_for_status()
             rj = r.json()
-            out = json.loads(rj["choices"][0]["message"]["content"])
+            out = parse_answer(rj["choices"][0]["message"]["content"])
             tm = rj.get("timings") or {}
         finally:
             _slots.release()

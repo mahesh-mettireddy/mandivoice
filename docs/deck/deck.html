@@ -91,7 +91,7 @@ th { color: #17612f; }
     <div class="card">
       <h3>Run and recorded (2026-11-30)</h3>
       <ul>
-        <li>116 backend tests pass in the project's recorded run on 2026-11-30, including concurrent approvals and phone-number leak checks. In Chrome (one worker) the 4-test demo rehearsal passed 4 of 4 in two runs. In full browser runs the older voice test can time out while the model is busy with queued requests (docs/TEST_PLAN.md).</li>
+        <li>125 backend tests pass in the project's recorded run on 2026-11-30, including concurrent approvals and phone-number leak checks. In Chrome (one worker) the 4-test demo rehearsal passed 4 of 4 in two runs. In full browser runs the older voice test can time out while the model is busy with queued requests (docs/TEST_PLAN.md).</li>
         <li>Two-user trade in Docker with the real model: price, listing, offer, counter, approvals, committed receipt, history. Telugu seller, Hindi buyer, typed input.</li>
         <li>Voice round trip in Docker, English, synthetic audio: heard correctly, tool chosen by the model, reply returned.</li>
         <li>Planner on 35 held-out phrases: 29 to 30 correct actions and 32 to 33 correct goals (native run and Docker run). Guards in code stop a wrong write step.</li>
@@ -134,7 +134,7 @@ th { color: #17612f; }
     <tr><th style="width:28%">Dependency</th><th>Risk and what we did</th></tr>
     <tr><td>Agmarknet via a public mirror (api.dharun.dev)</td><td>Mirror may change or throttle. Falls back to a local observation cache, then a dated snapshot, then says "unavailable". Government Open Data License - India; attribution on every card.</td></tr>
     <tr><td>Open models (Qwen3, Whisper, Indic Tiny TTS)</td><td>Apache-2.0, MIT, CC-BY-4.0. Pinned revisions with SHA-256 checks. Credits in THIRD_PARTY_NOTICES.md.</td></tr>
-    <tr><td>CPU-only hardware</td><td>Measured on one 4-core laptop in a 3.8 GB Docker VM. One planning step took 4 to 23 s with the model warm (six typed turns: median 7.5 s; an independent retest saw 23 s), and 55 to 75 s with a cold cache. Hindi and Telugu microphone turns took about a minute. The app warms the model at start, falls back to simple rules after 25 s and says so. Timing varies with CPU and memory.</td></tr>
+    <tr><td>CPU-only hardware</td><td>Measured on one 4-core laptop in a 3.8 GB Docker VM. Clear price questions skip the model (about 1 s through the API). A model step takes about 5 s per call (median, warm cache), down from 9.4 s after a shorter answer format; about 70 s right after a restart. Hindi and Telugu microphone turns took about a minute. The app warms the model at start, falls back to simple rules after 25 s and says so. Timing varies with CPU and memory.</td></tr>
     <tr><td>Speech quality in Indian languages</td><td>The main technical risk. Mitigated by honest per-language status, typing fallback, and a plan to evaluate larger models.</td></tr>
     <tr><td>Trust and identity</td><td>Voice is not identity. Every commitment needs an authenticated tap. KYC is out of scope.</td></tr>
   </table>
