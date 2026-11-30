@@ -1,14 +1,44 @@
-# MandiVoice
+<h1 align="center">MandiVoice</h1>
 
-A voice-first market assistant for Indian farmers, traders and small businesses. You speak or type a goal in English, Hindi or Telugu. MandiVoice looks up reported wholesale prices from Indian *mandis* (regulated agricultural markets), drafts a listing or a buying need, finds another registered user to trade with, and helps you negotiate. It records a trade only after **both people tap to approve identical terms**.
+<p align="center"><b>Ask the mandi. In your language.</b><br>
+A voice-first market assistant for Indian farmers, traders and small businesses.</p>
 
-Built for the Scaler × Wispr Flow hackathon, theme "Livelihoods and Small Business". Licence: [Apache-2.0](LICENSE). Repository: https://github.com/mahesh-mettireddy/mandivoice
+<p align="center">
+  <a href="LICENSE"><img alt="Licence: Apache-2.0" src="https://img.shields.io/badge/licence-Apache--2.0-1E7A4C"></a>
+  <img alt="Runs with docker compose up" src="https://img.shields.io/badge/run-docker%20compose%20up-2E4A7D">
+  <img alt="No API key, no GPU" src="https://img.shields.io/badge/no%20API%20key-no%20GPU-F2A900">
+  <img alt="Languages: English, Hindi, Telugu (experimental)" src="https://img.shields.io/badge/voice-en%20%7C%20hi%20%7C%20te%20(experimental)-D2432A">
+</p>
 
-**Problem:** small growers usually learn prices from the buyer. The official price data (Agmarknet, Government of India) is published on websites built for reading and typing.
-**Goal:** answer a price question by voice in the user's language, show where the number comes from, and let two people agree a trade without anything being committed for them.
-**Not included:** payments, transport, legal contracts, identity checks (KYC) and notifications. A trade here is a recorded agreement between two users.
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#what-was-run-and-how-we-know">What was run</a> ·
+  <a href="#languages-honest-status">Languages</a> ·
+  <a href="#safety-design">Safety</a> ·
+  <a href="docs/deck/MandiVoice_pitch_deck.pdf">Pitch deck (PDF)</a>
+</p>
 
-## Run it (for judges)
+<p align="center"><img src="docs/img/home.png" alt="MandiVoice home screen: voice orb, example questions and what runs when you speak" width="860"></p>
+
+You speak or type a goal in English, Hindi or Telugu. MandiVoice looks up reported wholesale prices from Indian *mandis* (regulated agricultural markets), drafts a listing or a buying need, finds another registered user to trade with, and helps you negotiate. It records a trade only after **both people tap to approve identical terms**.
+
+| | |
+|---|---|
+| **Problem** | Small growers usually learn prices from the buyer. The official price data (Agmarknet, Government of India) is published on websites built for reading and typing. |
+| **Goal** | Answer a price question by voice in the user's language, show where the number comes from, and let two people agree a trade without anything being committed for them. |
+| **Runs on** | One `docker compose up`: the app plus a local Qwen3-1.7B model on the CPU. No API key, no GPU, no cloud AI. |
+| **Not included** | Payments, transport, legal contracts, identity checks (KYC) and notifications. A trade here is a recorded agreement between two users. |
+
+### At a glance
+
+- **Voice in, voice out.** Whisper hears you, and Indic text-to-speech answers in English, Hindi or Telugu.
+- **Honest prices.** Each price card shows the reported Agmarknet price per kg, the range across markets, the report date, freshness and the source. They are never shown as buyer offers.
+- **The model suggests, code checks.** The model picks one allowed step. Code fills in every number and validates it.
+- **Two-key deals.** Every write step is an approval card. A trade is recorded only when both people approve the same hashed terms.
+- **Zero mock data.** An empty marketplace is a normal state.
+
+## Quick start
 
 ```
 docker compose up
@@ -193,7 +223,7 @@ The app downloads any missing models into `MODELS_DIR` on start. This non-Docker
 - `scripts/eval_planner.py` runs the planner test phrases.
 - `scripts/latency_probe.py` times typed turns.
 
-## Hackathon checklist
+## Project checklist
 
 | Requirement | Where |
 |---|---|
@@ -202,13 +232,13 @@ The app downloads any missing models into `MODELS_DIR` on start. This non-Docker
 | No mandatory API key or `.env` | All settings have defaults. Optional ones are in [`.env.example`](.env.example) |
 | Pitch deck (PDF with selectable text) | [`docs/deck/MandiVoice_pitch_deck.pdf`](docs/deck/MandiVoice_pitch_deck.pdf) |
 | Demo video script | [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) |
-| Claims register and evidence | [`docs/HACKATHON_COMPLIANCE.md`](docs/HACKATHON_COMPLIANCE.md), [`docs/TEST_PLAN.md`](docs/TEST_PLAN.md) |
+| Claims register and evidence | [`docs/COMPLIANCE.md`](docs/COMPLIANCE.md), [`docs/TEST_PLAN.md`](docs/TEST_PLAN.md) |
 | Reviews | [`docs/reviews/`](docs/reviews/): independent acceptance audits and an Elephant–Goldfish review of this README |
 
 ## Specs and docs
 
 - `.kiro/specs/voice-to-deal/`: requirements, design and the task list.
-- `docs/`: product, architecture, decisions, the test plan with run logs, model evaluation, hackathon compliance and reviews.
+- `docs/`: product, architecture, decisions, the test plan with run logs, model evaluation, compliance and reviews.
 
 ## Credits and data
 

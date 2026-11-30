@@ -23,5 +23,5 @@ An independent tester ran the Docker Compose stack at `86a3f86` in a browser and
 
 - Human microphone tests in the demo build for every language shown as working. Until then, English voice is the only demonstrated voice path, and with synthetic audio only.
 - Two-account journey with human listing and discovery requests.
-- A published demo video and Wispr Flow evidence.
+- A published demo video and dictation-tool evidence.
 - Confirmation of the Round 2 brief and cutoff in the organizer dashboard.

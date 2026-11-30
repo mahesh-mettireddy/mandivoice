@@ -31,7 +31,7 @@ Browser ↔ `app` (untrusted client); `app` ↔ `llm` (internal, model output un
 | T19 | Swapped quantity and price accepted because both numbers appear in the transcript | role-aware grounding; price unit must be explicit | TC-AGT-15 |
 | T17 | Self-dealing or wash trades | `CHECK seller<>buyer` and service check | TC-TRD-13 |
 
-## 4. Residual risks (accepted for the hackathon)
+## 4. Residual risks (accepted for the first release)
 - No identity verification (no KYC, no OTP). Trades are records of agreement, not legal contracts.
 - In-memory rate limits reset on restart.
 - Single-process SQLite; no horizontal scaling.

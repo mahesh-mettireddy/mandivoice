@@ -197,12 +197,12 @@ Columns: id, requirement, level, check, pass condition. Status for all: NOT RUN.
 | TC-E2E-04 | Restart containers mid-negotiation and mid-approval | state intact; no duplicate commit |
 | TC-E2E-05 | LLM or provider failure mid-flow | graceful, honest messages; cards still work |
 
-### Hackathon
+### Submission
 | ID | Check | Pass |
 |---|---|---|
-| TC-HACK-01 | `scripts/loc_count.py` | ≥ 300 original lines |
-| TC-HACK-02 | clone public repo into a clean directory; `docker compose up` | works |
-| TC-HACK-03 | claims register vs README, deck, video script | every claim has evidence |
+| TC-SUB-01 | `scripts/loc_count.py` | ≥ 300 original lines |
+| TC-SUB-02 | clone public repo into a clean directory; `docker compose up` | works |
+| TC-SUB-03 | claims register vs README, deck, video script | every claim has evidence |
 
 ### Added for the owner's corrections (2026-11-29)
 | ID | Req | Level | Check | Pass |
@@ -240,7 +240,7 @@ Columns: id, requirement, level, check, pass condition. Status for all: NOT RUN.
 | TC-SEC-09 | R-SEC-05, R-TOOL-05 | Service | roll back a mutation; wrong-user and stale-hash decisions | audit row exists only for committed changes; denials are audited |
 | TC-UI-10 | R-UI-08 | E2E | follow the README "evaluate alone" script with a normal and a private window | scenario completes |
 | TC-SEC-10 | R-SEC-08 | Static | grep README, docs, UI catalogs, deck text for "biometric", "voice authentication", "voice ID" claims | none, and the approval-by-tap statement is present |
-| TC-HACK-04 | R-HACK-04 | Manual | Wispr Flow evidence folder | dated screenshots or exports for requirement and coding prompts |
+| TC-SUB-04 | R-SUB-04 | Manual | development-tool evidence folder (only if an event requires it) | dated screenshots or exports for requirement and coding prompts |
 
 ## 3. Evaluation set protocol
 - Per language (en and hi in MSS; te as capacity allows): ≥ 12 utterances recorded by real speakers, including ≥ 4 spoken corrections, covering price query, listing, requirement, offer, counter, history; vary commodity, quantity, unit, phrasing, and include numbers as digits and as words.

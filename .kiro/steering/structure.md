@@ -20,7 +20,7 @@ backend/   pyproject.toml uv.lock Dockerfile
 frontend/       Vite + React + TS + Tailwind (src/components, src/screens, src/i18n, src/lib)
 data/snapshots/ dated Agmarknet snapshot + manifest.json
 scripts/        build_snapshot.py, loc_count.py, eval_language.py, smoke.sh
-docs/           PRD FRD SRD TRD ARCHITECTURE DECISIONS MODEL_EVALUATION TEST_PLAN HACKATHON_COMPLIANCE reviews/
+docs/           PRD FRD SRD TRD ARCHITECTURE DECISIONS MODEL_EVALUATION TEST_PLAN COMPLIANCE reviews/
 .kiro/          specs/voice-to-deal/*, steering/*
 ```
 

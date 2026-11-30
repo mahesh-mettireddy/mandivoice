@@ -25,7 +25,7 @@ MandiVoice is a personal commerce representative. The user speaks a goal. The ag
 In: price discovery; listing; requirement; matching; negotiation; bilateral approval; committed trade; inventory update; receipt; history; English/Hindi/Telugu as target verified languages; experimental support for nine more languages.
 Out: payments, logistics, legal contracts, notifications, KYC, logistics pricing, ratings, public price forecasts.
 
-## 6. Success measures for the hackathon
+## 6. Success measures for the first release
 1. A fresh clone starts with one command and shows a working app.
 2. Two real users complete the flagship scenario with no hard-coded data.
 3. The demo video shows real tool calls, real data and an honest limitations note.

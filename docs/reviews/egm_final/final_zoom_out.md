@@ -2,7 +2,7 @@
 
 Reviewer: Goldfish, zoom-out persona (`zoom_out.md`, `zoom-out-standard.md`, both read). Fresh context, read-only except this file. Nothing was run: no app, Docker, servers or tests. Date: 2026-11-30.
 
-Scope: `README.md` (whole file), checked against `docs/TEST_PLAN.md` run log, `docs/MODEL_EVALUATION.md` §7–8, `docs/DECISIONS.md` ADR-021–023, `docs/DEMO_SCRIPT.md`, `docs/deck/deck.html`, `docs/HACKATHON_COMPLIANCE.md`, `docker-compose.yml`, `.env.example`, `backend/app/agent/{planner,loop}.py`, `backend/app/config.py`, `backend/app/services/pending.py` and `frontend/src`.
+Scope: `README.md` (whole file), checked against `docs/TEST_PLAN.md` run log, `docs/MODEL_EVALUATION.md` §7–8, `docs/DECISIONS.md` ADR-021–023, `docs/DEMO_SCRIPT.md`, `docs/deck/deck.html`, `docs/COMPLIANCE.md`, `docker-compose.yml`, `.env.example`, `backend/app/agent/{planner,loop}.py`, `backend/app/config.py`, `backend/app/services/pending.py` and `frontend/src`.
 
 Counts: **1 Blocker, 10 Major, 14 Nit.**
 
@@ -76,11 +76,11 @@ Most of the README is honest and matches the evidence. Backend tests (125), plan
   - `DECISIONS.md:139` (ADR-023) rejects "skipping the model for more turn types, because the model should keep choosing the step". Yet the visitor price flow, which is also the main voice demo, now skips the model.
   - No ADR records the direct path. ADR-021 (`DECISIONS.md:121`) still describes JSON-schema output, which ADR-023 replaced.
   - The engineering rules say to change the spec first.
-- **Fix:** add ADR-024 "Direct price path". Record the measured gain (7.5 s to 0.93 s median), the trade-off against R-LANG-04.1, and that the visitor price flow no longer shows model routing. Mark ADR-021's output bullet "superseded by ADR-023". In HACKATHON_COMPLIANCE §1 item 6, state that the R-LANG-04 release gate is not met and that the project ships under R-LANG-04.5, labelled "working, not independently validated" (R-LANG-04.4 requires this report).
+- **Fix:** add ADR-024 "Direct price path". Record the measured gain (7.5 s to 0.93 s median), the trade-off against R-LANG-04.1, and that the visitor price flow no longer shows model routing. Mark ADR-021's output bullet "superseded by ADR-023". In COMPLIANCE §1 item 6, state that the R-LANG-04 release gate is not met and that the project ships under R-LANG-04.5, labelled "working, not independently validated" (R-LANG-04.4 requires this report).
 
 ### M7. The claims register and the pre-submission gate were not updated for the final claims.
 - **Evidence:**
-  - `HACKATHON_COMPLIANCE.md:34` requires a `verified` row for every claim in the README, deck or video. There are no rows for the direct-path latency, the 5.1 s planner median, the automatic thread choice, the Hindi and Telugu timings, or the agent pipeline.
+  - `COMPLIANCE.md:34` requires a `verified` row for every claim in the README, deck or video. There are no rows for the direct-path latency, the 5.1 s planner median, the automatic thread choice, the Hindi and Telugu timings, or the agent pipeline.
   - `:44` still says "66 passing".
   - `:60` lists LangGraph, which is not used (ADR-021).
   - `:64-71`: every pre-submission gate box is unticked.

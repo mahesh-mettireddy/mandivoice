@@ -17,7 +17,7 @@
 
 1. Record the three-minute demo on the warmed, idle stack. Record a real English microphone attempt first, show the actual planner trace, provenance and report date, and then show the Telugu/Hindi trade with typed input. Disclose edits that shorten waiting time. Verify the final YouTube link while signed out.
 2. Have Kiro re-export the deck. In the PDF and script, describe observed performance with its conditions. Suggested slide-5 wording is “112 backend and 13 serial browser tests passed in the project’s run. The independent audit verified an English microphone lookup on the earlier build and spot-checked layout and pricing on the rebuild. Hindi and Telugu speech improved on synthetic audio and awaits human validation on the rebuild.” For latency, use the measured six-turn median with workload and device context plus variability, or omit the exact number. Use “wait for Ready” in the script.
-3. Attach dated Wispr Flow evidence. Refresh the snapshot only if the source is available and output is valid and demonstrably fresher. Review its source, dates, coverage, non-empty result and fallback behavior before committing. Confirm the final links and cutoff in the submission dashboard.
+3. Attach dated dictation-tool evidence. Refresh the snapshot only if the source is available and output is valid and demonstrably fresher. Review its source, dates, coverage, non-empty result and fallback behavior before committing. Confirm the final links and cutoff in the submission dashboard.
 4. Defer a full latency and memory benchmark until the video, accurate deck and evidence are secured. Use a pre-recording English microphone rehearsal as the immediate go/no-go check.
 
 
@@ -86,7 +86,7 @@ Tackle P0 in order. Keep the bilateral approval and receipt checks in the regres
 - Pass repeat human microphone tests on the exact demo build for every language represented as working. Include regional accents, numbers, kilograms versus quintals, corrections, incomplete requests and code-switching. Check spoken output with a human listener.
 - Repeat the two-account journey with human listing and discovery requests. Reuse separate QA records and assert the same terms hash, inventory change, scoped contact and one receipt.
 - Demonstrate exact-commit clean Compose startup with fresh volumes and no optional environment configured. Preserve independent evidence of the startup requirements and first-run latency.
-- Update the compliance header, claims register, README, deck and demo timing using current evidence. Keep the language labels aligned with validated behavior. Verify the Round 2 brief and cutoff in the dashboard, verify the public or unlisted video in a signed-out session, attach Wispr Flow development evidence, and make one final submission.
+- Update the compliance header, claims register, README, deck and demo timing using current evidence. Keep the language labels aligned with validated behavior. Verify the Round 2 brief and cutoff in the dashboard, verify the public or unlisted video in a signed-out session, attach dictation-tool development evidence, and make one final submission.
 
 
 ## UI redesign brief
@@ -105,19 +105,19 @@ The home screen needs a mobile-first redesign. The current screen repeats the pr
 
 ## Organizer compliance and claims
 
-These items follow the supplied brief and project checklist. The public organizer site says round-specific rules are shared separately, labels a Small business track, and publicly lists 29 November for Round 2 submission. The brief and project owner report 30 November 2026 at 11:59 PM IST from organizer email. Dashboard/email confirmation remains open. [Scaler × Wispr Flow public event page](https://hackos.scaler.com/wispr/)
+These items follow the supplied brief and project checklist. The public organizer site says round-specific rules are shared separately, labels a Small business track, and publicly lists 29 November for Round 2 submission. The brief and project owner report 30 November 2026 at 11:59 PM IST from organizer email. Dashboard/email confirmation remains open. the public event page
 
 | Requirement | Status and evidence |
 | --- | --- |
 | Working prototype for selected problem | Partial independent acceptance. Price and listing work. The typed two-party trade passed. Voice-first acceptance and exact Round 2 brief confirmation remain open. |
 | Public repository | Verified, HEAD `285ce82`. [MandiVoice](https://github.com/mahesh-mettireddy/mandivoice) |
-| Approximately 300 original hackathon code lines | 5,240 nonblank source lines across 65 tracked application files, with seven implementation/documentation commits dated 29–30 November. This supports the threshold by volume and history. Line-by-line originality and independently confirmed contest-window alignment were not assessed. |
+| Approximately 300 original code lines | 5,240 nonblank source lines across 65 tracked application files, with seven implementation/documentation commits dated 29–30 November. This supports the threshold by volume and history. Line-by-line originality and independently confirmed contest-window alignment were not assessed. |
 | Root Docker Compose and exposed port | Verified root file and healthy live app at 8000. |
 | Fresh-clone Docker startup | Team recorded fresh volumes at `86a3f86`. Running stack corroborated. Cold startup not replayed by this audit. |
 | No required API key or .env; optional example | Tracked configuration and defaults verify the intended contract. Fresh no-env startup is team-reported. |
 | Public/unlisted YouTube demo, maximum 3 minutes | Three-minute script exists. Published link, duration and external access unverified. |
 | Text-readable pitch PDF | Extracted text on all nine pages. Covers problem, users, solution, market, technical dependencies, alternatives and launch. Market is framed using national reach, so distinguish it from the initial segment. |
-| Wispr Flow during requirements, coding prompts and documentation | Evidence not found in the reviewed materials. Runtime integration is optional under the supplied brief. |
+| dictation-tool during requirements, coding prompts and documentation | Evidence not found in the reviewed materials. Runtime integration is optional under the supplied brief. |
 | Public deployment | Optional. Local run verified. |
 | One final submission | No dashboard evidence. |
 | Submission claims match the build | Open. Update stale compliance header and verification rows. The deck's synthetic-vs-human disclosure is accurate to available evidence, but its 3–6 s planner example is not representative of the audited run. Script should make both approvals explicit and should avoid implying live data are same-day or that contact consent happens automatically. |

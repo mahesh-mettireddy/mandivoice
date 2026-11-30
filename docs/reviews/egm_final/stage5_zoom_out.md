@@ -2,7 +2,7 @@
 
 Reviewer: Goldfish (zoom-out persona), read-only. Target: `README.md`, lines 1 to 99 (whole file). I did not run the app, Docker, servers or tests. Evidence line numbers refer to the files as they stand now. Some checks were done with text searches only, and I say so where that limits the conclusion.
 
-Objective of the README is clear (voice-first trade agent, hackathon theme, how to run), so the context check passes. The problems are in claim accuracy and omitted risks.
+Objective of the README is clear (voice-first trade agent, theme, how to run), so the context check passes. The problems are in claim accuracy and omitted risks.
 
 ## Findings, worst first
 
@@ -19,7 +19,7 @@ Objective of the README is clear (voice-first trade agent, hackathon theme, how 
 
 ### F3. Major. The README never says that no human voice has been tested in any language, including English
 - README: the capability table says "Speak or type a goal ... Works" and "Visitors can ask prices by voice ... Works". The Languages table says "No human speaker tested" only for Hindi and Telugu. English is called "Speech recognition good on synthetic audio."
-- Evidence: `docs/HACKATHON_COMPLIANCE.md` section 1 item 6 and claims register row 1 ("voice input verified only with synthetic English audio"; safe wording "not yet validated with human speakers"). `docs/TEST_PLAN.md` lines on Playwright all say "Synthetic speech only". `docs/FINAL_QA_AUDIT.md`: no successful real-speaker regional result on the rebuilt version. The product steering says voice-first needs one language validated with a real microphone before submission (R-LANG-04), and that is not met in the recorded evidence for the current build.
+- Evidence: `docs/COMPLIANCE.md` section 1 item 6 and claims register row 1 ("voice input verified only with synthetic English audio"; safe wording "not yet validated with human speakers"). `docs/TEST_PLAN.md` lines on Playwright all say "Synthetic speech only". `docs/FINAL_QA_AUDIT.md`: no successful real-speaker regional result on the rebuilt version. The product steering says voice-first needs one language validated with a real microphone before submission (R-LANG-04), and that is not met in the recorded evidence for the current build.
 - Why it matters: this is the headline capability. A judge who reads "Works" and then tries a real microphone is the most likely disappointment.
 - Fix: put one line directly above the capability table: "All voice results so far use synthetic (text-to-speech) audio on the dev machine. No human speaker has been recorded in any language on the current build." Change the two voice rows to "Works with synthetic English audio; not validated with human speakers". Say whether the earlier independent English microphone pass (FINAL_QA_AUDIT, original audit) applies, and note it was on an earlier build.
 
@@ -35,7 +35,7 @@ Objective of the README is clear (voice-first trade agent, hackathon theme, how 
 
 ### F6. Major. "Docker Compose from a fresh clone" row overstates the scope of what was run
 - README: "Ran on the dev machine: built, downloaded and checked models, two-user trade committed."
-- Evidence: `docs/TEST_PLAN.md`: the true fresh clone was commit `86a3f86`. Later checks were `git pull; docker compose build; docker compose up -d` in `_fresh` with models already in the volume (cold start about 4.5 min). The submitted HEAD is `2d2d89b` (git log). `docs/HACKATHON_COMPLIANCE.md` row 6: "Not tested on a second machine." `docs/FINAL_QA_AUDIT.md` says the running image commit was not independently attested.
+- Evidence: `docs/TEST_PLAN.md`: the true fresh clone was commit `86a3f86`. Later checks were `git pull; docker compose build; docker compose up -d` in `_fresh` with models already in the volume (cold start about 4.5 min). The submitted HEAD is `2d2d89b` (git log). `docs/COMPLIANCE.md` row 6: "Not tested on a second machine." `docs/FINAL_QA_AUDIT.md` says the running image commit was not independently attested.
 - Fix: name the commit of the last full fresh-clone run and add "not tested on a second machine or on a clean Docker host". If time remains, do one more fresh clone at the final commit and record it. Do not claim it until recorded.
 
 ### F7. Major. First-start time is understated and inconsistent with the evidence
@@ -48,9 +48,9 @@ Objective of the README is clear (voice-first trade agent, hackathon theme, how 
 - Evidence: I found no row in `docs/TEST_PLAN.md` that tests a price question while the LLM is still preparing. The rules fallback is recorded only for the 25 s planner timeout (audit fix MV-01..13 row).
 - Fix: either cite a recorded test of price questions during "preparing", or delete the claim. Remove the contradiction.
 
-### F9. Major. Cross-document contradiction: HACKATHON_COMPLIANCE claims register still says key README claims are "unverified"
+### F9. Major. Cross-document contradiction: COMPLIANCE claims register still says key README claims are "unverified"
 - README: "No mock data" section (asserted flatly); safety section says commit is atomic; capability table says it works.
-- Evidence: `docs/HACKATHON_COMPLIANCE.md` section 3: "No mock data ... unverified"; "Exactly-once commit under concurrency ... unverified" (TEST_PLAN line for 66 tests says it was run); "Runs on a laptop CPU, no GPU ... unverified"; "First-start download ... about 2 GB (estimate)" while README says 3.6 GB and `models.lock.json` sums to 3,666,542,562 bytes. Section 5 checklist is entirely unticked, including "Every claim in README ... maps to a verified row". Row 3 (300 lines original code) says "not started" and `scripts/loc_count.py` does not exist in the repo.
+- Evidence: `docs/COMPLIANCE.md` section 3: "No mock data ... unverified"; "Exactly-once commit under concurrency ... unverified" (TEST_PLAN line for 66 tests says it was run); "Runs on a laptop CPU, no GPU ... unverified"; "First-start download ... about 2 GB (estimate)" while README says 3.6 GB and `models.lock.json` sums to 3,666,542,562 bytes. Section 5 checklist is entirely unticked, including "Every claim in README ... maps to a verified row". Row 3 (300 lines original code) says "not started" and `scripts/loc_count.py` does not exist in the repo.
 - Why it matters: the project's own rule (product steering rule 5) is that README claims are limited to what the register marks verified. Today the register contradicts the README on at least four points.
 - Fix: update the register rows to verified with the TEST_PLAN row as evidence, or soften the README. For "No mock data", cite a recorded import-lint or static test (TC-ZMD) or soften to "no mock data by design; fixtures only under backend/tests". Correct 2 GB to 3.6 GB. Create or drop `loc_count.py` and the row.
 
@@ -79,8 +79,8 @@ Objective of the README is clear (voice-first trade agent, hackathon theme, how 
 - Fix: add "run `npm run build` first" and the LLM URL variable, or mark the section as unverified.
 
 ### F15. Nit. Requirements a judge checks are not mentioned in the README
-- Evidence: `docs/HACKATHON_COMPLIANCE.md` rows 4, 10, 13: organizer Docker template "blocked on template", video "owner action", Wispr Flow usage evidence "your action". The README links the deck and a demo script but not a video, and says nothing about how Wispr Flow was used.
-- Fix: add the YouTube link once it exists, and a one-line honest statement of how Wispr Flow was used, only after the evidence is collected. Do not add the line without evidence.
+- Evidence: `docs/COMPLIANCE.md` rows 4, 10, 13: organizer Docker template "blocked on template", video "owner action", dictation-tool usage evidence "your action". The README links the deck and a demo script but not a video, and says nothing about how dictation-tool was used.
+- Fix: add the YouTube link once it exists, and a one-line honest statement of how dictation-tool was used, only after the evidence is collected. Do not add the line without evidence.
 
 ### F16. Nit. Hardware and disk requirements are partly unmeasured
 - README: "about 8 GB disk". Evidence: no recorded disk measurement in TEST_PLAN or COMPLIANCE. Models alone are 3.67 GB per `models.lock.json`, plus two images and Python and Node layers.

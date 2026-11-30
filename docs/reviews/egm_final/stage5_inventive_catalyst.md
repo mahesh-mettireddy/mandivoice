@@ -15,14 +15,14 @@ Scope note: most of this product already resolves its contradictions well. Examp
 1. **Severity**: Major
 2. **Affected scope**: README "Languages" (Hindi, Telugu rows) and "Needs". Evidence: README.md lines 10, 42-43; `docs/MODEL_EVALUATION.md` S-02 row (turbo 21-29 s per clip regardless of length; the encoder reads a fixed 30 s window); `backend/app/config.py` line 58.
 3. **False compromise**: Accuracy is traded against latency as if it were a law. Hindi and Telugu use the large model and take about 20 s on 6 GB or more, and about a minute on 4 GB. Only synthetic audio supports the accuracy claim. The default Docker Desktop VM on the 8 GB dev machine is 3.8 GB, so the default experience for those two languages is a minute. This is also the machine that will probably record the demo.
-4. **Proposed resolution**: Before the deadline, treat it as disclosure plus configuration. Put the minute-long figure in the first table row for those languages rather than in the cell's tail. Add one README line telling users to raise the Docker memory limit to 6 GB, with the exact setting. The demo script already keeps those languages typed, so no change is needed there. After the hackathon, use Dynamics: choose the model by clip length and memory, run small first and fall back to the larger model only when the quality guard rejects the text. The guard exists already (looping text is rejected). This avoids the 20 to 60 s cost on clips the small model handles.
+4. **Proposed resolution**: Before the deadline, treat it as disclosure plus configuration. Put the minute-long figure in the first table row for those languages rather than in the cell's tail. Add one README line telling users to raise the Docker memory limit to 6 GB, with the exact setting. The demo script already keeps those languages typed, so no change is needed there. After the release, use Dynamics: choose the model by clip length and memory, run small first and fall back to the larger model only when the quality guard rejects the text. The guard exists already (looping text is rejected). This avoids the 20 to 60 s cost on clips the small model handles.
 5. **Secondary liabilities**: The cascade doubles worst-case latency for the clips that fail. Hindi and Telugu quality thresholds would need tuning with real speakers, which has not happened.
 
 ## Finding 3
 1. **Severity**: Major
 2. **Affected scope**: README "Known limits", First start. Evidence: README.md lines 9, 53; `backend/app/api/app.py` lines 42-98 (warm-up chain, 400-420 s waits); `docs/DEMO_SCRIPT.md` before-recording step 1; `docs/FINAL_QA_AUDIT.md` follow-up (about 4.5 minutes with models already present).
 3. **False compromise**: The first-start cost (3.6 GB download, then about two minutes of prompt evaluation, with a measured readiness near 4.5 minutes even with the models in the volume) is presented as a limit. Meanwhile the submission requirement is "docker compose up from a fresh clone". A judge who waits several minutes with a "preparing" status may decide it is broken. The prompt-prefix evaluation is deterministic, so it is repeated on every container start.
-4. **Proposed resolution**: Pre-deadline and cheap: state a concrete expectation near the top of "Run it", for example "Allow about 5 minutes after models are downloaded and longer on the first download. Open the page: it shows progress." Pre-deadline, check that the app status line says what it is waiting for. Post-hackathon, apply Preliminary Action: save the llama.cpp slot state for the static few-shot prefix to the model volume (`--slot-save-path`, restored on start). Warm-up then becomes a file load.
+4. **Proposed resolution**: Pre-deadline and cheap: state a concrete expectation near the top of "Run it", for example "Allow about 5 minutes after models are downloaded and longer on the first download. Open the page: it shows progress." Pre-deadline, check that the app status line says what it is waiting for. Later, apply Preliminary Action: save the llama.cpp slot state for the static few-shot prefix to the model volume (`--slot-save-path`, restored on start). Warm-up then becomes a file load.
 5. **Secondary liabilities**: The saved state is tied to the exact model, context size and llama.cpp build, so it must be invalidated whenever the lock file changes. It adds a file in the volume and a restore failure path. It is not suitable for the last hours before the deadline.
 
 ## Finding 4
@@ -50,13 +50,13 @@ Scope note: most of this product already resolves its contradictions well. Examp
 1. **Severity**: Nit
 2. **Affected scope**: README "Needs" and "Known limits", Memory. Evidence: README.md lines 10 and 55; `docker-compose.yml` line 12 (`-c 4096 -np 1 -t ${LLM_THREADS:-4}`); `backend/app/config.py` lines 22 and 37 (6 GB threshold switches ASR routes).
 3. **False compromise**: Three behaviours change below 6 GB (ASR worker per recording, English-only voice at start, refusal to start the large model). They are described as consequences of the host. The user has no single place to see which mode the app is in.
-4. **Proposed resolution**: Expose the chosen mode in the existing status line, for example "low-memory mode: Hindi and Telugu recordings take about a minute". This takes one string from `config.constrained_memory()`. It does not change the architecture. Post-hackathon, fold the three settings into one documented profile.
+4. **Proposed resolution**: Expose the chosen mode in the existing status line, for example "low-memory mode: Hindi and Telugu recordings take about a minute". This takes one string from `config.constrained_memory()`. It does not change the architecture. Later, fold the three settings into one documented profile.
 5. **Secondary liabilities**: One more status string to translate, and it could alarm users on the default Docker setting. That is still the honest state.
 
 ## Items checked and not flagged
 - Two-container architecture and the "no GPU, no key" constraint: invariants.
 - Approval-before-commit and terms hash: invariants, not compromises.
-- Publishing the language status as "experimental" for all languages: correct, and no cheaper path to "verified" exists without human speakers. That is a post-hackathon task.
+- Publishing the language status as "experimental" for all languages: correct, and no cheaper path to "verified" exists without human speakers. That is a post-release task.
 
 ## Counts
 Blocker: 0. Major: 4. Nit: 3.

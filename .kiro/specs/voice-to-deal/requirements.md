@@ -7,7 +7,7 @@
 ## 0. Conventions
 
 - **IDs.** Requirement `R-<AREA>-<NN>`. Acceptance criteria `R-<AREA>-<NN>.<k>`. Test cases `TC-…` are in `docs/TEST_PLAN.md`. Tasks are in `tasks.md` (`TASK-<phase>.<n>`, spikes `TASK-S-<nn>`). Design sections are in `design.md`.
-- **Priority.** P0 = needed for the flagship workflow and hackathon compliance. P1 = quality and breadth. P2 = optional. **The voice-first agent workflow is never traded away for the deadline** (see R-LANG-04). `tasks.md` §0.1 orders work as vertical slices so that every completed slice is a working voice-first product; breadth is what gets cut.
+- **Priority.** P0 = needed for the flagship workflow and release compliance. P1 = quality and breadth. P2 = optional. **The voice-first agent workflow is never traded away for the deadline** (see R-LANG-04). `tasks.md` §0.1 orders work as vertical slices so that every completed slice is a working voice-first product; breadth is what gets cut.
 - **EARS.** `WHEN <event> THE SYSTEM SHALL …`, `WHILE <state> …`, `IF <condition> THEN …`, `WHERE <feature enabled> …`, or the ubiquitous form `THE SYSTEM SHALL …`.
 - **Targets vs results.** Numeric thresholds are *targets set before measurement*. No result is claimed anywhere in the specification set. Results are recorded only in `docs/MODEL_EVALUATION.md` and `docs/TEST_PLAN.md` after a run.
 - **Glossary.**
@@ -192,7 +192,7 @@
 - R-VOICE-03.2 WHEN a transcript contains quantities, prices or units, THE UI SHALL highlight the interpreted values on the resulting card so the user can correct them by tap or voice.
 
 ### R-VOICE-04 — Text and dictation input (P0)
-- R-VOICE-04.1 THE UI SHALL provide a text box equivalent to voice input. Text produced by OS dictation or Wispr Flow typed into that box SHALL be handled identically to a transcript.
+- R-VOICE-04.1 THE UI SHALL provide a text box equivalent to voice input. Text produced by OS dictation or a third-party dictation tool typed into that box SHALL be handled identically to a transcript.
 
 ### R-VOICE-05 — Speech synthesis (P0 for at least one validated language; P1 for the rest)
 - R-VOICE-05.1 THE SYSTEM SHALL synthesize speech server-side with Indic Tiny TTS (ONNX Runtime, CPU) for languages that have a model, using the revision pinned in `models.lock.json`. Spoken output of agent replies is **mandatory** for every language the product marks `verified` (R-LANG-04).
@@ -520,14 +520,14 @@ A language is `verified` only if, on its evaluation set (≥ 12 recorded utteran
 
 ---
 
-## 15. Hackathon compliance (R-HACK)
+## 15. Submission compliance (R-SUB)
 
-- R-HACK-01 (P0) THE public GitHub repository `https://github.com/mahesh-mettireddy/mandivoice` (already created, public, empty on 2026-11-29) SHALL contain ≥ 300 lines of original application code written during the hackathon, measured by `scripts/loc_count.py`, with commit history inside the hackathon window, and an Apache-2.0 `LICENSE` at the root.
-- R-HACK-02 (P0) The submission SHALL include a YouTube video (public or unlisted) of at most 3 minutes showing real, unscripted application behavior.
-- R-HACK-03 (P0) The submission SHALL include a text-readable PDF deck covering problem, solution, market, dependencies and go-to-market.
-- R-HACK-04 (P0) The submission SHALL show evidence that Wispr Flow was used for voice-driven development (dated screenshots or history exports collected during the build), without claiming Wispr API integration.
-- R-HACK-05 (P0) Every claim in README, deck and video SHALL appear in `docs/HACKATHON_COMPLIANCE.md` §3 with its evidence.
-- R-HACK-06 (P0) Submission SHALL be complete before the official cutoff, **2026-11-30 23:59 IST (confirmed by organizer emails per the project owner)**, with at least one hour spare.
+- R-SUB-01 (P0) THE public GitHub repository `https://github.com/mahesh-mettireddy/mandivoice` (already created, public, empty on 2026-11-29) SHALL contain ≥ 300 lines of original application code written during the release, measured by `scripts/loc_count.py`, with commit history inside the release window, and an Apache-2.0 `LICENSE` at the root.
+- R-SUB-02 (P0) The submission SHALL include a YouTube video (public or unlisted) of at most 3 minutes showing real, unscripted application behavior.
+- R-SUB-03 (P0) The submission SHALL include a text-readable PDF deck covering problem, solution, market, dependencies and go-to-market.
+- R-SUB-04 (P0) The submission SHALL show evidence of any development tool an event requires (dated screenshots or history exports collected during the build), without claiming any API integration.
+- R-SUB-05 (P0) Every claim in README, deck and video SHALL appear in `docs/COMPLIANCE.md` §3 with its evidence.
+- R-SUB-06 (P0) Submission SHALL be complete before the official cutoff, **2026-11-30 23:59 IST (confirmed by organizer emails per the project owner)**, with at least one hour spare.
 
 ---
 

@@ -17,9 +17,9 @@ H1 MandiVoice. H2 sections in order: Run it (7), What works (21), Languages (36)
 - The latest row also says the voice test failed once on a 120 s timeout in a full 17-test run, and that one English microphone run hit "No connection to the server". README:34 says only "13 single-worker browser tests". A judge who reads TEST_PLAN.md will find different numbers.
 - Fix: quote the final row in the README, "114 backend tests; 17 browser tests, with the voice test passing alone and timing out once in a full run", and make the deck match. Or state that 112 and 13 are the earlier run and link the line. Do not leave the README and deck on numbers that the plan has superseded.
 
-### 2. Major. Download size: README says 3.6 GB, HACKATHON_COMPLIANCE.md says about 2 GB
+### 2. Major. Download size: README says 3.6 GB, COMPLIANCE.md says about 2 GB
 
-- Scope: README.md:15 and docker-compose.yml:2 say about 3.6 GB. HACKATHON_COMPLIANCE.md:47 says "≈ 2.0 GB model files … 'about 2 GB of models (estimate)'".
+- Scope: README.md:15 and docker-compose.yml:2 say about 3.6 GB. COMPLIANCE.md:47 says "≈ 2.0 GB model files … 'about 2 GB of models (estimate)'".
 - Rationale: the compliance claims register is the document that fixes the wording of claims, and it conflicts with the README. The README figure is probably the newer one, since it includes Whisper large-v3-turbo. The register was not updated.
 - Fix: update the compliance row to the measured total, or mark it stale. Keep the README figure only if it is measured and recorded in the run log.
 
@@ -85,7 +85,7 @@ H1 MandiVoice. H2 sections in order: Run it (7), What works (21), Languages (36)
 - The `llm` service has no published port, which matches "Port 8080 not published" in the run log.
 - Files the README references exist: LICENSE, THIRD_PARTY_NOTICES.md, docs/MODEL_EVALUATION.md, docs/DEMO_SCRIPT.md, docs/deck/MandiVoice_pitch_deck.pdf, the review documents, scripts/make_fake_mic.py, build_lock.py, eval_planner.py and build_snapshot.py.
 - The planner numbers (29 and 30 right actions, 32 and 33 right goals, 35 held-out phrases) match TEST_PLAN.md:263.
-- The ACCEPTANCE_AUDIT score (65/100) matches HACKATHON_COMPLIANCE.md:3.
+- The ACCEPTANCE_AUDIT score (65/100) matches COMPLIANCE.md:3.
 - The demo timings in DEMO_SCRIPT.md (planner 4 to 12 s) fit the README's "4 to 15 s" range.
 
 ## Count

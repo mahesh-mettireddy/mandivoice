@@ -1,6 +1,6 @@
 # Submission text (copy and paste)
 
-Fill in the three `[[...]]` fields yourself: the video URL, your team details, and the Wispr Flow sentence. Everything else matches what was run and recorded (README, `docs/TEST_PLAN.md`, `docs/MODEL_EVALUATION.md`).
+Fill in the `[[...]]` fields for each event: the video URL, the track, your team details, and any tool-usage statement the event asks for. Everything else matches what was run and recorded (README, `docs/TEST_PLAN.md`, `docs/MODEL_EVALUATION.md`).
 
 ---
 
@@ -17,7 +17,7 @@ MandiVoice
 
 ## Track
 
-Livelihoods and Small Business
+[[Track name for this event. The project fits livelihoods, agriculture, small business, voice AI or inclusion tracks.]]
 
 ## Tagline (one line)
 
@@ -64,9 +64,9 @@ docker compose up
 
 Open http://localhost:8000 and wait for "Ready · Tap and speak". The first start downloads about 3.6 GB of models, then loading takes about 5 minutes on a 4-core laptop. Give Docker 6 GB of memory if you can. Full notes are in the README.
 
-## Wispr Flow usage
+## Tools used during development (only if the event asks)
 
-[[Write one or two true sentences, for example: "I used Wispr Flow to dictate the requirements, design prompts and coding instructions for this project. Screenshots of my Wispr Flow history from 29–30 November 2026 are attached."]] Attach your dated Wispr Flow screenshots.
+[[One or two true sentences about the tools you used, with dated screenshots if the event requires evidence.]]
 
 ## Team
 
@@ -76,13 +76,13 @@ Open http://localhost:8000 and wait for "Ready · Tap and speak". The first star
 
 ## YouTube upload
 
-**Title:** MandiVoice: voice-first mandi prices and two-key fair trades (Scaler × Wispr Flow hackathon)
+**Title:** MandiVoice: voice-first mandi prices and two-key fair trades
 
 **Visibility:** Public or Unlisted.
 
 **Description:**
 
-MandiVoice is a voice-first market assistant for Indian farmers and small traders, built for the Scaler × Wispr Flow hackathon (Livelihoods and Small Business).
+MandiVoice is a voice-first market assistant for Indian farmers and small traders.
 
 In this demo:
 - An English voice question gets the reported Agmarknet tomato price in Hyderabad, with source and date.
@@ -95,4 +95,4 @@ It runs locally with one `docker compose up`: a local Qwen3-1.7B model on the CP
 Code (Apache-2.0): https://github.com/mahesh-mettireddy/mandivoice
 Price data: Agmarknet, Government of India (Government Open Data License – India).
 
-**Tags:** MandiVoice, voice AI, agriculture, farmers, India, Agmarknet, Qwen3, Whisper, llama.cpp, hackathon, Wispr Flow
+**Tags:** MandiVoice, voice AI, agriculture, farmers, India, Agmarknet, Qwen3, Whisper, llama.cpp, open source

@@ -1,9 +1,9 @@
-# Hackathon Compliance
+# Submission Compliance
 
 Authority: the requirements in `.kiro/specs/voice-to-deal/requirements.md` §15 and the organizer's round rules. This file is a checklist plus a claims register. Status as of 2026-11-30: the application is implemented and was run from a fresh clone with Docker Compose. An independent acceptance audit on 2026-11-30 scored it 65/100 and found Hindi and Telugu microphone input unusable; fixes and what each was verified by are in `docs/reviews/ACCEPTANCE_AUDIT.md`. Claims below are limited to what was run.
 
 ## 1. Discrepancies and unknowns to resolve first
-1. **Deadline: resolved.** The official cutoff is 2026-11-30 23:59 IST, confirmed by organizer emails (owner statement, 2026-11-29). The public page `https://hackos.scaler.com/wispr` showed "27–29 Nov" for Round 2; the emails take precedence.
+1. **Deadline: resolved.** The official cutoff is 2026-11-30 23:59 IST, confirmed by organizer emails (owner statement, 2026-11-29). The public organizer page showed "27–29 Nov" for Round 2; the emails take precedence.
 2. **Theme naming.** The public page lists track "04 Small business". Your brief says "Livelihoods and Small Business". Confirm which Round 2 problem statement text applies and that Voice-to-Deal matches it.
 3. **Docker Compose starter template.** I could not find a public organizer template. If you received one, add it to the repo and align `docker-compose.yml` (R-PLAT-01.4); the exposed port may differ from 8000.
 4. **Docker:** Docker Desktop 29.9.3 is installed on the dev machine and the stack was built and run there (2026-11-30).
@@ -15,7 +15,7 @@ Authority: the requirements in `.kiro/specs/voice-to-deal/requirements.md` §15 
 |---|---|---|---|---|
 | 1 | One complete working voice-first workflow | Voice-to-Deal | 5.1 | Ran end to end in Docker with the real model (text input, te/hi) and a synthetic English voice round trip. Human-speech validation not done. |
 | 2 | Public GitHub repository | existing public repo `https://github.com/mahesh-mettireddy/mandivoice`; link and push this workspace | 0.2, 5.6 | done: repo is linked and pushed |
-| 3 | ≥ ~300 lines original code written during the hackathon | commit history in the window | 5.6 | The independent audit counted 5,240 nonblank source lines across 65 tracked application files, committed 29-30 November 2026 (`docs/FINAL_QA_AUDIT.md`). |
+| 3 | ≥ ~300 lines original code written during the build window | commit history in the window | 5.6 | The independent audit counted 5,240 nonblank source lines across 65 tracked application files, committed 29-30 November 2026 (`docs/FINAL_QA_AUDIT.md`). |
 | 4 | Follow organizer Docker Compose template if provided | align when available | S-05 | No organizer template was received. Root `docker-compose.yml` with two services is used. |
 | 5 | Root-level `docker-compose.yml` | in repo root | S-05 | done |
 | 6 | Fresh-clone `docker compose up` | clean-machine test | 5.2 | Verified 2026-11-30 on the dev machine (fresh clone, new volumes): built, models downloaded and checked, healthy, two-user trade committed. Not tested on a second machine. |
@@ -25,10 +25,10 @@ Authority: the requirements in `.kiro/specs/voice-to-deal/requirements.md` §15 
 | 10 | YouTube video ≤ 3 min (public or unlisted) | screen + mic recording of the real app | 5.7 | owner action: script in `docs/DEMO_SCRIPT.md` |
 | 11 | Text-readable PDF deck: problem, solution, market, dependencies, go-to-market | export with selectable text | 5.7 | done: `docs/deck/MandiVoice_pitch_deck.pdf` (9 pages, text extracts with pypdf). Source `docs/deck/deck.html`. |
 | 12 | Public deployment (optional) | P2 | 5.10 | not planned unless time allows |
-| 13 | Use Wispr Flow for voice-driven development | keep evidence: dated screenshots or Flow history for requirement and coding prompts | all | **your action; not verifiable by this specification** |
+| 13 | Use a required development tool (event-specific) | keep evidence: dated screenshots or Flow history for requirement and coding prompts | all | **your action; not verifiable by this specification** |
 | 14 | Claims match verified implementation | claims register §3 | 5.6, 5.7 | rule defined |
 
-Direct Wispr Flow API integration is not required and is not planned. Wispr Flow dictation can type into the app's text box (R-VOICE-04); that path is untested.
+No dictation-tool API integration is planned. A dictation tool can type into the app's text box (R-VOICE-04); that path is untested.
 
 ## 3. Claims register
 Rule: a claim may appear in README, deck or video only when its row says `verified` with evidence (test id and run date, or measurement). Until then use the "safe wording" or omit it.
@@ -67,5 +67,5 @@ Rule: a claim may appear in README, deck or video only when its row says `verifi
 - [ ] Every claim in README, deck and video maps to a `verified` row.
 - [ ] (owner, not done at final commit) Video ≤ 3:00, public or unlisted, shows the real app.
 - [x] Deck PDF text is selectable and covers the five required topics (re-exported 2026-11-30 22:03 IST, checked with pypdf).
-- [ ] (owner, not done at final commit) Wispr Flow usage evidence collected.
+- [ ] (owner, not done at final commit) Development-tool usage evidence collected, if the event requires it.
 - [x] Notices and attributions present (Bricolage Grotesque added at the final review).

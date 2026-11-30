@@ -8,7 +8,7 @@ React SPA + FastAPI + SQLite + agent + business tools in one `app` container; ll
 ## 2. Files generated
 - Kiro specs: `.kiro/specs/voice-to-deal/{requirements,design,tasks}.md`
 - Steering: `.kiro/steering/{product,tech,structure,engineering-rules}.md`
-- Docs: `docs/{PRD,FRD,SRD,TRD,ARCHITECTURE,DECISIONS,MODEL_EVALUATION,TEST_PLAN,HACKATHON_COMPLIANCE,READINESS_REPORT}.md`, `docs/reviews/EGM_REVIEW.md`
+- Docs: `docs/{PRD,FRD,SRD,TRD,ARCHITECTURE,DECISIONS,MODEL_EVALUATION,TEST_PLAN,COMPLIANCE,READINESS_REPORT}.md`, `docs/reviews/EGM_REVIEW.md`
 - Diagrams (Mermaid, in `design.md`): system, agent lifecycle, transaction sequence, three state machines, ER, deployment.
 
 ## 3. Validated technical assumptions (checked 2026-11-29; nothing was executed except HTTP checks)
@@ -34,8 +34,8 @@ One round, six reviewers, same model family, limits listed in `docs/reviews/EGM_
 ## 6. Critical implementation path
 S0: Docker/repo/model spikes → V1: visitor microphone, ASR, candidate TTS, visitor agent, market tool, provenance card and trace → V2: account, listing and approval → V3: matching and negotiation → V4: bilateral trade, consent snapshot, receipt and history → V5: validation, fresh clone, README, video and deck. The exact slice order and cut rules are in `tasks.md` §0.1–§0.2. Voice is not deferred behind the backend.
 
-## 7. Hackathon compliance
-Plan covers each item in `docs/HACKATHON_COMPLIANCE.md`. The official deadline is 2026-11-30 23:59 IST, the public repo is `https://github.com/mahesh-mettireddy/mandivoice`, and Apache-2.0 is selected. Nothing is implemented or verified yet. Open implementation actions: install Docker, link and push the local workspace, check the organizer template, collect Wispr Flow evidence, name independent speakers/reviewers, run the voice release gate, produce the video and deck.
+## 7. Submission compliance
+Plan covers each item in `docs/COMPLIANCE.md`. The official deadline is 2026-11-30 23:59 IST, the public repo is `https://github.com/mahesh-mettireddy/mandivoice`, and Apache-2.0 is selected. Nothing is implemented or verified yet. Open implementation actions: install Docker, link and push the local workspace, check the organizer template, collect dictation-tool evidence, name independent speakers/reviewers, run the voice release gate, produce the video and deck.
 
 ## 8. Go / no-go
 **Go for specification-complete S0 and the V1 voice-first slice, conditional on the owner accepting the capacity risk.** The plan now makes the visitor voice market workflow the first release gate and keeps the agent workflow ahead of breadth.

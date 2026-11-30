@@ -1,6 +1,6 @@
 # Demo video script (2:50, one take, waits narrated)
 
-The hackathon limit is 3 minutes. This plan ends at about 2:50. Every wait in the app has a line to say about what is running inside, so you don't need to cut. If you do cut a wait, show the caption "waiting time shortened". Never cut or change a reply.
+The video limit is 3 minutes. This plan ends at about 2:50. Every wait in the app has a line to say about what is running inside, so you don't need to cut. If you do cut a wait, show the caption "waiting time shortened". Never cut or change a reply.
 
 ## 1. Set up before recording (about 10 minutes, not recorded)
 

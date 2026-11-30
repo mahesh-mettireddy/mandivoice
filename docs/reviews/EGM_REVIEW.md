@@ -77,7 +77,7 @@ Two additional fresh Kiro sub-agents reviewed the corrected `requirements.md`, `
 | Vertical-slice task order | **Partly met** | V1 now has `1.12a`, `2.5a`, and `3.4`, and later tool wiring is split into `2.9`. The estimate still exceeds available time. |
 | 12-language target, honest advertising | **Met in specification** | R-LANG-01/02/04; independent validation is defined. |
 | Zero mock data, keyless Docker, governance, two containers | **Met in specification** | Existing R-ZMD, R-PLAT, R-AGT and D1/D2 controls retained. |
-| Official deadline | **Met** | R-HACK-06 and compliance document now record 2026-11-30 23:59 IST as confirmed by organizer emails. |
+| Official deadline | **Met** | R-SUB-06 and compliance document now record 2026-11-30 23:59 IST as confirmed by organizer emails. |
 | Existing public repository | **Met** | Requirements/tasks/compliance record `https://github.com/mahesh-mettireddy/mandivoice`. Local workspace is not yet linked or pushed. |
 | Apache 2.0 | **Met in specification** | R-SEC-09.1 and TASK-0.2 require Apache-2.0 plus separate third-party notices. |
 
@@ -94,6 +94,6 @@ Two additional fresh Kiro sub-agents reviewed the corrected `requirements.md`, `
 - Contact numbers are approval-time snapshots, not read from the profile at commit; `audit_log` records only the sharing event.
 - A deterministic market-price path is required when ASR is ready but the LLM is still loading.
 - Candidate-language TTS is P0 and belongs in the startup model manager, not a later Target tier.
-- `README`, `DECISIONS`, `HACKATHON_COMPLIANCE` and this report may still contain historical review language; the authoritative files are the v1.3 specs and tasks. Historical findings are retained here to preserve review provenance.
+- `README`, `DECISIONS`, `COMPLIANCE` and this report may still contain historical review language; the authoritative files are the v1.3 specs and tasks. Historical findings are retained here to preserve review provenance.
 
 **Final EGM verdict:** specification-complete enough to begin S0, but not a clean implementation-readiness pass. Start only after the owner accepts the capacity risk and supplies the independent validation names. Do not claim the product is implemented or voice-validated before the gates pass.

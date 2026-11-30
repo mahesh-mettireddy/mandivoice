@@ -570,7 +570,7 @@ Request/response bodies are the Pydantic models of §7.3, exported as OpenAPI; T
 
 - Stack: React 19, Vite 8, Tailwind 4, TypeScript pinned to a 5.x line (not 7.x under deadline) **[A: TASK-0.2; fallback is JavaScript-compatible `tsc` 5.x]**. State: `useReducer` + context; `fetch` wrapper adds CSRF and `Idempotency-Key`. Bundled Noto fonts for Latin, Devanagari, Telugu.
 - Four tabs: **Talk** (default), **Market** (works without login), **Deals** (drafts, published postings, inbox, negotiation timeline, "evaluate alone" help card), **History**. A status strip (reachable on every screen) shows language selector with status badge, model readiness dots, data freshness, trace toggle.
-- **Talk:** large mic (≥ 72 px), press-and-hold or toggle; states `idle / listening / processing / speaking / awaiting approval`; "still working" cue at 5 s; transcript list with inline cards; text box (typing, OS dictation, Wispr Flow); per-reply speaker and trace.
+- **Talk:** large mic (≥ 72 px), press-and-hold or toggle; states `idle / listening / processing / speaking / awaiting approval`; "still working" cue at 5 s; transcript list with inline cards; text box (typing, OS dictation, dictation-tool); per-reply speaker and trace.
 - **Approval card:** exact terms in digits and words, counterparty handle + display name, price warning with second confirm control, for trades an unticked "share my phone number with the other party after commit" control (only if a number is stored), read-aloud, large Approve/Reject. The Talk screen works signed out for market questions. Disabled while `args_hash` is stale; refreshes on `TERMS_CHANGED`.
 - **Negotiation workspace:** timeline of offers; actions counter (steppers), accept (→ trade card), decline, withdraw.
 - **Receipt:** printable page; disclaimer per R-TRD-10.
@@ -722,4 +722,4 @@ Unverified until spiked: model quality in Telugu and Hindi, ASR accuracy on rura
 | R-SEC-01..09 | 11 | 1.1, 1.3, 2.7, 5.6 | TC-SEC-01..10 |
 | R-UI-01..08 | 13 | 4.1–4.11 | TC-UI-01..10, TC-ZMD-04 |
 | R-NFR-01..07 | 14, 15 | 0.2, 5.4 | TC-NFR-01..07 |
-| R-HACK-01..06 | – | 0.2, 5.6, 5.7 | TC-HACK-01..04 |
+| R-SUB-01..06 | – | 0.2, 5.6, 5.7 | TC-SUB-01..04 |

@@ -8,7 +8,7 @@
 ## 0. How to use this plan
 
 - Task id = `TASK-<phase>.<n>`; spikes `TASK-S-<nn>`. Tick a box only when every acceptance criterion and every listed test passes. The detailed task bodies are in the catalog below (§ Catalog); **execution order is the slice order in §0.2, not the catalog order.**
-- **Definition of done (every task):** listed tests pass; `make check` (ruff, mypy strict on `domain/` and `tools/`, tsc, import-lint, SQL scan) passes; no mock or fabricated commercial data in application code; new user-visible claims added to the claims register in `docs/HACKATHON_COMPLIANCE.md`; commit referencing the task id pushed to the public repo.
+- **Definition of done (every task):** listed tests pass; `make check` (ruff, mypy strict on `domain/` and `tools/`, tsc, import-lint, SQL scan) passes; no mock or fabricated commercial data in application code; new user-visible claims added to the claims register in `docs/COMPLIANCE.md`; commit referencing the task id pushed to the public repo.
 - **Principle:** voice-first is the product. Every slice adds backend, agent, voice and UI together and ends in a demo that a person can run with `docker compose up`. We never build "all backend first". REST cards remain a fallback and accessibility path, not a replacement for the voice agent.
 - Tier tags in the catalog (`[Core]`, `[MSS]`, `[Target]`) from v1.1 are retired; use the slice assignment.
 
@@ -68,14 +68,14 @@ Task bodies that serve several slices (4.5, 4.6, 1.3, 1.2, 1.12, 2.5) carry the 
 
 - [ ] **TASK-0.1 Install and verify Docker; check the organizer template** (P0, S0, 1.0 h)
   - Install Docker Desktop (WSL2; may need admin rights and a reboot). On 2026-11-29 `docker` was not found on this machine. Set the Docker Desktop (WSL2) memory limit high enough for the models. The deadline is confirmed (2026-11-30 23:59 IST). Look in the organizer's materials for a compose template and record whether one exists.
-  - Acceptance: `docker compose version` prints a version; `docker run --rm hello-world` succeeds; template status written to `docs/HACKATHON_COMPLIANCE.md` §1.
-  - Tests: manual. _Requirements: R-PLAT-01, R-HACK-06_
+  - Acceptance: `docker compose version` prints a version; `docker run --rm hello-world` succeeds; template status written to `docs/COMPLIANCE.md` §1.
+  - Tests: manual. _Requirements: R-PLAT-01, R-SUB-06_
 
 - [ ] **TASK-0.2 Repository scaffold on the existing public repo** (P0, S0, 1.25 h)
   - Link the workspace to `https://github.com/mahesh-mettireddy/mandivoice` (already public and empty), push the specs as the first commit, then create the layout of `design.md` §3, `pyproject.toml` with `uv` lock (Python 3.11), `package.json` + lockfile, `Makefile` with `make check`, `.gitignore`, `.gitattributes` (`eol=lf`), Apache-2.0 `LICENSE` (full text) and `NOTICE`, `THIRD_PARTY_NOTICES.md` skeleton (third-party licences preserved, R-SEC-09.1), `.env.example` (comments only), configs, import-lint test, `scripts/loc_count.py`.
   - Pin Python deps after `uv lock` on 3.11; confirm TypeScript 5.x works with Vite 8 and the linter.
   - Acceptance: `uv sync`, `npm ci`, `make check` pass on an empty tree; repo public.
-  - Tests: TC-NFR-06, TC-ZMD-02 (skeleton). _Requirements: R-NFR-06, R-ZMD-01.2, R-SEC-09, R-HACK-01_
+  - Tests: TC-NFR-06, TC-ZMD-02 (skeleton). _Requirements: R-NFR-06, R-ZMD-01.2, R-SEC-09, R-SUB-01_
 
 - [ ] **TASK-S-02 Spike: ASR (run first among model spikes)** (P0, 1.0 h)
   - faster-whisper Small INT8 on ≥ 10 recorded short domain phrases each in en, hi, te (commodity, quantity, price). Include Chrome webm/opus. Verify PyAV decodes without system ffmpeg; verify language codes; test the script check and `initial_prompt` bias.
@@ -305,7 +305,7 @@ Task bodies that serve several slices (4.5, 4.6, 1.3, 1.2, 1.12, 2.5) carry the 
 
 - [ ] **TASK-5.2 Fresh-clone verification** (P0, 1.0 h; deps 5.1)
   - On a clean machine or VM: clone, `docker compose up`, open the port, observe readiness, market lookup during model download, a turn after readiness. Record time to ready.
-  - Tests: TC-PLAT-01, TC-HACK-02. _Requirements: R-PLAT-01, R-HACK-01_
+  - Tests: TC-PLAT-01, TC-SUB-02. _Requirements: R-PLAT-01, R-SUB-01_
 
 - [ ] **TASK-5.3 Language validation: release gate (candidate order en, hi, te)** (P0, V5 but recordings start in V1, 1.5 h; deps 2.5, 3.1, 3.2)
   - ≥ 12 recorded utterances per candidate language incl. 4 corrections, through the real microphone path with spoken replies; fill `docs/MODEL_EVALUATION.md` §5 by hand; fluent-speaker review of templates and speech where available; update `language_status.json`. **At least one language must reach `verified` (R-LANG-04); otherwise report to the owner and do not submit as voice-first.** Languages that miss R-LANG-02 stay `experimental`.
@@ -320,12 +320,12 @@ Task bodies that serve several slices (4.5, 4.6, 1.3, 1.2, 1.12, 2.5) carry the 
   - Tests: TC-DATA-06. _Requirements: R-DATA-06_
 
 - [ ] **TASK-5.6 README, notices, env example, evaluate-alone script, claims** (P0, 1.0 h; deps 5.2)
-  - README (what works, what does not, language status table, run, resources, privacy, credits, evaluate-alone steps), final Apache-2.0 `LICENSE`/`NOTICE` check, `THIRD_PARTY_NOTICES.md` (CC-BY-4.0, GODL, model licences), `.env.example`, claims register finalized, Wispr Flow evidence collected.
-  - Tests: TC-HACK-01, TC-HACK-03, TC-HACK-04, TC-SEC-07, TC-SEC-10. _Requirements: R-HACK-01, R-HACK-04, R-HACK-05, R-SEC-08, R-SEC-09, R-UI-08.1_
+  - README (what works, what does not, language status table, run, resources, privacy, credits, evaluate-alone steps), final Apache-2.0 `LICENSE`/`NOTICE` check, `THIRD_PARTY_NOTICES.md` (CC-BY-4.0, GODL, model licences), `.env.example`, claims register finalized, dictation-tool evidence collected.
+  - Tests: TC-SUB-01, TC-SUB-03, TC-SUB-04, TC-SEC-07, TC-SEC-10. _Requirements: R-SUB-01, R-SUB-04, R-SUB-05, R-SEC-08, R-SEC-09, R-UI-08.1_
 
 - [ ] **TASK-5.7 Demo video, deck PDF, submission** (P0, 2.5 h; deps 5.2, 5.6)
   - Record the real application (≤ 3:00, real tool calls visible, honest limitations); deck (problem, solution, market with cited sources, dependencies, go-to-market) exported with selectable text; upload, check links; submit with ≥ 1 h spare.
-  - Tests: TC-HACK-03. _Requirements: R-HACK-02, R-HACK-03, R-HACK-05, R-HACK-06_
+  - Tests: TC-SUB-03. _Requirements: R-SUB-02, R-SUB-03, R-SUB-05, R-SUB-06_
 
 - [ ] **TASK-5.8 Additional languages** (P1, 2.0 h; deps 5.3)
   - Catalogs, lexicons, aliases and evaluation for ta, kn, ml, mr, bn, gu, pa, as, ur in priority order; same status rules.

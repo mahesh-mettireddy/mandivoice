@@ -33,10 +33,10 @@
 | 🟡 Major | Typed and transcribed text is stored with the account | Design critic F5 | Disclosed in the README |
 | 🟡 Major | Audit score shown without the later verdict | Zoom-out F10, comprehension 9 | Fixed |
 | 🟡 Major | Unused cloud key `GEMINI_API_KEY` contradicted "no API key" | Zoom-out F12, Stage 8 N4 | Removed from compose, `.env.example` and config |
-| 🟡 Major | Compliance register still said 2 GB and "unverified" for verified items | Zoom-out F9, structural 2 | Fixed in `docs/HACKATHON_COMPLIANCE.md` |
-| 🟢 Accepted | Price fast path that skips the model for plain price questions | Catalyst 1 | Post-hackathon. The README discloses the latency instead |
-| 🟢 Accepted | Saved llama.cpp prompt state, to cut start-up time | Catalyst 3 | Post-hackathon |
-| 🟢 Accepted | Run small Whisper first and fall back to the large model | Catalyst 2 | Post-hackathon |
+| 🟡 Major | Compliance register still said 2 GB and "unverified" for verified items | Zoom-out F9, structural 2 | Fixed in `docs/COMPLIANCE.md` |
+| 🟢 Accepted | Price fast path that skips the model for plain price questions | Catalyst 1 | Later. The README discloses the latency instead |
+| 🟢 Accepted | Saved llama.cpp prompt state, to cut start-up time | Catalyst 3 | Later |
+| 🟢 Accepted | Run small Whisper first and fall back to the large model | Catalyst 2 | Later |
 | 🟢 Open | Non-Docker run and the before-Ready window are not covered by a recorded run | Stage 8 N5, N6 | Labelled in the README as designed and covered by tests, not timed |
 | 🟢 Open | Full 17-test browser run cannot finish cleanly on this machine | Test log | Disclosed. The voice test passes alone |
 

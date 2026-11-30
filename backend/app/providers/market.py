@@ -28,7 +28,7 @@ class DharunProvider:
             params["state"] = state
         if district:
             params["district"] = district
-        c = self._client or httpx.Client(timeout=self.timeout, headers={"User-Agent": "MandiVoice/0.1 (hackathon)"})
+        c = self._client or httpx.Client(timeout=self.timeout, headers={"User-Agent": "MandiVoice/0.1 (+https://github.com/mahesh-mettireddy/mandivoice)"})
         try:
             r = c.get(self.base, params=params)
         except httpx.HTTPError as e:
