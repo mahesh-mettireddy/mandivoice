@@ -46,6 +46,13 @@ Twelve languages are targeted. **None is marked `verified`**, because verificati
 
 The app shows each language's status next to its name.
 
+## Known limits (2026-11-30)
+
+- **First start:** after the models download, the language model needs about two minutes to read its prompt. The status line says "preparing" until then. Price questions still work through simple rules.
+- **Speed on a CPU laptop:** with the model warm, one planning step took roughly 4 to 15 s inside Docker on the dev machine. If the model takes more than 25 s the app falls back to rules and says so.
+- **Hindi and Telugu speech:** an independent tester got repeated or cut-off text from the microphone in both. The app now rejects such text, asks you to retry, and puts the words in the edit box, but recognition itself is not better. Typing works.
+- **Independent audit:** an outside tester scored the earlier build 65/100. Findings and fixes: `docs/reviews/ACCEPTANCE_AUDIT.md`.
+
 ## Safety design
 
 - The model only returns `{goal, action}` from a list that code has already narrowed. It never sees user ids, secrets, other users' data or other users' free text, and it never executes anything.

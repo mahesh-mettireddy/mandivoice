@@ -6,8 +6,8 @@ test("visitor asks a market price by voice", async ({ page }) => {
   test.skip(!process.env.FAKE_MIC_WAV, "set FAKE_MIC_WAV to run the voice test");
   await page.goto("/");
   await expect(page.getByText("MandiVoice").first()).toBeVisible();
-  // wait until speech recognition and the language model are ready
-  await expect(page.getByRole("list", { name: "status" }).getByText(/ready|तैयार|సిద్ధం/i).first()).toBeVisible({ timeout: 120_000 });
+  // the readiness strip only shows while something is still preparing, so wait for it to disappear
+  await expect(page.getByTestId("readiness")).toHaveCount(0, { timeout: 180_000 });
   const mic = page.getByRole("button", { name: /Tap and speak/i });
   await mic.click();
   await page.waitForTimeout(4500);

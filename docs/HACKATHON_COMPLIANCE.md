@@ -1,12 +1,12 @@
 # Hackathon Compliance
 
-Authority: the requirements in `.kiro/specs/voice-to-deal/requirements.md` §15 and the organizer's round rules. This file is a checklist plus a claims register. Status as of 2026-11-29 (specification phase only): **no implementation exists; no item below except research items is done.**
+Authority: the requirements in `.kiro/specs/voice-to-deal/requirements.md` §15 and the organizer's round rules. This file is a checklist plus a claims register. Status as of 2026-11-30: the application is implemented and was run from a fresh clone with Docker Compose. An independent acceptance audit on 2026-11-30 scored it 65/100 and found Hindi and Telugu microphone input unusable; fixes and what each was verified by are in `docs/reviews/ACCEPTANCE_AUDIT.md`. Claims below are limited to what was run.
 
 ## 1. Discrepancies and unknowns to resolve first
 1. **Deadline: resolved.** The official cutoff is 2026-11-30 23:59 IST, confirmed by organizer emails (owner statement, 2026-11-29). The public page `https://hackos.scaler.com/wispr` showed "27–29 Nov" for Round 2; the emails take precedence.
 2. **Theme naming.** The public page lists track "04 Small business". Your brief says "Livelihoods and Small Business". Confirm which Round 2 problem statement text applies and that Voice-to-Deal matches it.
 3. **Docker Compose starter template.** I could not find a public organizer template. If you received one, add it to the repo and align `docker-compose.yml` (R-PLAT-01.4); the exposed port may differ from 8000.
-4. **Docker is not installed on the dev machine** (TASK-0.1).
+4. **Docker:** Docker Desktop 29.9.3 is installed on the dev machine and the stack was built and run there (2026-11-30).
 5. **Repository and licence: resolved.** Public repo `https://github.com/mahesh-mettireddy/mandivoice` exists (public, empty when checked 2026-11-29). Licence: Apache-2.0; third-party model, dataset and data licences are preserved in `NOTICE`/`THIRD_PARTY_NOTICES.md` and are not relicensed. Team members are still unknown.
 6. **Voice-first release gate (R-LANG-04):** at least one language must be validated end to end (microphone, model-chosen tool, spoken reply) before submission.
 

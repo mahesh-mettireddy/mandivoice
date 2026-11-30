@@ -134,7 +134,7 @@ th { color: #17612f; }
     <tr><th style="width:28%">Dependency</th><th>Risk and what we did</th></tr>
     <tr><td>Agmarknet via a public mirror (api.dharun.dev)</td><td>Mirror may change or throttle. Falls back to a local observation cache, then a dated snapshot, then says "unavailable". Government Open Data License - India; attribution on every card.</td></tr>
     <tr><td>Open models (Qwen3, Whisper, Indic Tiny TTS)</td><td>Apache-2.0, MIT, CC-BY-4.0. Pinned revisions with SHA-256 checks. Credits in THIRD_PARTY_NOTICES.md.</td></tr>
-    <tr><td>CPU-only hardware</td><td>Cold price question measured at 4 s on a 4-core laptop after warm-up. Planner call about 3 to 6 s.</td></tr>
+    <tr><td>CPU-only hardware</td><td>On a 4-core laptop the model step took about 4 to 15 s when its prompt cache was warm and 55 to 75 s when it was cold (independent audit, 2026-11-30). The app now warms the model at start and falls back to simple rules after 25 s, and says so.</td></tr>
     <tr><td>Speech quality in Indian languages</td><td>The main technical risk. Mitigated by honest per-language status, typing fallback, and a plan to evaluate larger models.</td></tr>
     <tr><td>Trust and identity</td><td>Voice is not identity. Every commitment needs an authenticated tap. KYC is out of scope.</td></tr>
   </table>
