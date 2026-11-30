@@ -134,6 +134,9 @@ def ensure(model_id: str) -> None:
 
 def needed_ids() -> list[str]:
     ids = ["llm", f"asr-{settings.asr_model}"]
+    from ..voice.asr import parse_routes
+
+    ids += [f"asr-{n}" for n in dict.fromkeys(parse_routes(settings.asr_routes).values()) if n != settings.asr_model]
     names = {"en": "english", "hi": "hindi", "te": "telugu"}
     ids += [f"tts-{names[c.strip()]}" for c in settings.tts_preload.split(",") if c.strip() in names]
     have = {m["id"] for m in load_lock()}

@@ -1,6 +1,6 @@
-"""Process-wide voice engines (one ASR, one TTS) shared by routes."""
-from .asr import AsrProvider
+"""Process-wide voice engines (one ASR router, one TTS) shared by routes."""
+from .asr import AsrRouter
 from .tts import TtsProvider
 
-asr = AsrProvider()
+asr = AsrRouter()
 tts = TtsProvider()

@@ -187,3 +187,31 @@ def test_signed_in_user_is_not_asked_to_sign_in_for_unclear_text(client, monkeyp
     r = u.post("/api/agent/turn", {"text": "blah blah", "language": "en", "source": "text"}).json()
     texts = " ".join(x["text"] for x in r["replies"]).lower()
     assert "sign in" not in texts and json.dumps(r)
+
+# ---------------- MV-01 follow-up: the larger recognizer serves Hindi and Telugu ----------------
+def test_asr_routes_use_the_larger_model_only_when_it_is_installed(tmp_path, monkeypatch):
+    from app.config import settings
+    from app.voice.asr import AsrRouter, parse_routes
+    assert parse_routes("hi=turbo, te=turbo,bad,=x") == {"hi": "turbo", "te": "turbo"}
+    monkeypatch.setattr(settings, "models_dir", tmp_path)
+    monkeypatch.setattr(settings, "asr_routes", "hi=turbo,te=turbo")
+    monkeypatch.setattr(settings, "asr_model", "small")
+    r = AsrRouter()
+    assert r.provider_for("hi") is r.default and r.state_for("hi") == "missing"  # not downloaded yet: the small model answers
+    (tmp_path / "asr" / "turbo").mkdir(parents=True)
+    (tmp_path / "asr" / "turbo" / "model.bin").write_bytes(b"x")
+    assert r.provider_for("hi").model_name == "turbo" and r.provider_for("te").model_name == "turbo"
+    assert r.provider_for("en") is r.default
+    assert r.state_for("hi") == "not_started"
+
+
+def test_needed_models_include_the_routed_recognizer(monkeypatch):
+    from app.config import settings
+    from app.models import manager
+    monkeypatch.setattr(settings, "asr_routes", "hi=turbo,te=turbo")
+    monkeypatch.setattr(settings, "asr_model", "small")
+    monkeypatch.setattr(settings, "tts_preload", "en")
+    ids = manager.needed_ids()
+    assert "asr-small" in ids and "asr-turbo" in ids and ids.count("asr-turbo") == 1
+    monkeypatch.setattr(settings, "asr_routes", "")
+    assert "asr-turbo" not in manager.needed_ids()

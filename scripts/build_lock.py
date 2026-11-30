@@ -16,6 +16,8 @@ MODELS = [
      "only": ["Qwen3-1.7B-Q4_K_M.gguf"], "licence": "Apache-2.0"},
     {"id": "asr-small", "repo": "Systran/faster-whisper-small", "rev": "536b0662742c02347bc0e980a01041f333bce120", "dest": "asr/small",
      "only": ["model.bin", "config.json", "tokenizer.json", "vocabulary.txt"], "licence": "MIT"},
+    {"id": "asr-turbo", "repo": "deepdml/faster-whisper-large-v3-turbo-ct2", "rev": "4df90f75321148c3a29a9e2351b7ddf8f5b115a8", "dest": "asr/turbo",
+     "only": ["model.bin", "config.json", "preprocessor_config.json", "tokenizer.json", "vocabulary.json"], "licence": "MIT"},
     {"id": "tts-english", "repo": "sulabhkatiyar/indic-tiny-tts-english", "rev": "eea5d4a578c0f18173825a037487cf9c47ed4247", "dest": "tts/english", "licence": "CC-BY-4.0"},
     {"id": "tts-hindi", "repo": "sulabhkatiyar/indic-tiny-tts-hindi", "rev": "1fb1b108ee6ffb73ee74bd68b283ec13eb39e957", "dest": "tts/hindi", "licence": "CC-BY-4.0"},
     {"id": "tts-telugu", "repo": "sulabhkatiyar/indic-tiny-tts-telugu", "rev": "fb552545f06d76d7b5d6365827b69c0bda465767", "dest": "tts/telugu", "licence": "CC-BY-4.0"},

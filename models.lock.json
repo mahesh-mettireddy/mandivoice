@@ -45,6 +45,40 @@
    ]
   },
   {
+   "id": "asr-turbo",
+   "repo": "deepdml/faster-whisper-large-v3-turbo-ct2",
+   "revision": "4df90f75321148c3a29a9e2351b7ddf8f5b115a8",
+   "dest": "asr/turbo",
+   "licence": "MIT",
+   "files": [
+    {
+     "path": "config.json",
+     "size": 2263,
+     "git_sha1": "0351d1d6870005e865747b781b5d7c23ea0459cd"
+    },
+    {
+     "path": "model.bin",
+     "size": 1617884929,
+     "sha256": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da"
+    },
+    {
+     "path": "preprocessor_config.json",
+     "size": 340,
+     "git_sha1": "931c77a740890c46365c7ae0c9d350ba3cca908f"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 2710337,
+     "git_sha1": "17456db595adc78a973f97d69d8cb50bc87c0b1c"
+    },
+    {
+     "path": "vocabulary.json",
+     "size": 1068114,
+     "git_sha1": "0adcd01e7c237205d593b707e66dd5d7bc785d2d"
+    }
+   ]
+  },
+  {
    "id": "tts-english",
    "repo": "sulabhkatiyar/indic-tiny-tts-english",
    "revision": "eea5d4a578c0f18173825a037487cf9c47ed4247",

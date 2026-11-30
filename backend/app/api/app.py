@@ -83,9 +83,9 @@ def _background_start() -> None:
             safe(manager.ensure, mid)
         if mid == "llm":
             threading.Thread(target=warm_llm_then_signal, daemon=True).start()
-        elif mid.startswith("asr-") and asr.available():
+        elif mid.startswith("asr-") and asr.named(mid[4:]).available():
             llm_done.wait(timeout=420)
-            safe(asr.warm)
+            safe(asr.named(mid[4:]).warm)
         elif mid.startswith("tts-"):
             code = {"tts-english": "en", "tts-hindi": "hi", "tts-telugu": "te"}[mid]
             if tts.available(code):
@@ -197,7 +197,8 @@ def readiness(conn=Depends(get_conn)) -> dict[str, Any]:
     return {
         "llm": {"state": ("warming" if planner.WARM["state"] == "warming" else "ready") if llm_ok else ("not_started" if (settings.models_dir / "llm").exists() else "missing"),
                 "warm": planner.WARM["state"]},
-        "asr": {"state": asr.state if asr.state != "not_started" else ("not_started" if asr.available() else "missing"), "model": asr.model_name, "error": asr.error},
+        "asr": {"state": asr.state if asr.state != "not_started" else ("not_started" if asr.available() else "missing"), "model": asr.model_name, "error": asr.error,
+                "by_lang": {code: asr.state_for(code) for code in ("en", "hi", "te")}},
         "tts": tts_state, "db": {"state": "ready"}, "downloads": __import__("app.models.manager", fromlist=["status"]).status(),
         "market": {"state": "ready", "last_fetch": dict(last) if last else None},
     }

@@ -17,6 +17,7 @@ export default function Talk() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [steps, setSteps] = useState<Record<string, boolean>>({});
   const player = usePlayer(lang);
@@ -75,6 +76,7 @@ export default function Talk() {
 
   const onAudio = useCallback(async (blob: Blob) => {
     setBusy(true);
+    setTranscribing(true);
     setNotice(null);
     const ctl = new AbortController();
     abortRef.current = ctl;
@@ -85,6 +87,7 @@ export default function Talk() {
       fd.append("language", lang);
       const r = await api<Transcript>("/api/voice/transcribe", { method: "POST", body: fd, signal: ctl.signal });
       setBusy(false);
+      setTranscribing(false);
       abortRef.current = null;
       if (!r.usable || !r.text || !r.script_ok) {
         // Nothing is sent to the agent. The words (if any) go to the edit box, focused, with a localized prompt to retry (MV-01, MV-13).
@@ -96,6 +99,7 @@ export default function Talk() {
       await sendTurn(r.text, "voice", r.avg_logprob < -1.0);
     } catch (e) {
       setBusy(false);
+      setTranscribing(false);
       abortRef.current = null;
       if (ctl.signal.aborted) setNotice(t("cancel_request"));
       else if (e instanceof ApiError && e.code === "ASR_NOT_READY") setNotice(t("asr_missing"));
@@ -111,7 +115,7 @@ export default function Talk() {
   const color = phase === "listening" ? "bg-alert-700" : phase === "processing" ? "bg-sun-600" : phase === "speaking" ? "bg-leaf-900" : "";
   const micErr = rec.error ?? (micSupport() !== "ok" ? micSupport() : null);
   const errText = micErr === "denied" ? t("mic_denied") : micErr === "insecure" ? t("mic_insecure") : micErr === "unsupported" ? t("mic_unsupported") : null;
-  const asrMissing = readiness && readiness.asr.state === "missing";
+  const asrMissing = readiness && (readiness.asr.by_lang?.[lang] ?? readiness.asr.state) === "missing";
   const warming = readiness && readiness.llm.state === "warming";
 
   const onMic = () => {
@@ -160,6 +164,7 @@ export default function Talk() {
         <p className="mb-1 truncate text-center text-sm font-semibold" role="status">{label}</p>
         {errText && <p className="mb-1 text-center text-sm text-alert-700" role="alert">{errText}</p>}
         {asrMissing && !errText && <p className="mb-1 text-center text-sm text-sun-600">{t("asr_missing")}</p>}
+        {transcribing && lang !== "en" && <p className="mb-1 text-center text-xs text-soil-700">{t("asr_slow")}</p>}
         {warming && !notice && <p className="mb-1 text-center text-xs text-sun-600">{t("preparing_assistant")}</p>}
         {notice && <p className="mb-1 text-center text-sm text-alert-700" role="alert">{notice}</p>}
         {player.note === "browser" && <p className="mb-1 text-center text-xs text-soil-700">Browser voice used (no neural voice installed for this language).</p>}

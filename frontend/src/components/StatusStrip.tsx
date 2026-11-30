@@ -31,7 +31,7 @@ export function LanguagePicker() {
 export default function StatusStrip() {
   const { lang, readiness, t } = useApp();
   const items: [string, string | undefined][] = [
-    ["r_llm", readiness?.llm.state], ["r_asr", readiness?.asr.state], ["r_tts", readiness?.tts?.[lang] ?? readiness?.tts?.en], ["r_data", readiness?.market.state],
+    ["r_llm", readiness?.llm.state], ["r_asr", readiness?.asr.by_lang?.[lang] ?? readiness?.asr.state], ["r_tts", readiness?.tts?.[lang] ?? readiness?.tts?.en], ["r_data", readiness?.market.state],
   ];
   const pending = readiness ? items.filter(([, s]) => s !== "ready") : [];
   const dls = Object.values(readiness?.downloads ?? {});

@@ -39,12 +39,15 @@ def script_ok(text: str, lang: str, threshold: float = 0.6) -> bool:
     return hit / len(letters) >= threshold
 
 
+_RUN = threading.Semaphore(1)  # one recognition at a time across all models: they share the same CPU cores
+
+
 class AsrProvider:
     def __init__(self, model_name: str | None = None):
         self.model_name = model_name or settings.asr_model
         self._model: Any = None
         self._load_lock = threading.Lock()
-        self._run = threading.Semaphore(1)
+        self._run = _RUN
         self._waiting = 0
         self._waiting_lock = threading.Lock()
         self.state = "not_started"
@@ -120,3 +123,82 @@ class AsrProvider:
         return {"text": shown, "language": lang, "avg_logprob": round(avg, 3), "duration": round(dur, 2),
                 "script_ok": script_ok(shown, lang), "usable": reason is None, "unusable_reason": reason,
                 "asr_ms": int((time.time() - t0) * 1000), "model": self.model_name}
+
+def parse_routes(spec: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for part in (spec or "").split(","):
+        if "=" in part:
+            lang, model = part.split("=", 1)
+            if lang.strip() and model.strip():
+                out[lang.strip()] = model.strip()
+    return out
+
+
+class AsrRouter:
+    """Picks the recognizer for a language. English uses the fast small model. Hindi and Telugu use a larger one, because the
+    small model returned wrong numbers (Hindi) or looping garbage (Telugu) on the same audio. If the larger model is not
+    on disk yet, the small one answers and the transcript quality guard decides whether it is usable."""
+
+    def __init__(self) -> None:
+        self.default = AsrProvider(settings.asr_model)
+        self.routes = parse_routes(settings.asr_routes)
+        self._extra: dict[str, AsrProvider] = {}
+
+    def provider_for(self, lang: str) -> AsrProvider:
+        name = self.routes.get(lang)
+        if not name or name == self.default.model_name:
+            return self.default
+        if name not in self._extra:
+            self._extra[name] = AsrProvider(name)
+        p = self._extra[name]
+        return p if p.available() else self.default
+
+    def named(self, name: str) -> AsrProvider:
+        if name == self.default.model_name:
+            return self.default
+        if name not in self._extra:
+            self._extra[name] = AsrProvider(name)
+        return self._extra[name]
+
+    def extras(self) -> list[AsrProvider]:
+        for name in set(self.routes.values()):
+            if name != self.default.model_name and name not in self._extra:
+                self._extra[name] = AsrProvider(name)
+        return list(self._extra.values())
+
+    def state_for(self, lang: str) -> str:
+        """State of the model that would serve this language right now."""
+        name = self.routes.get(lang)
+        p = self._extra.get(name) if name and name != self.default.model_name else self.default
+        if p is None and name:
+            p = AsrProvider(name)
+            self._extra[name] = p
+        p = p or self.default
+        if p.state == "not_started":
+            return "not_started" if p.available() else "missing"
+        return p.state
+
+    # the default model answers readiness and the generic fields
+    @property
+    def state(self) -> str:
+        return self.default.state
+
+    @property
+    def error(self) -> str | None:
+        return self.default.error
+
+    @property
+    def model_name(self) -> str:
+        return self.default.model_name
+
+    def available(self) -> bool:
+        return self.default.available()
+
+    def load(self) -> None:
+        self.default.load()
+
+    def warm(self) -> None:
+        self.default.warm()
+
+    def transcribe(self, audio: bytes, lang: str, *, max_seconds: int) -> dict[str, Any]:
+        return self.provider_for(lang).transcribe(audio, lang, max_seconds=max_seconds)
