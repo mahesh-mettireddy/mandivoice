@@ -117,7 +117,10 @@ export default function Talk() {
 
   const rec = useRecorder(me.authenticated ? 30 : 15, onAudio);
   const phase: Phase = rec.recording ? "listening" : busy ? "processing" : player.speaking ? "speaking" : "idle";
-  const label = phase === "listening" ? t("mic_listening") : phase === "processing" ? (slow ? t("still_working") : t("mic_processing")) : phase === "speaking" ? t("mic_speaking") : t("mic_idle");
+  const allReady = !!readiness && readiness.llm.state === "ready" && (readiness.asr.by_lang?.[lang] ?? readiness.asr.state) === "ready" && (readiness.tts?.[lang] ?? "ready") === "ready" && readiness.market.state === "ready";
+  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  const idleLabel = `${cap(allReady ? t("ready") : t("preparing"))} · ${t("mic_idle")}`;
+  const label = phase === "listening" ? t("mic_listening") : phase === "processing" ? (slow ? t("still_working") : t("mic_processing")) : phase === "speaking" ? t("mic_speaking") : idleLabel;
   const icon = phase === "listening" ? "■" : phase === "processing" ? "…" : phase === "speaking" ? "♪" : "🎤";
   const color = phase === "listening" ? "bg-alert-700" : phase === "processing" ? "bg-sun-600" : phase === "speaking" ? "bg-leaf-900" : "";
   const micErr = rec.error ?? (micSupport() !== "ok" ? micSupport() : null);

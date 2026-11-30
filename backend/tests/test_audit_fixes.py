@@ -289,3 +289,14 @@ def test_large_recognizer_is_not_started_when_memory_is_short(tmp_path, monkeypa
 def test_low_confidence_transcript_asks_for_confirmation_instead_of_acting():
     from app.voice import asr as asrmod
     assert asrmod.CONFIRM_BELOW_LOGPROB == -0.45
+
+def test_voice_loaded_on_demand_counts_as_ready(client, monkeypatch):
+    from app.config import settings
+    from app.voice import engine
+    monkeypatch.setattr(settings, "tts_preload", "en")
+    monkeypatch.setattr(engine.tts, "available", lambda code: True)
+    monkeypatch.setattr(engine.tts, "state", {})
+    monkeypatch.setattr(engine.tts, "_models", {})
+    tts = client.get("/api/readiness").json()["tts"]
+    assert tts["en"] == "not_started"  # preloaded but not loaded yet: still preparing
+    assert tts["hi"] == "ready" and tts["te"] == "ready"  # loaded on first use

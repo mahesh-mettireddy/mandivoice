@@ -194,7 +194,9 @@ def readiness(conn=Depends(get_conn)) -> dict[str, Any]:
     llm_ok = planner.llm_ready()
     tts_state = {}
     for code in ("en", "hi", "te"):
-        tts_state[code] = tts.state.get(code) or ("ready" if code in tts._models else ("not_started" if tts.available(code) else "missing"))
+        # a voice that is not in TTS_PRELOAD loads on first use, so it counts as ready when its files are present
+        preloaded = code in [c.strip() for c in settings.tts_preload.split(",")]
+        tts_state[code] = tts.state.get(code) or ("ready" if code in tts._models else (("not_started" if preloaded else "ready") if tts.available(code) else "missing"))
     last = conn.execute("SELECT status, retrieved_at FROM market_fetches ORDER BY retrieved_at DESC LIMIT 1").fetchone()
     return {
         "llm": {"state": ("warming" if planner.WARM["state"] == "warming" else "ready") if llm_ok else ("not_started" if (settings.models_dir / "llm").exists() else "missing"),
