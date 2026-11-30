@@ -13,7 +13,7 @@ function save() {
 }
 
 async function waitReady(page: Page) {
-  await expect(page.getByRole("button", { name: /^Ready · Tap and speak/ })).toBeVisible({ timeout: 240_000 });
+  await expect(page.getByRole("button", { name: /^(Ready|సిద్ధం|तैयार) · / })).toBeVisible({ timeout: 240_000 });
 }
 
 async function say(page: Page, text: string) {
@@ -142,8 +142,10 @@ test("typed Telugu seller, typed Hindi buyer: one approval card per step, stock 
     const link = p.getByRole("button", { name: /🧾/ }).first();
     await expect(link).toBeVisible({ timeout: 40_000 });
     await link.click();
-    const body = p.locator("main");
-    await expect(body).toContainText(/6,000/, { timeout: 20_000 });
+    const body = p.locator("#receipt");
+    await expect(body).toBeVisible({ timeout: 20_000 });
+    await expect(body).toContainText(/6,000/);
+    await expect(body).toContainText(/300 kg/);
     receipts[who] = (await body.innerText()).replace(/\n+/g, " | ").slice(0, 400);
   }
 

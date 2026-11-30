@@ -91,17 +91,17 @@ th { color: #17612f; }
     <div class="card">
       <h3>Run and recorded (2026-11-30)</h3>
       <ul>
-        <li>66 backend tests pass, including concurrent approvals and leak checks.</li>
+        <li>112 backend tests and 13 single-worker browser tests passed in the project's recorded runs on 2026-11-30 (docs/TEST_PLAN.md). They include concurrent approvals, phone-number leak checks and a synthetic-microphone price lookup.</li>
         <li>Two-user trade in Docker with the real model: price, listing, offer, counter, approvals, committed receipt, history. Telugu seller, Hindi buyer, typed input.</li>
         <li>Voice round trip in Docker, English, synthetic audio: heard correctly, tool chosen by the model, reply returned.</li>
-        <li>Planner on 35 held-out phrases: 30 correct actions, 33 correct goals.</li>
+        <li>Planner on 35 held-out phrases: 29 to 30 correct actions and 32 to 33 correct goals (native run and Docker run). Guards in code stop a wrong write step.</li>
       </ul>
     </div>
     <div class="card">
       <h3>Not yet done <span class="tag warn">honest status</span></h3>
       <ul>
         <li>No language is marked "verified". That needs recordings from independent speakers.</li>
-        <li>Hindi and Telugu speech recognition was weak on synthetic audio. Typing and browser dictation are the fallback.</li>
+        <li>Hindi and Telugu speech use a larger model that did better on <b>synthetic</b> audio (Hindi 4 of 4, Telugu 4 of 4 usable). No human speaker has tested it, so both stay <b>experimental</b>. Typing is the fallback.</li>
         <li>Nine of twelve target languages are labelled unavailable in the app.</li>
       </ul>
     </div>
@@ -134,7 +134,7 @@ th { color: #17612f; }
     <tr><th style="width:28%">Dependency</th><th>Risk and what we did</th></tr>
     <tr><td>Agmarknet via a public mirror (api.dharun.dev)</td><td>Mirror may change or throttle. Falls back to a local observation cache, then a dated snapshot, then says "unavailable". Government Open Data License - India; attribution on every card.</td></tr>
     <tr><td>Open models (Qwen3, Whisper, Indic Tiny TTS)</td><td>Apache-2.0, MIT, CC-BY-4.0. Pinned revisions with SHA-256 checks. Credits in THIRD_PARTY_NOTICES.md.</td></tr>
-    <tr><td>CPU-only hardware</td><td>On a 4-core laptop the model step took about 4 to 15 s when its prompt cache was warm and 55 to 75 s when it was cold (independent audit, 2026-11-30). The app now warms the model at start and falls back to simple rules after 25 s, and says so.</td></tr>
+    <tr><td>CPU-only hardware</td><td>Measured on one 4-core laptop in a 3.8 GB Docker VM. Six warm typed turns: median 7.5 s, range 6.7 to 14.3 s. An independent retest saw a 23 s model step, and a cold model cache took 55 to 75 s. Hindi and Telugu microphone turns took about a minute. The app warms the model at start, falls back to simple rules after 25 s and says so. Timing varies with CPU and memory.</td></tr>
     <tr><td>Speech quality in Indian languages</td><td>The main technical risk. Mitigated by honest per-language status, typing fallback, and a plan to evaluate larger models.</td></tr>
     <tr><td>Trust and identity</td><td>Voice is not identity. Every commitment needs an authenticated tap. KYC is out of scope.</td></tr>
   </table>

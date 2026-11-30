@@ -25,13 +25,13 @@ Everything below was run on a dev machine (Windows, i5-8250U, 4 cores, 8 GB RAM)
 | Capability | State |
 |---|---|
 | Market prices from Agmarknet (via a public mirror), with source, date and freshness | Works. Falls back to a stored observation cache, then a dated snapshot, then says "unavailable". |
-| Speak or type a goal; the model chooses the next tool, code builds the arguments and checks them | Works (planner: 30 of 35 held-out phrases chose the right action, 33 of 35 the right goal). |
+| Speak or type a goal; the model chooses the next tool, code builds the arguments and checks them | Works (planner on 35 held-out phrases: 29 to 30 right actions, 32 to 33 right goals, native and Docker runs). |
 | Two-user flow: price → draft listing → publish → search → offer → counter → accept → both approve → receipt → history | Ran end to end with the real model, in Telugu and Hindi, text input. |
 | Contact sharing after a trade, bound to the exact number shown | Works, covered by tests. |
 | Visitors can ask prices by voice, rate-limited | Works. |
 | Spoken replies in English, Hindi, Telugu | Works with synthetic round trips. |
 | Docker Compose from a fresh clone | Ran on the dev machine: built, downloaded and checked models, two-user trade committed. |
-| Browser voice test (Playwright, Chrome fake microphone, synthetic English audio) | 3 of 3 passed. |
+| Tests recorded on 2026-11-30 | 112 backend tests and 13 single-worker browser tests (Playwright in Chrome, synthetic English microphone). Details and conditions: `docs/TEST_PLAN.md`. |
 
 ## Languages (honest status)
 

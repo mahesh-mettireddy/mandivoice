@@ -1,6 +1,27 @@
 # MandiVoice independent product acceptance audit
 
-## Executive verdict
+## Follow-up on the rebuilt release candidate
+
+**CONDITIONAL GO for an English-voice demo with typed Hindi and Telugu.** Keep the regional microphone modes experimental and describe the synthetic results as synthetic. Complete the video, deck and evidence gates before final submission. The original score and findings below refer to the earlier build.
+
+| Check | Evidence |
+| --- | --- |
+| Published revision | GitHub HEAD resolved to `23b4cdb`. The live Docker Compose checkout was `5a7c2c1` with both containers healthy and the app at zero restarts. The diff to public HEAD changes the browser runner configuration and test-plan documentation only. The running image commit was not independently attested. |
+| MV-06, layout | Independent browser hit tests passed for all three starter prompts in English at 1280 × 720 and in English, Hindi and Telugu at 320 × 640. The document width matched the viewport in all four checks. These are viewport simulations. |
+| MV-04, price scope | The direct Market lookup for amaranth with Hyderabad entered displayed **All India** and **Showing 30 of 155** in the markets disclosure. This verifies the tested card's scope and count. Spoken geography was not retested. |
+| MV-05, latency | In one independent typed tomato run, the app still showed Thinking and the new Cancel control at 20 s. The result was visible by 27.1 s. Trace showed the local model choosing `get_market_prices` in **23.152 s**, with 2,691 cached prompt tokens and a **2 ms** tool call. The card showed ₹18/kg for three markets and a 29 November report date. This sample does not estimate a median or confirm a fixed upper bound. |
+| Other fixes and suites | Kiro and the repository report 112 backend tests, 13 single-worker browser tests, a successful typed two-user trade, write and speech guards, and synthetic Hindi/Telugu improvement. These fixes and the full suites were not rerun in this follow-up. There is no successful real-speaker regional result on the rebuilt version in this audit. |
+| Submission materials | The checked-in PDF still says 66 tests and roughly 3–6 s planner latency. The script still says about two minutes to readiness, while the test plan reports about 4.5 minutes with models already in the volume for a measured run. A new-volume download can add time. |
+
+**Deadline order**
+
+1. Record the three-minute demo on the warmed, idle stack. Record a real English microphone attempt first, show the actual planner trace, provenance and report date, and then show the Telugu/Hindi trade with typed input. Disclose edits that shorten waiting time. Verify the final YouTube link while signed out.
+2. Have Kiro re-export the deck. In the PDF and script, describe observed performance with its conditions. Suggested slide-5 wording is “112 backend and 13 serial browser tests passed in the project’s run. The independent audit verified an English microphone lookup on the earlier build and spot-checked layout and pricing on the rebuild. Hindi and Telugu speech improved on synthetic audio and awaits human validation on the rebuild.” For latency, use the measured six-turn median with workload and device context plus variability, or omit the exact number. Use “wait for Ready” in the script.
+3. Attach dated Wispr Flow evidence. Refresh the snapshot only if the source is available and output is valid and demonstrably fresher. Review its source, dates, coverage, non-empty result and fallback behavior before committing. Confirm the final links and cutoff in the submission dashboard.
+4. Defer a full latency and memory benchmark until the video, accurate deck and evidence are secured. Use a pre-recording English microphone rehearsal as the immediate go/no-go check.
+
+
+## Original audit verdict
 
 **NO-GO as tested · independent score 65/100.** One controlled English microphone price lookup passed transcription, intent, model-selected tool execution and visible result. Hindi and Telugu microphone price lookups failed before market lookup. The two-party browser transaction passed with typed discovery and browser controls. Prioritize the speech intake guard, intent isolation, market geography and Talk layout before presenting this as a reliable multilingual voice-first demo. Audited 30 November 2026 IST.
 
@@ -118,6 +139,7 @@ The following equal-weight scores are an independent assessment rather than the 
 | Deployment simplicity | 7 | Healthy two-container Compose stack and no mandatory keys by configuration; first run has meaningful download and CPU cost. |
 | Presentation readiness | 3 | Deck and script exist; release evidence and demo timing are unresolved. |
 | **Total** | **65** | **Audit score as tested** |
+
 
 
 
