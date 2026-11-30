@@ -17,7 +17,7 @@ states:
   - {name: Bihar, en: [bihar], hi: [बिहार], te: [బీహార్]}
   - {name: Odisha, en: [odisha, orissa], hi: [ओडिशा, उड़ीसा], te: [ఒడిశా]}
 districts:
-  - {state: Telangana, name: Hyderabad, en: [hyderabad, secunderabad], hi: [हैदराबाद, सिकंदराबाद], te: [హైదరాబాద్, సికింద్రాబాద్, హైదరాబాదు]}
+  - {state: Telangana, name: Hyderabad, en: [hyderabad, secunderabad], hi: [हैदराबाद, हैद्राबाद, सिकंदराबाद], te: [హైదరాబాద్, హైద్రాబాద్, హైద్రబాద్, హైదరాబాదు, సికింద్రాబాద్]}
   - {state: Telangana, name: Ranga Reddy, en: [ranga reddy, rangareddy], hi: [रंगारेड्डी, रंगा रेड्डी], te: [రంగారెడ్డి, రంగా రెడ్డి]}
   - {state: Telangana, name: Medchal Malkajgiri, en: [medchal, malkajgiri], hi: [मेडचल], te: [మేడ్చల్, మల్కాజిగిరి]}
   - {state: Telangana, name: Warangal, en: [warangal], hi: [वारंगल], te: [వరంగల్]}

@@ -14,7 +14,7 @@ Open http://localhost:8000. No API key, no `.env` and no manual model install ar
 
 The first start downloads about 3.6 GB of pinned models (Qwen3-1.7B, Whisper small, Whisper large-v3-turbo for Hindi and Telugu, three Indic voices) from Hugging Face into a Docker volume. Every file is checked against a SHA-256 or git object hash in `models.lock.json`. A progress bar shows in the app. Price questions work as soon as the language model is ready.
 
-Needs: Docker with at least 4 GB of memory for its VM, about 8 GB disk, a CPU (no GPU). With less than about 6 GB, the larger Hindi and Telugu speech model is loaded for each recording and released afterwards, so those recordings take roughly 35 s instead of 20 s. Set `ASR_ROUTES=` (empty) in `.env` to turn the larger model off. A browser microphone needs `localhost` or HTTPS.
+Needs: Docker with at least 4 GB of memory for its VM, about 8 GB disk, a CPU (no GPU). With less than about 6 GB, the larger Hindi and Telugu speech model is loaded for each recording and released afterwards, so those recordings take about a minute instead of about 20 s. Set `ASR_ROUTES=` (empty) in `.env` to turn the larger model off. A browser microphone needs `localhost` or HTTPS.
 
 Optional settings are listed in `.env.example`.
 
@@ -40,8 +40,8 @@ Twelve languages are targeted. **None is marked `verified`**, because verificati
 | Language | Status | Notes |
 |---|---|---|
 | English | experimental | Speech recognition good on synthetic audio. First candidate for verification. |
-| Hindi | experimental | Uses the larger Whisper model. On synthetic audio it heard 4 of 4 phrases correctly (small got the city and number wrong). No human speaker tested. About 20 to 40 s per recording on a laptop CPU. |
-| Telugu | experimental | Uses the larger Whisper model. On synthetic audio 4 of 4 phrases were usable, with some wrong words (small returned looping garbage). No human speaker tested. About 20 to 40 s per recording. |
+| Hindi | experimental | Uses the larger Whisper model. On synthetic audio it heard 4 of 4 phrases correctly (small got the city and number wrong). No human speaker tested. About 20 s per recording with 6 GB or more for Docker, about a minute with 4 GB. |
+| Telugu | experimental | Uses the larger Whisper model. On synthetic audio 4 of 4 phrases were usable, with some wrong words (small returned looping garbage). No human speaker tested. About 20 s per recording with 6 GB or more for Docker, about a minute with 4 GB. |
 | Tamil, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi, Assamese, Urdu | unavailable | Targeted only. |
 
 The app shows each language's status next to its name.
@@ -49,6 +49,7 @@ The app shows each language's status next to its name.
 ## Known limits (2026-11-30)
 
 - **First start:** after the models download, the language model needs about two minutes to read its prompt. The status line says "preparing" until then. Price questions still work through simple rules.
+- **Memory:** Docker Desktop gives its VM half of the machine's RAM by default (3.8 GB on the 8 GB dev machine). On a VM under 6 GB the app runs the large Hindi and Telugu recognizer in a short-lived process so the language model keeps its memory, loads only the English voice at start, and refuses to start the large model if it would not fit.
 - **Speed on a CPU laptop:** with the model warm, one planning step took roughly 4 to 15 s inside Docker on the dev machine. If the model takes more than 25 s the app falls back to rules and says so.
 - **Hindi and Telugu speech:** an independent tester got repeated or cut-off text from the microphone in both, using the small model. Those two languages now use the larger model, which did better on synthetic audio but has not been tested with human speakers. Text that still looks like a loop is rejected and the words go to the edit box. Typing always works.
 - **Independent audit:** an outside tester scored the earlier build 65/100. Findings and fixes: `docs/reviews/ACCEPTANCE_AUDIT.md`.

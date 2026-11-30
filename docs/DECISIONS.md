@@ -128,7 +128,8 @@ Authority: `.kiro/specs/voice-to-deal/design.md`. Each record: context, decision
 ## ADR-022 Larger speech model for Hindi and Telugu (2026-11-30)
 - **Decision:** `ASR_ROUTES=hi=turbo,te=turbo`. English stays on Whisper small. If the larger model is not on disk, the small one answers and the transcript quality guard rejects looping output.
 - **Why:** an independent audit got unusable Hindi and Telugu text from the microphone. On synthetic speech, small returned looping garbage for Telugu and wrong words for Hindi, and turbo returned usable text (MODEL_EVALUATION S-02).
-- **Cost:** +1.6 GB download, about +1.3 GB RAM when loaded, about 21-29 s per clip on the dev CPU. The UI says so while it waits.
+- **Cost:** +1.6 GB download, about +1.3 GB RAM when loaded, about 21-29 s per clip on the dev CPU with memory to spare, about 60 s inside a 3.76 GiB Docker VM. The UI says so while it waits.
+- **Memory handling (found by running it):** loading the large model inside the web process killed the app container in a 3.76 GiB VM, and kept the language model thrashing afterwards. On a machine under 6 GB the large model now runs in a one-shot worker process (`voice/asr_worker.py`) and is not started when less than 1,700 MB is available. The small recognizer and non-English voices load on demand.
 - **Not decided by this evidence:** accuracy on real speakers. Hindi and Telugu remain `experimental`.
 - **Status:** accepted.
 
