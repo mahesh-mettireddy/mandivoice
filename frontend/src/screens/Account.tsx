@@ -33,7 +33,7 @@ export default function Account() {
   };
   const savePhone = async () => {
     setErr(null); setOk(null);
-    try { await api("/api/me", { method: "PATCH", json: phone ? { contact_phone: phone } : { clear_phone: true } }); await refreshMe(); setOk(t("save") + " ✔"); }
+    try { await api("/api/me", { method: "PATCH", json: phone ? { contact_phone: phone } : { clear_phone: true } }); await refreshMe(); setOk(t("save")); }
     catch (e) { setErr(e instanceof ApiError ? e.message : t("error")); }
   };
   const signOut = async () => { try { await api("/api/auth/logout", { method: "POST" }); } catch { /* already out */ } setCsrf(""); await refreshMe(); };

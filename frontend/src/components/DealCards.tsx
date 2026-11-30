@@ -20,7 +20,7 @@ export function ListingCard({ data, onChanged }: { data: any; onChanged?: () => 
       </div>
       <p>{kg(data.quantity_available_g)} · {data.ask_price_paise_per_kg ? `${rupees(data.ask_price_paise_per_kg)} ${t("per_kg")}` : "–"} {data.total_value_paise ? `· ${rupees(data.total_value_paise)}` : ""}</p>
       <p className="text-sm text-soil-700">{data.district}, {data.state}{data.available_until ? ` · until ${data.available_until}` : ""}</p>
-      {data.price_warning?.code === "out_of_band" && <p className="text-sm font-semibold text-alert-700">⚠ {t("price_warning")}</p>}
+      {data.price_warning?.code === "out_of_band" && <p className="text-sm font-semibold text-alert-700">{t("price_warning")}</p>}
       <div className="mt-2 flex flex-wrap gap-2">
         {data.status === "DRAFT" && data.ask_price_paise_per_kg && !(card || queued) && <button className="min-h-12 rounded-xl bg-leaf-700 px-4 font-semibold text-white" onClick={propose}>{t("approve_publish")}…</button>}
         {(data.status === "DRAFT" || data.status === "PUBLISHED") && <button className="min-h-12 rounded-xl border border-soil-700 px-4" onClick={close}>{t("close")}</button>}

@@ -51,7 +51,7 @@ test("English microphone price lookup: transcript, price, place, date, source, t
   const text = (await card.innerText()).replace(/\n+/g, " | ");
   expect(text).toMatch(/₹\s?\d/);
   expect(text).toMatch(/Hyderabad/);
-  expect(text).toMatch(/\d{4}-\d{2}-\d{2}/);
+  expect(text).toMatch(/Reported[\s|]+\d{1,2}\s+\w{3}/);
   expect(text).toMatch(/Agmarknet/i);
   expect(text).toMatch(/not buyer offers/i);
   await page.getByRole("button", { name: "Show steps" }).first().click();
@@ -94,7 +94,7 @@ test("typed Telugu seller, typed Hindi buyer: one approval card per step, stock 
   await expect(sCard).toHaveCount(1);
   mark("seller_turn_to_publish_card", t);
   const publishText = (await sCard.first().innerText()).replace(/\n+/g, " | ");
-  await sCard.getByRole("button", { name: /✔/ }).click();
+  await sCard.getByTestId("approve").click();
   await expect(sCard.first()).toHaveAttribute("data-status", "EXECUTED", { timeout: 30_000 });
 
   // buyer (Hindi, typed): find sellers for 300 kg
@@ -113,33 +113,33 @@ test("typed Telugu seller, typed Hindi buyer: one approval card per step, stock 
   const bCard = buyer.page.getByTestId("approval-card");
   await expect(bCard).toHaveCount(1, { timeout: 30_000 });
   const offerText = (await bCard.first().innerText()).replace(/\n+/g, " | ");
-  await bCard.getByRole("button", { name: /✔/ }).click();
+  await bCard.getByTestId("approve").click();
   await expect(bCard.first()).toHaveAttribute("data-status", "EXECUTED", { timeout: 30_000 });
 
   // seller: Deals inbox shows the offer; accepting creates exactly one approval card
   await nav(seller.page, 2).click();
   await expect(seller.page.getByTestId("offer-accept")).toBeVisible({ timeout: 40_000 });
   await seller.page.getByTestId("offer-accept").click();
-  const sTop = seller.page.getByTestId("approval-card");
+  const sTop = seller.page.getByTestId("approval-card").filter({ visible: true });
   await expect(sTop.first()).toBeVisible({ timeout: 30_000 });
   await seller.page.waitForTimeout(1500);
   await expect(sTop, "one approval card, not a copy in the row and one at the top").toHaveCount(1);
   const tradeText = (await sTop.first().innerText()).replace(/\n+/g, " | ");
-  await sTop.getByRole("button", { name: /✔/ }).click();
+  await sTop.getByTestId("approve").click();
   await expect(seller.page.getByTestId("trade-card").first()).toBeVisible({ timeout: 30_000 });
 
   // buyer: Deals shows the pending trade with one action, approves identical terms, deal commits
   await nav(buyer.page, 2).click();
   await expect(buyer.page.getByTestId("trade-approve")).toBeVisible({ timeout: 40_000 });
-  await expect(buyer.page.getByTestId("approval-card")).toHaveCount(0);
+  await expect(buyer.page.getByTestId("approval-card").filter({ visible: true })).toHaveCount(0);
   await buyer.page.getByTestId("trade-approve").click();
-  await expect(buyer.page.getByTestId("trade-card").filter({ has: buyer.page.getByRole("button", { name: /🧾/ }) }).first()).toBeVisible({ timeout: 40_000 });
+  await expect(buyer.page.getByTestId("trade-card").filter({ has: buyer.page.getByTestId("receipt-link") }).first()).toBeVisible({ timeout: 40_000 });
 
   // both open the receipt
   const receipts: Record<string, string> = {};
   for (const [who, p] of [["buyer", buyer.page], ["seller", seller.page]] as const) {
     if (who === "seller") { await nav(p, 2).click(); }
-    const link = p.getByRole("button", { name: /🧾/ }).first();
+    const link = p.getByTestId("receipt-link").first();
     await expect(link).toBeVisible({ timeout: 40_000 });
     await link.click();
     const body = p.locator("#receipt");
@@ -151,8 +151,8 @@ test("typed Telugu seller, typed Hindi buyer: one approval card per step, stock 
 
   // stock change on the seller's listing: 500 kg -> 200 kg
   await nav(seller.page, 2).click();
-  await expect(seller.page.getByTestId("my-listing").first()).toContainText(/200 kg/, { timeout: 30_000 });
-  const stock = (await seller.page.getByTestId("my-listing").first().innerText()).replace(/\n+/g, " | ");
+  await expect(seller.page.getByTestId("my-listing").filter({ visible: true }).first()).toContainText(/200 kg/, { timeout: 30_000 });
+  const stock = (await seller.page.getByTestId("my-listing").filter({ visible: true }).first().innerText()).replace(/\n+/g, " | ");
 
   // Deals > Find sellers shows a listing reference too (a second buyer view of the same listing)
   await nav(buyer.page, 2).click();

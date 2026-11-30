@@ -1,62 +1,125 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { rupees, useApp } from "../ctx";
+import { ui } from "../i18n_ui";
 
+/** Counts up to the value once, so the price lands with a small motion. Respects reduced motion. */
+function useCountUp(target: number | null, ms = 650): number | null {
+  const [v, setV] = useState<number | null>(target == null ? null : 0);
+  useEffect(() => {
+    if (target == null) { setV(null); return; }
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { setV(target); return; }
+    let raf = 0;
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / ms);
+      setV(Math.round(target * (1 - Math.pow(1 - k, 3))));
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [target, ms]);
+  return v;
+}
+
+function daysOld(iso: string | undefined): number | null {
+  if (!iso) return null;
+  const d = new Date(iso + "T00:00:00");
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.max(0, Math.round((today.getTime() - d.getTime()) / 86_400_000));
+}
+
+function niceDate(iso: string | undefined, lang: string): string {
+  if (!iso) return "–";
+  try { return new Date(iso + "T00:00:00").toLocaleDateString(lang === "en" ? "en-IN" : `${lang}-IN`, { day: "numeric", month: "short" }); } catch { return iso; }
+}
+
+/** The price ticket: crop and place, the middle reported price, the range across markets, freshness and source. */
 export default function MarketCard({ data }: { data: any }) {
-  const { t } = useApp();
+  const { t, lang } = useApp();
+  const u = (k: Parameters<typeof ui>[1]) => ui(lang, k);
   const [open, setOpen] = useState(false);
+  const [why, setWhy] = useState(false);
   const st = data.stats ?? {};
   const median: number | null = data.median_paise_per_kg ?? null;
+  const shownMedian = useCountUp(median);
   const fresh: string = data.freshness;
-  const freshLabel = fresh === "today" ? t("fresh_today") : fresh === "recent" ? t("fresh_recent") : t("fresh_historical");
-  const freshIcon = fresh === "today" ? "●" : fresh === "recent" ? "◐" : "○";
+  const age = daysOld(data.latest_obs_date);
+  const ageText = age === 0 ? u("today_word") : age == null ? "" : `${age} ${age === 1 ? u("day_old") : u("days_old")}`;
   const prov = data.provenance ?? {};
-  const shown: number = data.records?.length ?? 0;
+  const records: any[] = data.records ?? [];
+  const shown = records.length;
   const total: number = data.n_total ?? shown;
+  const lo: number | null = st.min_paise_per_kg ?? (records.length ? Math.min(...records.map((r) => r.modal_paise_per_kg)) : null);
+  const hi: number | null = st.max_paise_per_kg ?? (records.length ? Math.max(...records.map((r) => r.modal_paise_per_kg)) : null);
+  const span = lo != null && hi != null && hi > lo ? hi - lo : 0;
+  const midPct = span && median != null ? Math.min(100, Math.max(0, ((median - (lo ?? 0)) / span) * 100)) : 50;
+  const maxRec = Math.max(1, ...records.map((r) => r.modal_paise_per_kg ?? 0));
+  const place = data.scope === "all_india" ? t("scope_all_india") : data.place;
+
   return (
-    <article className="card p-4" aria-label={`${data.commodity_local} ${t("tab_market")}`}>
-      <header className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-xl font-bold text-leaf-900">
-          {data.commodity_local}
-          {data.commodity_local !== data.commodity && <span lang="en" className="ml-2 text-sm font-normal text-soil-700"><span className="sr-only"> / </span>({data.commodity})</span>}
-        </h3>
-        <span className={`rounded-full px-3 py-1 text-sm font-semibold ${fresh === "today" ? "bg-leaf-100 text-leaf-900" : fresh === "recent" ? "bg-amber-100 text-sun-600" : "bg-red-100 text-alert-700"}`}>
-          <span aria-hidden="true">{freshIcon} </span>{freshLabel} · {data.latest_obs_date}
-        </span>
-      </header>
-      {data.scope && <p className="text-sm font-semibold text-soil-700" data-testid="scope">{data.scope === "all_india" ? t("scope_all_india") : data.place}</p>}
-      <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-        <div className="col-span-3 rounded-xl bg-leaf-50 p-3">
-          <div className="text-sm text-leaf-700">{t("middle")} · {t("per_kg")}</div>
-          <div className="text-4xl font-bold text-leaf-900">{rupees(median)}</div>
-          {median != null && <div className="text-sm text-soil-700">{rupees(median * 100)} {t("per_quintal")}</div>}
+    <article className="ticket price-ticket" aria-label={`${data.commodity_local} ${t("tab_market")}`}>
+      <div className="ticket-top">
+        <div className="min-w-0">
+          <p className="ticket-kicker">{u("ticket_label")}</p>
+          <h3 className="ticket-title">
+            {data.commodity_local}
+            {data.commodity_local !== data.commodity && <span lang="en" className="ticket-title-en"><span className="sr-only"> / </span>{data.commodity}</span>}
+          </h3>
+          {data.scope && <p className="ticket-place" data-testid="scope"><span aria-hidden="true">◉</span> {place}</p>}
         </div>
-        {!st.identical_prices && st.min_paise_per_kg != null && (
-          <>
-            <div className="rounded-xl bg-soil-100 p-2"><div className="text-xs">{t("lowest")}</div><div className="font-semibold">{rupees(st.min_paise_per_kg)}</div></div>
-            <div className="rounded-xl bg-soil-100 p-2"><div className="text-xs">{t("highest")}</div><div className="font-semibold">{rupees(st.max_paise_per_kg)}</div></div>
-          </>
-        )}
-        <div className="rounded-xl bg-soil-100 p-2"><div className="text-xs">{t("markets")}</div><div className="font-semibold">{data.n_markets}</div></div>
+        <span className="fresh-badge" data-fresh={fresh}>
+          <span className="fresh-dot" aria-hidden="true" />
+          {fresh === "today" ? t("fresh_today") : fresh === "recent" ? t("fresh_recent") : t("fresh_historical")}
+        </span>
       </div>
-      <button className="mt-3 min-h-12 w-full rounded-xl border border-leaf-600 px-4 text-leaf-700" onClick={() => setOpen(!open)} aria-expanded={open}>
-        {t("all_markets")} {total > shown ? `· ${t("showing_n_of")} ${shown} ${t("of_total")} ${total}` : `(${shown})`} {open ? "▲" : "▼"}
+
+      <div className="ticket-price">
+        <span className="price-big">{rupees(shownMedian)}</span>
+        <span className="price-unit">{u("per_kg_short")}</span>
+      </div>
+      {median != null && <p className="price-sub">{rupees(median * 100)} {u("per_q")} · {u("range_mid")} {t("price").toLowerCase()}</p>}
+
+      {span > 0 && lo != null && hi != null && (
+        <div className="range" aria-label={`${u("range_low")} ${rupees(lo)}, ${u("range_high")} ${rupees(hi)}`}>
+          <div className="range-track"><span className="range-fill" /><span className="range-mark" style={{ left: `${midPct}%` }} /></div>
+          <div className="range-labels"><span>{u("range_low")} <b>{rupees(lo)}</b></span><span>{u("range_high")} <b>{rupees(hi)}</b></span></div>
+        </div>
+      )}
+
+      <div className="ticket-facts">
+        <span className="fact"><b>{u("reported")}</b> {niceDate(data.latest_obs_date, lang)}{ageText && ` · ${ageText}`}</span>
+        <span className="fact"><b>{data.n_markets}</b> {u("markets_n")}</span>
+        <button className="source-chip" onClick={() => setWhy(!why)} aria-expanded={why}>{u("source_chip")}</button>
+      </div>
+
+      {why && (
+        <div className="provenance fade-in">
+          <p className="provenance-title">{u("provenance")}</p>
+          <p>{t("source")}: {prov.source}</p>
+          <p>{t("licence")}: {prov.licence}</p>
+          <p>{t("retrieved")}: {prov.retrieved_at ? new Date(prov.retrieved_at).toLocaleString(lang === "en" ? "en-IN" : `${lang}-IN`) : "–"} ({prov.origin})</p>
+          <p>{prov.attribution}</p>
+        </div>
+      )}
+
+      <div className="ticket-perforation" aria-hidden="true" />
+      <button className="ticket-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <span>{t("all_markets")} {total > shown ? `· ${t("showing_n_of")} ${shown} ${t("of_total")} ${total}` : `(${shown})`}</span>
+        <svg aria-hidden="true" className="chev" data-open={open ? "1" : undefined} viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
       </button>
       {open && (
-        <ul className="mt-2 divide-y divide-soil-100 text-sm">
-          {(data.records ?? []).map((r: any, i: number) => (
-            <li key={i} className="flex justify-between gap-2 py-2">
-              <span>{r.market}<span className="block text-xs text-soil-700">{r.district}, {r.state} · {r.variety} {r.grade}</span></span>
-              <span className="whitespace-nowrap font-semibold">{rupees(r.modal_paise_per_kg)}</span>
+        <ul className="market-list">
+          {records.map((r, i) => (
+            <li key={i} style={{ animationDelay: `${Math.min(i, 12) * 30}ms` }}>
+              <span className="min-w-0"><span className="market-name">{r.market}</span><small>{r.district}, {r.state}{r.variety ? ` · ${r.variety}` : ""}</small></span>
+              <span className="market-bar" aria-hidden="true"><span style={{ width: `${Math.round((100 * (r.modal_paise_per_kg ?? 0)) / maxRec)}%` }} /></span>
+              <span className="market-price">{rupees(r.modal_paise_per_kg)}</span>
             </li>
           ))}
         </ul>
       )}
-      <footer className="mt-3 border-t border-soil-100 pt-2 text-xs text-soil-700">
-        <p className="font-semibold">{t("reference_note")}</p>
-        <p>{t("source")}: {prov.source} · {t("licence")}: {prov.licence}</p>
-        <p>{t("retrieved")}: {prov.retrieved_at} ({prov.origin})</p>
-        <p>{prov.attribution}</p>
-      </footer>
+      <p className="ticket-note">{t("reference_note")}</p>
     </article>
   );
 }

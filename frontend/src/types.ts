@@ -7,7 +7,7 @@ export interface TurnOut {
   confirm_numbers: string[]; language_status: string; ui_catalog: boolean; llm_available: boolean;
 }
 export interface ChatMsg {
-  id: string; role: "user" | "assistant"; text: string; cards?: Card[]; hasSpeech?: boolean; turn?: { planner: PlannerStep[]; trace: TraceRow[] };
+  id: string; role: "user" | "assistant"; text: string; cards?: Card[]; hasSpeech?: boolean; turn?: { planner: PlannerStep[]; trace: TraceRow[]; voice?: boolean };
   source?: "voice" | "text"; confirm?: string[]; lang?: string;
 }
 export interface LangInfo { code: string; name_en: string; name_native: string; status: string; ui_catalog: boolean; tts_dir: string | null }

@@ -5,6 +5,7 @@ import { EmptyMarketCard, ListingCard, MatchCard, Stepper } from "../components/
 import { OfferFromMe, OfferToMe, TradeCard } from "../components/InboxCards";
 import { DealsHostCtx } from "../components/useApprovalSlot";
 import { useApp } from "../ctx";
+import { ui } from "../i18n_ui";
 
 interface Crop { name: string; en: string; hi: string; te: string }
 
@@ -28,7 +29,7 @@ function SellForm({ onChanged }: { onChanged: () => void }) {
   };
   return (
     <details className="rounded-2xl bg-white p-3 shadow-sm">
-      <summary className="min-h-12 cursor-pointer py-2 text-lg font-bold">🌾 {t("my_listings")} +</summary>
+      <summary className="min-h-12 cursor-pointer py-2 text-lg font-bold">{t("my_listings")} +</summary>
       <div className="space-y-2">
         <label className="block text-sm font-semibold">{t("commodity")}
           <select className="mt-1 min-h-12 w-full rounded-xl border border-leaf-600 bg-white px-2" value={crop} onChange={(e) => setCrop(e.target.value)}>
@@ -60,7 +61,7 @@ function BuyForm() {
   };
   return (
     <details className="rounded-2xl bg-white p-3 shadow-sm" data-testid="find-sellers">
-      <summary className="min-h-12 cursor-pointer py-2 text-lg font-bold">🛒 {t("browse")} +</summary>
+      <summary className="min-h-12 cursor-pointer py-2 text-lg font-bold">{t("browse")} +</summary>
       <div className="space-y-2">
         <select aria-label={t("commodity")} className="min-h-12 w-full rounded-xl border border-leaf-600 bg-white px-2" value={crop} onChange={(e) => setCrop(e.target.value)}>
           {crops.map((c) => <option key={c.name} value={c.name}>{(c as any)[lang] || c.en} ({c.name})</option>)}</select>
@@ -76,7 +77,7 @@ function BuyForm() {
 }
 
 export default function Deals() {
-  const { t, me, inbox, refreshInbox, go } = useApp();
+  const { t, lang, me, inbox, refreshInbox, go } = useApp();
   const [mine, setMine] = useState<any>({ listings: [], requirements: [] });
   const [help, setHelp] = useState(() => localStorage.getItem("mv_help") !== "0");
   const loadMine = async () => { try { setMine(await api<any>("/api/listings/mine")); } catch { /* signed out */ } };
@@ -87,9 +88,21 @@ export default function Deals() {
 
   if (!me.authenticated) {
     return (
-      <section className="mx-auto max-w-3xl space-y-3 px-3 py-6 text-center">
-        <p className="text-lg">{t("tagline")}</p>
-        <button className="min-h-14 rounded-xl bg-leaf-700 px-6 text-lg font-bold text-white" onClick={() => go("account")}>{t("sign_in")} / {t("register")}</button>
+      <section className="explain">
+        <div className="explain-hero">
+          <h2>{ui(lang, "explain_title")}</h2>
+          <p>{ui(lang, "explain_sub")}</p>
+          <button className="cta mt-4" onClick={() => go("account")}>{t("sign_in")} / {t("register")}</button>
+        </div>
+        <div className="explain-steps">
+          {([["ex_list", "ex_list_d"], ["ex_match", "ex_match_d"], ["ex_offer", "ex_offer_d"], ["ex_both", "ex_both_d"], ["ex_receipt", "ex_receipt_d"]] as const).map(([k, d], i) => (
+            <div key={k} className="explain-step" data-key={k === "ex_both" ? "1" : undefined} style={{ animationDelay: `${80 + i * 70}ms` }}>
+              <span className="n">{i + 1}</span>
+              <b>{ui(lang, k)}</b>
+              <small>{ui(lang, d)}</small>
+            </div>
+          ))}
+        </div>
       </section>
     );
   }

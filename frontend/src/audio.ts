@@ -19,6 +19,30 @@ export function useRecorder(maxSeconds: number, onDone: (blob: Blob) => void) {
   const generation = useRef(0);
   const timer = useRef<number | undefined>(undefined);
   const stream = useRef<MediaStream | null>(null);
+  // live input level 0..1 for the voice visual (Web Audio analyser on the same stream; nothing is kept)
+  const level = useRef(0);
+  const meter = useRef<{ ctx: AudioContext; raf: number } | null>(null);
+  const stopMeter = useCallback(() => {
+    if (meter.current) { cancelAnimationFrame(meter.current.raf); void meter.current.ctx.close().catch(() => undefined); meter.current = null; }
+    level.current = 0;
+  }, []);
+  const startMeter = useCallback((st: MediaStream) => {
+    try {
+      const ctx = new AudioContext();
+      const an = ctx.createAnalyser();
+      an.fftSize = 512;
+      ctx.createMediaStreamSource(st).connect(an);
+      const buf = new Uint8Array(an.fftSize);
+      const tick = () => {
+        an.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+        level.current = level.current * 0.6 + Math.min(1, Math.sqrt(sum / buf.length) * 4) * 0.4;
+        if (meter.current) meter.current.raf = requestAnimationFrame(tick);
+      };
+      meter.current = { ctx, raf: requestAnimationFrame(tick) };
+    } catch { /* the visual keeps its idle animation */ }
+  }, []);
 
   const stop = useCallback(() => {
     window.clearTimeout(timer.current);
@@ -32,8 +56,9 @@ export function useRecorder(maxSeconds: number, onDone: (blob: Blob) => void) {
     rec.current = null;
     stream.current?.getTracks().forEach((track) => track.stop());
     stream.current = null;
+    stopMeter();
     setRecording(false);
-  }, []);
+  }, [stopMeter]);
 
   const start = useCallback(async () => {
     if (opening.current || rec.current) return;
@@ -54,6 +79,7 @@ export function useRecorder(maxSeconds: number, onDone: (blob: Blob) => void) {
       mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
       mr.onstop = () => {
         st.getTracks().forEach((t) => t.stop());
+        stopMeter();
         if (current !== generation.current) return;
         window.clearTimeout(timer.current);
         rec.current = null;
@@ -63,6 +89,7 @@ export function useRecorder(maxSeconds: number, onDone: (blob: Blob) => void) {
         if (blob.size > 0) onDone(blob);
       };
       rec.current = mr;
+      startMeter(st);
       mr.start();
       setRecording(true);
       setError(null);
@@ -75,10 +102,10 @@ export function useRecorder(maxSeconds: number, onDone: (blob: Blob) => void) {
     } finally {
       opening.current = false;
     }
-  }, [discard, maxSeconds, onDone, stop]);
+  }, [discard, maxSeconds, onDone, stop, startMeter, stopMeter]);
 
   useEffect(() => discard, [discard]);
-  return { recording, error, start, stop, discard };
+  return { recording, error, start, stop, discard, level };
 }
 
 type SpeechItem = { id: string; text: string; lang?: string };

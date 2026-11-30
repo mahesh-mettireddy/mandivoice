@@ -82,7 +82,7 @@ export default function App() {
       <div className="app-shell">
         <header className="app-header">
           <div className="header-inner">
-            <h1 className="brand"><span className="brand-mark"><Icon name="brand" /></span>{ctx.t("app")}</h1>
+            <h1 className="brand"><span className="brand-mark"><Icon name="brand" /></span><span>{ctx.t("app")}</span><span className="brand-tag">Voice-to-Deal</span></h1>
             <LanguagePicker />
           </div>
         </header>

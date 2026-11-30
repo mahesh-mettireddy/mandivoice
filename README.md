@@ -79,7 +79,7 @@ The agent handles each turn in four steps:
 3. **Code builds the arguments.** Crop, quantity, price and place come from the user's own words and from the database. The validator checks them, and an explicit-intent check refuses any write step the current words do not ask for.
 4. **Write steps** (publish, offer, counteroffer, accept, cancel) create an approval card. Nothing is written until the signed-in user taps Approve.
 
-While a turn runs, Talk shows live progress (planning, then which tool started and finished). Progress events carry no prompts or arguments.
+While a turn runs, Talk shows the agent's steps live (heard, understood, checked, ran, answered), then keeps them under each answer with the real timings. Progress events carry no prompts or arguments.
 
 **Stack:** React 19, TypeScript 5, Vite 8 and Tailwind 4 for the frontend. Python 3.11, FastAPI and Pydantic v2 for the backend, with SQLite. Speech uses faster-whisper 1.2 (CTranslate2) and ONNX Runtime. The language model runs on llama.cpp server `v1.1.0`, pinned by image digest, using Qwen3-1.7B. Exact versions are in `backend/uv.lock` and `frontend/package-lock.json`. Specs: `.kiro/specs/voice-to-deal/`.
 

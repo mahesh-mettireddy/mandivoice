@@ -77,12 +77,12 @@ export function TradeCard({ v, onChanged }: { v: any; onChanged: () => void }) {
       )}
       {v.status === "PENDING" && !v.approved_by_me && (
         <div className="mt-2 grid grid-cols-2 gap-2">
-          <button data-testid="trade-approve" disabled={busy} className="min-h-14 rounded-xl bg-leaf-700 text-lg font-bold text-white" onClick={() => act("approve", { terms_hash: v.terms_hash, share_contact: share, shown_phone_hash: share ? v.my_phone_hash : null })}>✔ {t("approve")}</button>
-          <button disabled={busy} className="min-h-14 rounded-xl border-2 border-alert-700 text-lg font-bold text-alert-700" onClick={() => act("reject")}>✖ {t("reject")}</button>
+          <button data-testid="trade-approve" disabled={busy} className="min-h-14 rounded-xl bg-leaf-700 text-lg font-bold text-white" onClick={() => act("approve", { terms_hash: v.terms_hash, share_contact: share, shown_phone_hash: share ? v.my_phone_hash : null })}>{t("approve")}</button>
+          <button disabled={busy} className="min-h-14 rounded-xl border-2 border-alert-700 text-lg font-bold text-alert-700" onClick={() => act("reject")}>{t("reject")}</button>
         </div>
       )}
       {v.status === "PENDING" && v.approved_by_me && <p className="mt-2 font-semibold">⏳ {t("waiting_other")} <button className="ml-2 min-h-12 underline" onClick={() => act("cancel")}>{t("cancel_trade")}</button></p>}
-      {v.status === "COMMITTED" && <div className="mt-2 space-y-1"><p className="font-semibold text-leaf-900">✔ {t("deal_done_view")}</p>{v.receipt_id && <ReceiptLink data={{ receipt_id: v.receipt_id, receipt_no: v.receipt_no }} />}</div>}
+      {v.status === "COMMITTED" && <div className="mt-2 space-y-1"><p className="font-semibold text-leaf-900">{t("deal_done_view")}</p>{v.receipt_id && <ReceiptLink data={{ receipt_id: v.receipt_id, receipt_no: v.receipt_no }} />}</div>}
       {(v.status === "CANCELLED" || v.status === "EXPIRED") && <p className="mt-2 text-alert-700">{v.status}: {v.cancel_reason}</p>}
       {msg && <p className="text-alert-700" role="alert">{msg}</p>}
     </article>

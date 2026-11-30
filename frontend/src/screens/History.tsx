@@ -23,11 +23,11 @@ export function ReceiptView({ id, onClose }: { id: string; onClose: () => void }
         <dt>{t("seller")}</dt><dd>@{tm.seller_handle}</dd><dt>{t("buyer")}</dt><dd>@{tm.buyer_handle}</dd>
         <dt>{t("trade")}</dt><dd>{r.counterparty.display_name} (@{r.counterparty.handle}) · {r.counterparty.district}</dd>
       </dl>
-      <p className="mt-2 rounded-xl bg-leaf-50 p-2">{r.counterparty_phone ? <>📞 {t("contact_shared")} {r.counterparty.display_name}: <b>{r.counterparty_phone}</b><br /><span className="text-xs">{r.unverified_note}</span></> : t("contact_none")}</p>
+      <p className="mt-2 rounded-xl bg-leaf-50 p-2">{r.counterparty_phone ? <>{t("contact_shared")} {r.counterparty.display_name}: <b>{r.counterparty_phone}</b><br /><span className="text-xs">{r.unverified_note}</span></> : t("contact_none")}</p>
       <p className="mt-2 text-xs text-soil-700">{r.disclaimer}</p>
       <p className="break-all text-[10px] text-soil-700">hash {r.terms_hash}</p>
       <div className="mt-3 flex gap-2 print:hidden">
-        <button className="min-h-12 rounded-xl bg-leaf-700 px-4 font-semibold text-white" onClick={() => window.print()}>🖨 {t("print")}</button>
+        <button className="min-h-12 rounded-xl bg-leaf-700 px-4 font-semibold text-white" onClick={() => window.print()}>{t("print")}</button>
         <button className="min-h-12 rounded-xl border border-leaf-600 px-4" onClick={onClose}>{t("close")}</button>
       </div>
     </article>

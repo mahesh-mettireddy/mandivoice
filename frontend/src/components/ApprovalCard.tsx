@@ -2,10 +2,25 @@ import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api";
 import { usePlayer } from "../audio";
 import { kg, rupees, useApp } from "../ctx";
+import { ui } from "../i18n_ui";
+
+function Seal({ label, on }: { label: string; on: boolean }) {
+  return (
+    <span className="seal" data-on={on ? "1" : undefined}>
+      <span className="seal-ring" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          {on ? <path d="M5 12.5l4.2 4.2L19 7" /> : <><rect x="5" y="10" width="14" height="10" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></>}
+        </svg>
+      </span>
+      <span className="seal-label">{label}</span>
+    </span>
+  );
+}
 
 /** The approval card is the only place a gated action is confirmed: exact terms, one explicit tap (R-UI-03.3, R-AGT-06). */
 export default function ApprovalCard({ card, onDone }: { card: any; onDone?: (out: any) => void }) {
   const { t, lang } = useApp();
+  const u = (k: Parameters<typeof ui>[1]) => ui(lang, k);
   const pid = card.data.pending_id;
   const [d, setD] = useState<any>(card.data);
   const [ack, setAck] = useState(false);
@@ -21,6 +36,8 @@ export default function ApprovalCard({ card, onDone }: { card: any; onDone?: (ou
   const warn = d.warning?.code === "out_of_band";
   const noRef = d.warning?.code === "no_reference";
   const status: string = result ? "EXECUTED" : d.status;
+  const terms = s.kind === "trade" ? s.terms : s;
+  const fingerprint = String(d.args_hash ?? "").slice(0, 8).toUpperCase();
 
   const readAloud = useCallback(async () => {
     if (player.speaking) { player.stop(); return; }
@@ -41,66 +58,74 @@ export default function ApprovalCard({ card, onDone }: { card: any; onDone?: (ou
       onDone?.(out);
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "";
-      setMsg(code === "TERMS_CHANGED" ? "⚠ The terms changed. Please ask again to see the new terms."
-        : code === "CONTACT_CHANGED" ? "⚠ Your phone number changed. Tick the box again to share the number now shown."
-        : code === "PRECONDITION_FAILED" ? "⚠ " + (e as ApiError).message : code === "EXPIRED" ? "⚠ This approval expired. Ask again." : t("error"));
+      setMsg(code === "TERMS_CHANGED" ? "The terms changed. Please ask again to see the new terms."
+        : code === "CONTACT_CHANGED" ? "Your phone number changed. Tick the box again to share the number now shown."
+        : code === "PRECONDITION_FAILED" ? (e as ApiError).message : code === "EXPIRED" ? "This approval expired. Ask again." : t("error"));
       if (code === "CONTACT_CHANGED") { const cur = (e as ApiError).extra as any; setD({ ...d, contact: { ...d.contact, phone: cur.current_phone, phone_hash: cur.current_hash } }); setShare(false); }
     } finally { setBusy(false); }
   };
 
+  const title = s.kind === "listing" ? t("approve_publish") : s.kind === "offer" ? (s.counter ? t("counter") : t("new_offer")) : s.kind === "trade" ? t("trade") : s.kind === "requirement" ? t("my_requirements") : t("approval_title");
+
   return (
-    <article className="rounded-2xl border-2 border-sun-500 bg-white p-4 shadow" aria-label={t("approval_title")} data-testid="approval-card" data-status={status}>
-      <h3 className="text-lg font-bold text-leaf-900">✋ {t("approval_title")}</h3>
-      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-base">
-        {s.kind === "listing" && <>
-          <dt>{t("commodity")}</dt><dd className="font-semibold">{s.commodity}{s.variety ? ` (${s.variety})` : ""}</dd>
-          <dt>{t("qty")}</dt><dd className="font-semibold">{kg(s.quantity_g)}</dd>
-          <dt>{t("price")}</dt><dd className="font-semibold">{rupees(s.price_paise_per_kg)} {t("per_kg")}</dd>
-          <dt>{t("total")}</dt><dd className="text-xl font-bold">{rupees(s.total_paise)}</dd>
-          <dt>{t("place")}</dt><dd>{s.district}, {s.state}</dd>
-        </>}
-        {s.kind === "requirement" && <>
-          <dt>{t("commodity")}</dt><dd className="font-semibold">{s.commodity}</dd><dt>{t("qty")}</dt><dd className="font-semibold">{kg(s.quantity_g)}</dd>
-        </>}
-        {s.kind === "offer" && <>
-          <dt>{t("commodity")}</dt><dd className="font-semibold">{s.commodity}</dd>
-          <dt>{t("qty")}</dt><dd className="font-semibold">{kg(s.quantity_g)}</dd>
-          <dt>{t("price")}</dt><dd className="font-semibold">{rupees(s.price_paise_per_kg)} {t("per_kg")}</dd>
-          <dt>{t("total")}</dt><dd className="text-xl font-bold">{rupees(s.total_paise)}</dd>
-          <dt>{s.counter ? t("counter") : t("new_offer")}</dt><dd>→ {s.to?.display_name} (@{s.to?.handle})</dd>
-        </>}
-        {s.kind === "trade" && <>
-          <dt>{t("commodity")}</dt><dd className="font-semibold">{s.terms.commodity}</dd>
-          <dt>{t("qty")}</dt><dd className="font-semibold">{kg(s.terms.quantity_g)}</dd>
-          <dt>{t("price")}</dt><dd className="font-semibold">{rupees(s.terms.price_paise_per_kg)} {t("per_kg")}</dd>
-          <dt>{t("total")}</dt><dd className="text-xl font-bold">{rupees(s.terms.total_paise)}</dd>
-          <dt>{t("seller")}</dt><dd>@{s.terms.seller_handle}</dd><dt>{t("buyer")}</dt><dd>@{s.terms.buyer_handle}</dd>
-          <dt>{t("trade")}</dt><dd>{s.counterparty.display_name} (@{s.counterparty.handle}) · {s.counterparty.district}</dd>
-        </>}
-      </dl>
-      {s.kind === "trade" && <p className="mt-1 text-xs text-soil-700">{t("no_payment")}</p>}
-      {warn && <p className="mt-2 rounded-xl bg-red-50 p-2 font-semibold text-alert-700" role="alert">⚠ {t("price_warning")} ({rupees(d.warning.reference_paise_per_kg)} {t("per_kg")})</p>}
-      {noRef && <p className="mt-2 rounded-xl bg-amber-50 p-2 text-sun-600">{t("no_reference")}</p>}
-      {warn && status === "PENDING" && (
-        <label className="mt-2 flex min-h-12 items-center gap-3"><input type="checkbox" className="h-6 w-6" checked={ack} onChange={(e) => setAck(e.target.checked)} />{t("needs_ack")}</label>
-      )}
-      {s.kind === "trade" && d.contact?.has_phone && status === "PENDING" && (
-        <label className="mt-2 flex min-h-12 items-start gap-3 rounded-xl bg-leaf-50 p-2">
-          <input type="checkbox" className="mt-1 h-6 w-6" checked={share} onChange={(e) => setShare(e.target.checked)} />
-          <span>{t("share_phone")}: <b>{d.contact.phone}</b><br /><span className="text-xs text-soil-700">{t("note_unverified")}</span></span>
-        </label>
-      )}
-      {status === "PENDING" && (
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <button disabled={busy || (warn && !ack)} onClick={() => decide("approve")} className="min-h-14 rounded-xl bg-leaf-700 text-lg font-bold text-white disabled:opacity-50">✔ {t("approve")}</button>
-          <button disabled={busy} onClick={() => decide("reject")} className="min-h-14 rounded-xl border-2 border-alert-700 text-lg font-bold text-alert-700 disabled:opacity-50">✖ {t("reject")}</button>
-          <button onClick={readAloud} className="col-span-2 min-h-12 rounded-xl border border-leaf-600 text-leaf-700">🔊 {t("speak")}</button>
+    <article className="ticket approval-ticket" aria-label={t("approval_title")} data-testid="approval-card" data-status={status}>
+      <div className="ticket-top">
+        <div className="min-w-0">
+          <p className="ticket-kicker">{u("two_key")}</p>
+          <h3 className="ticket-title">{title}</h3>
+        </div>
+        <span className="fingerprint" title={u("fingerprint")}><small>{u("fingerprint")}</small>#{fingerprint}</span>
+      </div>
+
+      {(s.kind === "listing" || s.kind === "offer" || s.kind === "trade" || s.kind === "requirement") && (
+        <div className="terms">
+          <div className="term term-wide"><small>{t("commodity")}</small><b>{terms.commodity}{s.variety ? ` (${s.variety})` : ""}</b></div>
+          <div className="term"><small>{t("qty")}</small><b>{kg(terms.quantity_g)}</b></div>
+          {terms.price_paise_per_kg != null && <div className="term"><small>{t("price")}</small><b>{rupees(terms.price_paise_per_kg)} <i>{t("per_kg")}</i></b></div>}
+          {terms.total_paise != null && <div className="term term-total"><small>{t("total")}</small><b>{rupees(terms.total_paise)}</b></div>}
+          {s.kind === "listing" && <div className="term term-wide"><small>{t("place")}</small><b>{s.district}, {s.state}</b></div>}
+          {s.kind === "offer" && <div className="term term-wide"><small>{s.counter ? t("counter") : t("new_offer")}</small><b>→ {s.to?.display_name} <i>@{s.to?.handle}</i></b></div>}
+          {s.kind === "trade" && <>
+            <div className="term"><small>{t("seller")}</small><b>@{s.terms.seller_handle}</b></div>
+            <div className="term"><small>{t("buyer")}</small><b>@{s.terms.buyer_handle}</b></div>
+            <div className="term term-wide"><small>{t("trade")}</small><b>{s.counterparty.display_name} <i>@{s.counterparty.handle} · {s.counterparty.district}</i></b></div>
+          </>}
         </div>
       )}
-      {status === "EXECUTED" && <p className="mt-3 rounded-xl bg-leaf-100 p-3 font-semibold text-leaf-900" role="status">✔ {result?.confirmation?.text ?? t("approve")}</p>}
-      {status === "REJECTED" && <p className="mt-3 text-soil-700">✖ {t("reject")}</p>}
-      {(status === "SUPERSEDED" || status === "EXPIRED" || status === "FAILED") && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sun-600" role="status">⚠ The terms changed or this expired. Ask again to see a new card.</p>}
-      {msg && <p className="mt-2 text-alert-700" role="alert">{msg}</p>}
+
+      {s.kind === "trade" && <p className="ticket-note">{t("no_payment")}</p>}
+      {warn && <p className="notice notice-warn" role="alert">{t("price_warning")} ({rupees(d.warning.reference_paise_per_kg)} {t("per_kg")})</p>}
+      {noRef && <p className="notice">{t("no_reference")}</p>}
+      {warn && status === "PENDING" && (
+        <label className="check-row"><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} /><span>{t("needs_ack")}</span></label>
+      )}
+      {s.kind === "trade" && d.contact?.has_phone && status === "PENDING" && (
+        <label className="check-row check-soft">
+          <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />
+          <span>{t("share_phone")}: <b>{d.contact.phone}</b><br /><small>{t("note_unverified")}</small></span>
+        </label>
+      )}
+
+      <div className="ticket-perforation" aria-hidden="true" />
+      <div className="seals">
+        <Seal label={u("key_you")} on={status === "EXECUTED"} />
+        {s.kind === "trade" && <Seal label={u("key_other")} on={false} />}
+      </div>
+
+      {status === "PENDING" && (
+        <div className="approve-row">
+          <button data-testid="approve" disabled={busy || (warn && !ack)} onClick={() => decide("approve")} className="btn btn-approve">
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.2 4.2L19 7" /></svg>
+            {t("approve")}
+          </button>
+          <button data-testid="reject" disabled={busy} onClick={() => decide("reject")} className="btn btn-ghost-danger">{t("reject")}</button>
+          <button onClick={readAloud} className="btn btn-quiet">{t("speak")}</button>
+        </div>
+      )}
+      {status === "EXECUTED" && <p className="notice notice-ok stamp-in" role="status">{result?.confirmation?.text ?? t("approve")}</p>}
+      {status === "REJECTED" && <p className="notice">{t("reject")}</p>}
+      {(status === "SUPERSEDED" || status === "EXPIRED" || status === "FAILED") && <p className="notice notice-warn" role="status">The terms changed or this expired. Ask again to see a new card.</p>}
+      {msg && <p className="notice notice-warn" role="alert">{msg}</p>}
     </article>
   );
 }

@@ -4,24 +4,11 @@ import { micSupport, usePlayer, useRecorder } from "../audio";
 import Icon from "../components/Icon";
 import LangScope from "../components/LangScope";
 import MessageBubble from "../components/MessageBubble";
+import Pipeline from "../components/Pipeline";
+import VoiceStage from "../components/VoiceStage";
+import { ui } from "../i18n_ui";
 import { useApp } from "../ctx";
 import type { ChatMsg } from "../types";
-
-const TOOL_LABELS: Record<string, string> = {
-  get_market_prices: "Look up reported market prices",
-  search_markets: "Find markets",
-  search_sellers: "Find matching sellers",
-  create_listing: "Prepare a listing draft",
-  publish_listing: "Prepare listing approval",
-  create_purchase_requirement: "Draft a buying need",
-  publish_requirement: "Prepare buying-need approval",
-  draft_offer: "Draft an offer",
-  submit_offer: "Prepare offer approval",
-  submit_counteroffer: "Prepare counteroffer approval",
-  prepare_trade: "Prepare trade terms",
-  cancel_pending_trade: "Prepare trade cancellation",
-  get_trade_history: "Look up deal history",
-};
 
 type Phase = "idle" | "listening" | "processing" | "speaking";
 interface Transcript { text: string; usable: boolean; script_ok: boolean; avg_logprob: number; needs_confirmation?: boolean }
@@ -88,7 +75,7 @@ export default function Talk({ active }: { active: boolean }) {
           { type: "tool_end", tool: entry.tool, status: entry.status },
         ]));
       setConv(out.conversation_id);
-      const rs: ChatMsg[] = out.replies.map((r, i) => ({ id: r.id, role: "assistant", text: r.text, cards: r.cards, hasSpeech: r.has_speech, lang, turn: i === 0 ? { planner: out.planner, trace: out.trace } : undefined, confirm: out.confirm_numbers }));
+      const rs: ChatMsg[] = out.replies.map((r, i) => ({ id: r.id, role: "assistant", text: r.text, cards: r.cards, hasSpeech: r.has_speech, lang, turn: i === 0 ? { planner: out.planner, trace: out.trace, voice: source === "voice" } : undefined, confirm: out.confirm_numbers }));
       setMsgs((m) => [...m, ...rs]);
       if (activeRef.current) void player.play(out.replies.filter((r) => r.has_speech).map((r) => ({ id: r.id, text: r.text })));
     } catch (e) {
@@ -175,38 +162,59 @@ export default function Talk({ active }: { active: boolean }) {
     else void player.play([{ id: m.id, text: m.text, lang: m.lang }]);
   };
 
-  const tools = activity.flatMap((event, index) => {
-    if (event.type !== "tool_start") return [];
-    const end = activity[index + 1];
-    return [{ ...event, status: end?.type === "tool_end" && end.tool === event.tool
-      ? (end.status === "ok" ? "Done" : "Could not complete")
-      : busy ? "Running" : "Result not received" }];
-  });
-  const lastEvent = activity.at(-1);
+  const micRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (phase !== "listening") { micRef.current?.style.setProperty("--lvl", "0"); return; }
+    let raf = 0;
+    const tick = () => { micRef.current?.style.setProperty("--lvl", rec.level.current.toFixed(3)); raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [phase, rec.level]);
+  const u = (k: Parameters<typeof ui>[1]) => ui(lang, k);
+  const hood: { icon: string; title: Parameters<typeof ui>[1]; body: Parameters<typeof ui>[1] }[] = [
+    { icon: "ear", title: "hood_asr", body: "hood_asr_d" },
+    { icon: "chip", title: "hood_llm", body: "hood_llm_d" },
+    { icon: "market", title: "hood_data", body: "hood_data_d" },
+    { icon: "key", title: "hood_deal", body: "hood_deal_d" },
+  ];
 
   return (
     <section className="talk-panel" aria-label={t("tab_talk")}>
-      <div className="conversation space-y-3" aria-live="polite" data-testid="conversation">
+      <div className="conversation" aria-live="polite" data-testid="conversation">
         {msgs.length === 0 && (
           <div className="welcome">
-            <div className="welcome-hero">
-              <span className="welcome-mark"><Icon name="brand" size={28} /></span>
-              <h2>{t("tagline")}</h2>
+            <div className="stage">
+              <div className="stage-copy">
+                <p className="stage-kicker"><span className="live-dot" aria-hidden="true" />{u("hero_kicker")}</p>
+                <h2 className="stage-title">{u("hero_title")}</h2>
+                <p className="stage-sub">{u("hero_sub")}</p>
+              </div>
+              <div className="stage-orb"><VoiceStage phase={phase} level={rec.level} size={220} /></div>
             </div>
             <h3 className="starter-heading">{t("suggestions")}</h3>
             <div className="starter-grid">
               {(["chip_price", "chip_sell", "chip_buy"] as const).map((k, i) => (
-                <button key={k} className="chip" disabled={rec.recording || busy} onClick={() => void sendTurn(t(k), "text")}>
-                  <span className="starter-icon"><Icon name={i === 0 ? "market" : "deals"} size={18} /></span>
+                <button key={k} className="chip" data-kind={i} disabled={rec.recording || busy} onClick={() => void sendTurn(t(k), "text")} style={{ animationDelay: `${120 + i * 70}ms` }}>
+                  <span className="starter-icon"><Icon name={i === 0 ? "market" : i === 1 ? "sprout" : "scale"} size={20} /></span>
                   <span>{t(k)}</span>
                   <Icon name="arrow" size={17} />
                 </button>
               ))}
             </div>
+            <h3 className="starter-heading">{u("hood_title")}</h3>
+            <div className="hood-grid">
+              {hood.map((h, i) => (
+                <div key={h.title} className="hood-tile" style={{ animationDelay: `${300 + i * 80}ms` }}>
+                  <span className="hood-icon"><Icon name={h.icon} size={20} /></span>
+                  <b>{u(h.title)}</b>
+                  <small>{u(h.body)}</small>
+                </div>
+              ))}
+            </div>
           </div>
         )}
         {msgs.map((m) => (
-          <div key={m.id} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
+          <div key={m.id} className={m.role === "user" ? "msg-row msg-user" : "msg-row msg-bot"}>
             <LangScope lang={m.lang ?? lang}>
               <MessageBubble m={m} activeId={player.activeId} stepsOpen={!!steps[m.id]} onToggleListen={toggleListen}
                 onToggleSteps={(id) => setSteps((s) => ({ ...s, [id]: !s[id] }))} onEdit={(x) => { setText(x); focusInput(); }} onChanged={refreshInbox} />
@@ -214,51 +222,46 @@ export default function Talk({ active }: { active: boolean }) {
           </div>
         ))}
         {busy && (
-          <div className="bubble-bot fade-in flex w-fit items-center gap-3 p-3" role="status" aria-label={t("typing")}>
-            <span className="dots"><span /><span /><span /></span>
-            {slow && <button className="min-h-12 rounded-lg px-2 text-sm underline" onClick={cancelRequest}>{t("cancel_request")}</button>}
+          <div className="msg-row msg-bot">
+            <div className="bubble-bot bubble-busy fade-in" role="status" aria-label={t("typing")}>
+              <Pipeline live voice={transcribing || msgs.at(-1)?.source === "voice"} activity={activity} />
+              <div className="busy-row">
+                <span className="dots"><span /><span /><span /></span>
+                <span className="busy-text">{transcribing ? t("mic_processing") : slow ? t("still_working") : t("typing")}</span>
+                {slow && <button className="pill-btn pill-quiet" onClick={cancelRequest}>{t("cancel_request")}</button>}
+              </div>
+            </div>
           </div>
         )}
         <div ref={endRef} />
       </div>
 
       <div className="composer">
-        {(busy || tools.length > 0) && (
-          <details className="turn-activity" lang="en" open={busy || undefined}>
-            <summary>
-              <span>Activity</span>
-              <span>{transcribing ? "Transcribing audio" : lastEvent?.type === "planning" && busy ? "Local model is choosing the next step" :
-                tools.length === 1 ? (TOOL_LABELS[tools[0].tool] ?? tools[0].tool.replaceAll("_", " ")) :
-                tools.length > 1 ? `${tools.length} tool calls` : "Preparing request"}</span>
-            </summary>
-            <ol aria-live="polite" aria-relevant="additions text">
-              {tools.map((tool, i) => (
-                <li key={i}>
-                  <span>{TOOL_LABELS[tool.tool] ?? tool.tool.replaceAll("_", " ")}</span>
-                  <small>{[tool.path === "llm" ? "Local model" : tool.path === "direct" ? "Direct lookup" :
-                    tool.path === "fallback" ? "Fallback" : tool.path === "correction" ? "Crop correction" : tool.path === "guard" ? "Workflow check" : "", tool.status].filter(Boolean).join(" · ")}</small>
-                </li>
-              ))}
-            </ol>
-          </details>
-        )}
-        <p className="composer-status" role="status">{label}</p>
-        {errText && <p className="mb-1 text-center text-sm text-alert-700" role="alert">{errText}</p>}
-        {asrMissing && !errText && <p className="mb-1 text-center text-sm text-sun-600">{t("asr_missing")}</p>}
-        {transcribing && lang !== "en" && <p className="mb-1 text-center text-xs text-soil-700">{t("asr_slow")}</p>}
-        {warming && !notice && <p className="mb-1 text-center text-xs text-sun-600">{t("preparing_assistant")}</p>}
-        {notice && <p className="mb-1 text-center text-sm text-alert-700" role="alert">{notice}</p>}
-        {player.note === "browser" && <p className="mb-1 text-center text-xs text-soil-700">{t("browser_voice")}</p>}
-        <div className="flex items-center gap-2">
-          <button onClick={onMic} disabled={phase === "processing"} aria-label={label}
-            className="mic" data-phase={phase}>
+        <div className="composer-notes">
+          {errText && <p className="note note-bad" role="alert">{errText}</p>}
+          {asrMissing && !errText && <p className="note">{t("asr_missing")}</p>}
+          {transcribing && lang !== "en" && <p className="note">{t("asr_slow")}</p>}
+          {warming && !notice && <p className="note">{t("preparing_assistant")}</p>}
+          {notice && <p className="note note-bad" role="alert">{notice}</p>}
+          {player.note === "browser" && <p className="note">{t("browser_voice")}</p>}
+        </div>
+        <div className="composer-row">
+          <button ref={micRef} onClick={onMic} disabled={phase === "processing"} aria-label={label} className="mic" data-phase={phase}>
+            <span className="mic-ring" aria-hidden="true" />
+            <span className="mic-ring mic-ring-2" aria-hidden="true" />
             <Icon name={icon} size={26} />
           </button>
-          <form className="flex min-w-0 flex-1 gap-2" onSubmit={(e) => { e.preventDefault(); void sendTurn(text, "text"); }}>
-            <input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("type_short")} aria-label={t("type_placeholder")} lang={lang} maxLength={500}
-              className="composer-input" />
-            <button type="submit" disabled={busy || rec.recording || !text.trim()} className="send-button">{t("send")}</button>
-          </form>
+          <div className="composer-main">
+            <p className="composer-status" role="status" data-phase={phase}><span className="status-dot" aria-hidden="true" />{label}</p>
+            <form className="composer-form" onSubmit={(e) => { e.preventDefault(); void sendTurn(text, "text"); }}>
+              <input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("type_short")} aria-label={t("type_placeholder")} lang={lang} maxLength={500}
+                className="composer-input" />
+              <button type="submit" disabled={busy || rec.recording || !text.trim()} className="send-button">
+                <span className="send-text">{t("send")}</span>
+                <Icon name="arrow" size={18} />
+              </button>
+            </form>
+          </div>
         </div>
       </div>
     </section>
