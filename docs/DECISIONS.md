@@ -138,6 +138,7 @@ Authority: `.kiro/specs/voice-to-deal/design.md`. Each record: context, decision
 - **Why:** on the dev CPU every answer token costs about 0.2 s, and the JSON form spends 10 of its 15 tokens on forced braces, quotes and key names. Measured median per call: 9.43 s before, 5.10 s after (MODEL_EVALUATION section 8). The closed word list, the StateGuard list and the validator are unchanged, so the model can still only pick an allowed action.
 - **Rejected:** flash attention on CPU (`-fa on`), because prompt warm-up doubled; skipping the model for more turn types, because the model should keep choosing the step.
 - **Status:** accepted.
+- **Follow-up (same day):** thread counts are no longer fixed at 4 and 8. The llm container uses `nproc`: half of the CPUs (rounded up) for answers, all of them for prompt reading. The recognizer uses half of the CPUs the app process may use. `LLM_THREADS`, `LLM_BATCH_THREADS` and `ASR_CPU_THREADS` override this. This was checked on the dev VM (8 CPUs: 4 and 8 threads, as measured); other machines are unmeasured.
 
 ## Change log
 | Date | Change | Reason |

@@ -5,11 +5,18 @@ services:
     image: ghcr.io/ggml-org/llama.cpp:server-v1.1.0@sha256:ce3817b50dae557848c3a5b7df6264f25b08792c9fc39d35b4e67e1d19b15b20
     entrypoint: ["/bin/sh", "-c"]
     # Waits until the app has downloaded and verified the model, then serves it. Not published to the host.
+    # Threads follow the CPUs Docker gives the container: half of them for writing the answer (about the physical
+    # cores), all of them for reading the prompt. LLM_THREADS / LLM_BATCH_THREADS in .env override this.
+    environment:
+      LLM_THREADS: ${LLM_THREADS:-}
+      LLM_BATCH_THREADS: ${LLM_BATCH_THREADS:-}
     command:
       - >
         while [ ! -f /models/llm/.ok ]; do sleep 3; done;
+        N=$$(nproc); T=$${LLM_THREADS:-$$(( (N + 1) / 2 ))}; TB=$${LLM_BATCH_THREADS:-$$N};
+        echo "llama-server: $$N CPUs seen, $$T threads, $$TB batch threads";
         exec /app/llama-server -m /models/llm/Qwen3-1.7B-Q4_K_M.gguf --host 0.0.0.0 --port 8080
-        -c 4096 -np 1 --jinja --reasoning off -t $${LLM_THREADS:-4} -tb $${LLM_BATCH_THREADS:-8} --log-disable
+        -c 4096 -np 1 --jinja --reasoning off -t $$T -tb $$TB --log-disable
     volumes: ["models:/models:ro"]
     expose: ["8080"]
     restart: unless-stopped

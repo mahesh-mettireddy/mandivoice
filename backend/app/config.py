@@ -53,7 +53,8 @@ class Settings:
     asr_model: str = field(default_factory=lambda: _env("ASR_MODEL", "small"))
     # languages whose speech is recognised by a larger model; small failed on Hindi numbers and Telugu (docs/MODEL_EVALUATION.md)
     asr_routes: str = field(default_factory=lambda: _env("ASR_ROUTES", "hi=turbo,te=turbo"))
-    asr_threads: int = field(default_factory=lambda: _int("ASR_CPU_THREADS", 4))
+    # half of the CPUs this process may use (about the physical cores), like the llm container
+    asr_threads: int = field(default_factory=lambda: _int("ASR_CPU_THREADS", max(1, (len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else (os.cpu_count() or 2)) // 2)))
     tts_preload: str = field(default_factory=lambda: _tts_preload())
     asr_worker_timeout_s: int = field(default_factory=lambda: _int("ASR_WORKER_TIMEOUT_S", 240))
     asr_large_min_free_mb: int = field(default_factory=lambda: _int("ASR_LARGE_MIN_FREE_MB", 1700))

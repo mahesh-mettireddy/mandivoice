@@ -34,6 +34,30 @@ docker compose up
 
 **Reset the marketplace:** run `docker compose down`, then `docker volume rm <folder-name>_mandi-data`. The models volume is kept, so nothing is downloaded again.
 
+### Getting the best speed on your machine
+
+The fast setup is the default, so you don't need to change anything:
+- The planner asks the model for a two-word answer, not JSON.
+- Clear price questions skip the model.
+- The model's prompt cache is warmed at start.
+
+Threads follow the CPUs Docker gives the containers:
+- **Language model:** half of the CPUs write the answer and all of them read the prompt.
+- **Speech recognition:** half of the CPUs.
+
+The model server prints what it chose at start, for example `llama-server: 8 CPUs seen, 4 threads, 8 batch threads`.
+
+What helps most, in order:
+1. **Memory for Docker: 6 GB or more.** This keeps the language model and the larger Hindi and Telugu speech model in memory together. Hindi and Telugu recordings then take about 20 s, not about a minute. It also avoids reloading the model from disk after a recording.
+2. **More CPUs for Docker** (Docker Desktop → Settings → Resources → CPUs). More cores read the prompt faster. Threads adapt to the new count on the next start.
+3. **Wait for Ready after a restart.** The first answer after a restart reads the whole prompt, which takes about 70 s on a 4-core laptop.
+
+To override the automatic choice, set `LLM_THREADS`, `LLM_BATCH_THREADS` or `ASR_CPU_THREADS` in a `.env` file next to `docker-compose.yml`. The keys are listed in [`.env.example`](.env.example).
+
+All timings in this README come from one 4-core laptop with a 3.8 GB Docker VM, which is a small setup. Other machines have not been measured. The automatic thread choice was checked on that machine only, where it picks the same 4 and 8 threads that were measured.
+
+Models are not stored in git. They total about 3.6 GB, which is over GitHub's file limit, and the project rules keep model files out of the repository. On first start the app downloads the exact pinned revisions listed in [`models.lock.json`](models.lock.json) and checks each file's hash, so every machine runs the same models.
+
 ## How it works
 
 ```
