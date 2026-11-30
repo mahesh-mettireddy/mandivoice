@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from ..config import settings
+from ..config import constrained_memory, settings
 from .quality import assess, clean_for_edit
 
 # Unicode ranges used for the script check (R-VOICE-02.4)
@@ -39,27 +39,19 @@ def script_ok(text: str, lang: str, threshold: float = 0.6) -> bool:
     return hit / len(letters) >= threshold
 
 
-def constrained_memory() -> bool:
-    """True when the machine (or the Docker VM) has less than ~6 GB: the larger recognizer is then unloaded after each use so the
-    language model keeps its pages in memory. ASR_UNLOAD_AFTER_USE=1 or 0 overrides the automatic choice."""
-    import os
+_RUN = threading.Semaphore(1)  # one recognition at a time across all models: they share the same CPU cores
 
-    mode = os.environ.get("ASR_UNLOAD_AFTER_USE", "auto").lower()
-    if mode in ("1", "true", "yes"):
-        return True
-    if mode in ("0", "false", "no"):
-        return False
+
+def available_mb() -> int:
+    """Memory the kernel could give a new process, in MB (reclaimable cache counts). Large on machines without /proc."""
     try:
         with open("/proc/meminfo", encoding="ascii") as fh:
             for line in fh:
-                if line.startswith("MemTotal:"):
-                    return int(line.split()[1]) < 6 * 1024 * 1024  # kB
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) // 1024
     except OSError:
         pass
-    return False
-
-
-_RUN = threading.Semaphore(1)  # one recognition at a time across all models: they share the same CPU cores
+    return 1 << 30
 
 
 class AsrProvider:
@@ -233,8 +225,15 @@ class AsrRouter:
 
     def transcribe(self, audio: bytes, lang: str, *, max_seconds: int) -> dict[str, Any]:
         p = self.provider_for(lang)
+        small = p is not self.default and constrained_memory()
+        if small:
+            # On a small machine the language model, the voices and two recognizers do not fit together (ADR-022).
+            # Release the small recognizer, and only load the large one if the memory is really there.
+            self.default.unload()
+            if available_mb() < settings.asr_large_min_free_mb and p._model is None:
+                p, small = self.default, False
         try:
             return p.transcribe(audio, lang, max_seconds=max_seconds)
         finally:
-            if p is not self.default and constrained_memory():
-                p.unload()  # give the memory back before the planner runs (see ADR-022)
+            if small:
+                p.unload()  # give the memory back before the planner runs

@@ -229,6 +229,7 @@ def test_larger_recognizer_is_released_after_use_on_small_machines(tmp_path, mon
     turbo.state = "ready"
     monkeypatch.setattr(turbo, "transcribe", lambda *a, **k: {"text": "ok"})
     monkeypatch.setenv("ASR_UNLOAD_AFTER_USE", "1")
+    monkeypatch.setattr(asrmod, "available_mb", lambda: 5000)
     assert r.transcribe(b"", "hi", max_seconds=5) == {"text": "ok"}
     assert turbo._model is None and turbo.state == "idle" and r.state_for("hi") == "ready"
     monkeypatch.setenv("ASR_UNLOAD_AFTER_USE", "0")
@@ -244,3 +245,19 @@ def test_model_answering_respond_to_a_price_question_is_overridden_by_the_guard(
     assert [t["tool"] for t in r["trace"]] == ["get_market_prices"] and any(p["planner"] == "guard" for p in r["planner"])
     r2 = client.post("/api/agent/turn", json={"text": "thank you", "language": "en", "source": "text"}).json()
     assert r2["trace"] == []
+
+def test_large_recognizer_is_not_loaded_when_memory_is_short(tmp_path, monkeypatch):
+    from app.config import settings
+    from app.voice import asr as asrmod
+    monkeypatch.setattr(settings, "models_dir", tmp_path)
+    monkeypatch.setattr(settings, "asr_routes", "hi=turbo")
+    for name in ("small", "turbo"):
+        (tmp_path / "asr" / name).mkdir(parents=True)
+        (tmp_path / "asr" / name / "model.bin").write_bytes(b"x")
+    r = asrmod.AsrRouter()
+    used = []
+    monkeypatch.setenv("ASR_UNLOAD_AFTER_USE", "1")
+    monkeypatch.setattr(asrmod, "available_mb", lambda: 300)
+    monkeypatch.setattr(asrmod.AsrProvider, "transcribe", lambda self, *a, **k: used.append(self.model_name) or {"text": "x"})
+    r.transcribe(b"", "hi", max_seconds=5)
+    assert used == ["small"]  # no crash from an out-of-memory load: the small model answers and the quality guard decides

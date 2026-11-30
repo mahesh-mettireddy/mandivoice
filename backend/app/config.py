@@ -17,6 +17,29 @@ def _int(name: str, default: int) -> int:
         return default
 
 
+def _tts_preload() -> str:
+    v = os.environ.get("TTS_PRELOAD", "auto")
+    return v if v != "auto" else ("en" if constrained_memory() else "en,hi,te")
+
+
+def constrained_memory() -> bool:
+    """True when the machine (or the Docker VM) has less than ~6 GB. The large recognizer is then loaded per use and the voices
+    other than English are loaded on first use. ASR_UNLOAD_AFTER_USE=1 or 0 overrides the automatic choice."""
+    mode = os.environ.get("ASR_UNLOAD_AFTER_USE", "auto").lower()
+    if mode in ("1", "true", "yes"):
+        return True
+    if mode in ("0", "false", "no"):
+        return False
+    try:
+        with open("/proc/meminfo", encoding="ascii") as fh:
+            for line in fh:
+                if line.startswith("MemTotal:"):
+                    return int(line.split()[1]) < 6 * 1024 * 1024  # kB
+    except OSError:
+        pass
+    return False
+
+
 @dataclass
 class Settings:
     data_dir: Path = field(default_factory=lambda: Path(_env("DATA_DIR", "./data")))
@@ -31,7 +54,8 @@ class Settings:
     # languages whose speech is recognised by a larger model; small failed on Hindi numbers and Telugu (docs/MODEL_EVALUATION.md)
     asr_routes: str = field(default_factory=lambda: _env("ASR_ROUTES", "hi=turbo,te=turbo"))
     asr_threads: int = field(default_factory=lambda: _int("ASR_CPU_THREADS", 4))
-    tts_preload: str = field(default_factory=lambda: _env("TTS_PRELOAD", "en,hi,te"))
+    tts_preload: str = field(default_factory=lambda: _tts_preload())
+    asr_large_min_free_mb: int = field(default_factory=lambda: _int("ASR_LARGE_MIN_FREE_MB", 1700))
     llm_slots: int = field(default_factory=lambda: _int("LLM_SLOTS", 1))
     gemini_api_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY", ""))
     trusted_proxies: str = field(default_factory=lambda: _env("TRUSTED_PROXIES", ""))

@@ -1,5 +1,5 @@
 # MandiVoice: two containers. Run `docker compose up`, then open http://localhost:8000
-# The first start downloads about 2 GB of pinned models into the "models" volume (progress shows in the app).
+# The first start downloads about 3.6 GB of pinned models into the "models" volume (progress shows in the app).
 services:
   llm:
     image: ghcr.io/ggml-org/llama.cpp:server-v1.1.0@sha256:ce3817b50dae557848c3a5b7df6264f25b08792c9fc39d35b4e67e1d19b15b20
@@ -19,8 +19,10 @@ services:
     ports: ["${APP_PORT:-8000}:8000"]
     environment:
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
-      TTS_PRELOAD: ${TTS_PRELOAD:-en,hi,te}
+      TTS_PRELOAD: ${TTS_PRELOAD:-auto}
       ASR_MODEL: ${ASR_MODEL:-small}
+      ASR_ROUTES: ${ASR_ROUTES-hi=turbo,te=turbo}
+      ASR_UNLOAD_AFTER_USE: ${ASR_UNLOAD_AFTER_USE:-auto}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     volumes: ["models:/models", "mandi-data:/data"]
     depends_on: [llm]

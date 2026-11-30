@@ -17,13 +17,13 @@ from .. import clock, i18n
 from .. import db as dbm
 from ..agent import planner
 from ..agent.loop import run_turn
-from ..config import settings
+from ..config import constrained_memory, settings
 from ..domain.resolve import resolve_commodity, resolve_place
 from ..domain.units import DomainError
 from ..services.ratelimit import limiter
 from ..tools.market_tools import market_service
 from ..tools.registry import Caller, run_tool
-from ..voice.asr import AsrBadAudio, AsrBusy, constrained_memory
+from ..voice.asr import AsrBadAudio, AsrBusy
 from ..voice.engine import asr, tts
 from ..voice.tts import TtsBusy, TtsUnavailable
 from . import deps
