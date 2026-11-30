@@ -128,16 +128,17 @@ class MarketService:
         eff_state = state if (state and not widened) else None
         stats = dm.recommend(rows, today=today, state=eff_state, district=district, metro_districts=metro_districts(eff_state, district), variety=variety)
         narrow = latest_rows
-        geo_note = "all India"
+        geo_note, scope = "all India", "all_india"
         if eff_state:
-            narrow, geo_note = [r for r in latest_rows if r["state"] == eff_state], f"state {eff_state}"
+            narrow, geo_note, scope = [r for r in latest_rows if r["state"] == eff_state], f"state {eff_state}", "state"
             if district:
                 dd = [r for r in narrow if r["district"].casefold() == district.casefold()]
                 if dd:
-                    narrow, geo_note = dd, f"district {district}"
+                    narrow, geo_note, scope = dd, f"district {district}", "district"
         if market:
             mm = [r for r in narrow if market.casefold() in r["market"].casefold()]
             narrow = mm or narrow
+        n_total = len(narrow)
         pub = [dm.public_record(r, today) for r in sorted(narrow, key=lambda x: x["market"])[:30]]
         fresh = dm.freshness(date.fromisoformat(latest), today)
         live = next((r for r in rows if r["origin"] == "live"), None)
@@ -147,6 +148,7 @@ class MarketService:
             "source_version": (live or rows[0])["source_version"], "origin": "live" if "live" in origins else "snapshot",
         }
         return {"commodity": commodity, "records": pub, "stats": stats, "freshness": fresh, "latest_obs_date": latest,
-                "geography": {"state": state, "district": district, "shown": geo_note, "widened": widened},
+                "geography": {"state": state, "district": district, "shown": geo_note, "widened": widened, "scope": scope,
+                      "requested_scope": "district" if district else ("state" if state else "all_india"), "n_total": n_total},
                 "provenance": prov, "providers_tried": tried,
                 "disclaimer": "Reported market reference prices, not buyer offers or guarantees."}

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from ..config import settings
+from .quality import assess, clean_for_edit
 
 # Unicode ranges used for the script check (R-VOICE-02.4)
 SCRIPT_RANGES = {"en": [(0x41, 0x24F)], "hi": [(0x900, 0x97F)], "te": [(0xC00, 0xC7F)]}
@@ -114,5 +115,8 @@ class AsrProvider:
             lps.append(s.avg_logprob)
         text = " ".join(p for p in parts if p).strip()
         avg = sum(lps) / len(lps) if lps else -9.0
-        return {"text": text, "language": lang, "avg_logprob": round(avg, 3), "duration": round(dur, 2),
-                "script_ok": script_ok(text, lang), "asr_ms": int((time.time() - t0) * 1000), "model": self.model_name}
+        reason = assess(text, dur)
+        shown = clean_for_edit(text) if reason else text
+        return {"text": shown, "language": lang, "avg_logprob": round(avg, 3), "duration": round(dur, 2),
+                "script_ok": script_ok(shown, lang), "usable": reason is None, "unusable_reason": reason,
+                "asr_ms": int((time.time() - t0) * 1000), "model": self.model_name}

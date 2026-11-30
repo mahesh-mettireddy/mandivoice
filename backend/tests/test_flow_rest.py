@@ -23,7 +23,7 @@ def test_empty_start_and_empty_marketplace(users):
     a, b = users
     assert a.get("/api/listings/mine").json()["listings"] == []
     r = b.get("/api/sellers", params={"commodity": "Tomato", "state": "Telangana", "district": "Hyderabad"}).json()
-    assert r["ok"] if "ok" in r else True
+    assert r.get("ok", True)
     assert r["candidates"] == [] and r["only_own_match"] is False  # empty marketplace is a normal state (R-ZMD-02)
 
 

@@ -40,19 +40,22 @@ SECURITY_HEADERS = {
 
 
 def _warm_llm() -> None:
-    """Prime the llama.cpp prompt cache with the static few-shot prefix so the first user turn is fast."""
-    for _ in range(90):
+    """Evaluate the static few-shot prefix once so every later turn only pays for its own few tokens (MV-05)."""
+    planner.WARM["state"] = "warming"
+    for _ in range(150):
         if planner.llm_ready(force=True):
             try:
-                planner.llm_choose("warm up", False, False, False, [], ["get_market_prices", "ask", "respond"], visitor=False)
+                planner.llm_choose("warm up", False, False, False, [], ["get_market_prices", "ask", "respond"], visitor=False, timeout=400)
+                planner.WARM["state"] = "ready"
             except Exception:  # noqa: BLE001
-                pass
+                planner.WARM["state"] = "failed"
             return
         time.sleep(2)
-
+    planner.WARM["state"] = "failed"
 
 def _background_start() -> None:
-    """Download any missing pinned model, then warm it. Price questions work as soon as the LLM is ready."""
+    """Download any missing pinned model, then warm each one. CPU-heavy warm-ups run one after another, the language
+    model first, so a cold start does not make every component fight for the same four cores (MV-05)."""
     from ..models import manager
 
     def safe(fn, *a) -> None:
@@ -65,21 +68,32 @@ def _background_start() -> None:
         ids = manager.needed_ids()
     except FileNotFoundError:
         ids = []
+    llm_done = threading.Event()
+
+    def warm_llm_then_signal() -> None:
+        try:
+            _warm_llm()
+        finally:
+            llm_done.set()
+
+    if not ids:
+        threading.Thread(target=warm_llm_then_signal, daemon=True).start()
     for mid in ids:
         if settings.auto_download:
             safe(manager.ensure, mid)
         if mid == "llm":
-            threading.Thread(target=_warm_llm, daemon=True).start()
+            threading.Thread(target=warm_llm_then_signal, daemon=True).start()
         elif mid.startswith("asr-") and asr.available():
+            llm_done.wait(timeout=420)
             safe(asr.warm)
         elif mid.startswith("tts-"):
             code = {"tts-english": "en", "tts-hindi": "hi", "tts-telugu": "te"}[mid]
             if tts.available(code):
+                llm_done.wait(timeout=420)
                 safe(tts.warm, code)
-    if not ids:
-        threading.Thread(target=_warm_llm, daemon=True).start()
-        if asr.available():
-            safe(asr.warm)
+    if not ids and asr.available():
+        llm_done.wait(timeout=420)
+        safe(asr.warm)
 
 def _purge_visitors() -> None:
     """Physically delete expired visitor conversations, messages and tool executions (R-AGT-01.3)."""
@@ -181,7 +195,8 @@ def readiness(conn=Depends(get_conn)) -> dict[str, Any]:
         tts_state[code] = tts.state.get(code) or ("ready" if code in tts._models else ("not_started" if tts.available(code) else "missing"))
     last = conn.execute("SELECT status, retrieved_at FROM market_fetches ORDER BY retrieved_at DESC LIMIT 1").fetchone()
     return {
-        "llm": {"state": "ready" if llm_ok else ("not_started" if (settings.models_dir / "llm").exists() else "missing")},
+        "llm": {"state": ("warming" if planner.WARM["state"] == "warming" else "ready") if llm_ok else ("not_started" if (settings.models_dir / "llm").exists() else "missing"),
+                "warm": planner.WARM["state"]},
         "asr": {"state": asr.state if asr.state != "not_started" else ("not_started" if asr.available() else "missing"), "model": asr.model_name, "error": asr.error},
         "tts": tts_state, "db": {"state": "ready"}, "downloads": __import__("app.models.manager", fromlist=["status"]).status(),
         "market": {"state": "ready", "last_fetch": dict(last) if last else None},

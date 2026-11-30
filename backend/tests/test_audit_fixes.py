@@ -1,0 +1,189 @@
+"""Regression tests for the independent acceptance audit (MV-01 to MV-05). Fixtures live here only."""
+import json
+from pathlib import Path
+
+import pytest
+
+from app import db as dbm
+from app.agent import composer, intent, planner
+from app.api import app as appmod
+from app.services.ratelimit import limiter
+from app.tools.market_tools import market_service
+from app.voice import quality
+from tests.conftest import User
+
+
+# ---------------- MV-01: unusable transcripts ----------------
+@pytest.mark.parametrize("text,reason", [
+    ("సినిల్లి " * 40 + "\ufffd", "REPLACEMENT_CHAR"),
+    ("रुपये रुपये रुपये रुपये रुपये रुपये प्रति", "REPEATED_TOKEN"),
+    ("सినిల్లిసినిల్లిసినిల్లిసినిల్లిసినిల్లిసినిల్లిసినిల్లిసినిల్లిసినిల్లిసినిల్లిసినిల్లిసినిల్లిసినిల్లిసినిల్లి", "COMPRESSIBLE"),
+    ("price price tomato price price tomato price price", "LOW_VARIETY"),
+    ("", "EMPTY"),
+    ("a", "EMPTY"),
+])
+def test_unusable_transcripts_are_rejected(text, reason):
+    assert quality.assess(text) == reason
+
+
+@pytest.mark.parametrize("text", [
+    "What is the tomato price in Hyderabad?",
+    "హైదరాబాద్ లో టమాటా ధర ఎంత",
+    "हैदराबाद में टमाटर का भाव क्या है",
+    "I want to sell 137 kg of onions at 24 rupees per kilo",
+    "twenty rupees twenty rupees",  # a real repeat of two words is fine
+])
+def test_normal_transcripts_pass(text):
+    assert quality.assess(text, duration_s=4.0) is None
+
+
+def test_clean_for_edit_removes_loops_and_replacement_chars():
+    out = quality.clean_for_edit("टमाटर रुपये रुपये रुपये रुपये रुपये\ufffd")
+    assert "\ufffd" not in out and out.split().count("रुपये") == 1
+
+
+def test_unusable_voice_turn_plans_nothing_and_writes_nothing(client, monkeypatch):
+    called = []
+    monkeypatch.setattr(planner, "llm_ready", lambda force=False: True)
+    monkeypatch.setattr(planner, "llm_choose", lambda *a, **k: called.append(1))
+    r = client.post("/api/agent/turn", json={"text": "रुपये " * 12, "language": "hi", "source": "voice"})
+    assert r.status_code == 200
+    body = r.json()
+    assert not called and body["trace"] == [] and body["planner"] == []
+    assert body["replies"][0]["template_id"] == "unclear_speech"
+
+
+# ---------------- MV-02 / MV-03: explicit intent ----------------
+def _shot_cases():
+    for text, out in planner.SHOTS:
+        lines = text.split("\n")
+        msg = lines[0].removeprefix("message: ")
+        known = dict(p.split("=") for p in lines[1].removeprefix("known: ").split())
+        yield msg, out["goal"], out["action"], known["price"] == "yes" or known["quantity"] == "yes"
+
+
+def test_every_few_shot_example_passes_the_explicit_intent_check():
+    for msg, goal, action, new_values in _shot_cases():
+        assert intent.explicit_ok(action, msg, goal_state=goal, awaiting="price", new_values=new_values,
+                                  done=["create_listing", "draft_offer"]), (msg, action)
+
+
+def test_held_out_planner_phrases_pass_the_explicit_intent_check():
+    src = (Path(__file__).resolve().parents[2] / "scripts" / "eval_planner.py").read_text(encoding="utf-8")
+    src = src.split("def main")[0].replace("sys.stdout.reconfigure(encoding=\"utf-8\")", "")
+    ns: dict = {}
+    exec(compile(src, "eval_planner_cases", "exec"), ns)  # noqa: S102 (our own test data file)
+    for msg, _c, _q, p, done, _allowed, exp_action, exp_goal in ns["T"]:
+        assert intent.explicit_ok(exp_action, msg, goal_state=exp_goal, awaiting="price", new_values=p, done=done), (msg, exp_action)
+
+
+@pytest.mark.parametrize("text,goal", [
+    ("I need 37 kg of onions in Hyderabad, find a seller", "buy"),
+    ("Find available amaranth listings near Hyderabad. I want to buy 39 kg", "buy"),
+    ("मुझे 500 किलो टमाटर चाहिए, कोई विक्रेता ढूंढो", "buy"),
+    ("నాకు 500 కిలోల టమాటా కావాలి, అమ్మేవాళ్ళను చూపించండి", "buy"),
+    ("I want to sell 137 kg of onions in Hyderabad at 24 rupees per kg", "sell"),
+    ("మేము 500 కిలోల టమాటా అమ్మాలి", "sell"),
+    ("tomato price in Hyderabad", "price"),
+    ("టమాటా ధర ఎంత", "price"),
+    ("show my completed deals", "history"),
+])
+def test_classify_keeps_seller_search_apart_from_selling(text, goal):
+    assert intent.classify(text) == goal
+
+
+def _signed_in(client):
+    limiter.reset()
+    return User(appmod.app, "audit_buyer", "en")
+
+
+def _pending_count():
+    with dbm.db() as c:
+        return c.execute("SELECT COUNT(*) FROM pending_actions").fetchone()[0], c.execute("SELECT COUNT(*) FROM listings").fetchone()[0]
+
+
+@pytest.mark.parametrize("text", [
+    "I need 37 kg of onions in Hyderabad, find a seller",
+    "Find available onion listings near Hyderabad. I want to buy 39 kg",
+])
+def test_seller_discovery_searches_instead_of_drafting_a_listing(client, monkeypatch, text):
+    monkeypatch.setattr(planner, "llm_ready", lambda force=False: False)  # forced rules fallback
+    u = _signed_in(client)
+    r = u.post("/api/agent/turn", {"text": text, "language": "en", "source": "text"}).json()
+    tools = [t["tool"] for t in r["trace"]]
+    assert "search_sellers" in tools and "create_listing" not in tools and "create_purchase_requirement" not in tools
+    assert _pending_count() == (0, 0)
+
+
+def test_model_choice_of_requirement_is_replaced_by_search_when_user_only_asked_to_find(client, monkeypatch):
+    monkeypatch.setattr(planner, "llm_ready", lambda force=False: True)
+    monkeypatch.setattr(planner, "llm_choose", lambda *a, **k: planner.Choice("buy", "create_purchase_requirement", "llm", 5))
+    u = _signed_in(client)
+    r = u.post("/api/agent/turn", {"text": "Find available onion listings near Hyderabad. I want to buy 39 kg", "language": "en", "source": "text"}).json()
+    tools = [t["tool"] for t in r["trace"]]
+    assert "create_purchase_requirement" not in tools and "search_sellers" in tools
+    assert any(p["planner"] == "guard" for p in r["planner"])
+
+
+@pytest.mark.parametrize("action", ["publish_requirement", "publish_listing", "prepare_trade", "cancel_pending_trade", "submit_counteroffer"])
+def test_unclear_typed_words_cannot_revive_a_write_step(client, monkeypatch, action):
+    monkeypatch.setattr(planner, "llm_ready", lambda force=False: True)
+    monkeypatch.setattr(planner, "llm_choose", lambda *a, **k: planner.Choice("sell", action, "llm", 5))
+    u = _signed_in(client)
+    r = u.post("/api/agent/turn", {"text": "hmm okay then what about that thing", "language": "en", "source": "text"}).json()
+    assert r["trace"] == [] and _pending_count() == (0, 0)
+
+
+def test_explicit_publish_is_still_possible_after_a_draft(users):
+    from tests.test_flow_rest import LISTING
+    a, _ = users
+    a.post("/api/listings", LISTING)  # a saved draft
+    assert intent.explicit_ok("publish_listing", "yes publish it", goal_state="sell", awaiting=None, new_values=False, done=[])
+
+
+# ---------------- MV-04: geography ----------------
+def test_price_card_says_all_india_when_the_area_has_no_data(client):
+    with dbm.db() as c:
+        res = market_service.get_prices(c, commodity="Tomato", state="Karnataka", district="Bengaluru Urban")
+    assert res["geography"]["scope"] == "all_india" and res["geography"]["requested_scope"] == "district"
+    replies = composer.market_reply(res, "en", "Tomato")
+    joined = " ".join(r.text for r in replies)
+    assert "across India" in replies[-1].text and "Bengaluru" not in replies[-1].text
+    assert replies[0].template_id == "widened" and "all India" in replies[0].text
+    card = replies[-1].cards[0]["data"]
+    assert card["scope"] == "all_india" and card["n_total"] >= len(card["records"])
+    assert "Hyderabad" not in joined
+
+
+def test_price_card_names_the_district_when_it_has_data(client):
+    with dbm.db() as c:
+        res = market_service.get_prices(c, commodity="Tomato", state="Telangana", district="Hyderabad")
+    assert res["geography"]["scope"] == "district"
+    replies = composer.market_reply(res, "en", "Tomato")
+    assert replies[0].template_id != "widened" and "Hyderabad" in replies[0].text
+
+
+# ---------------- MV-05: stalls fall back with honest copy ----------------
+def test_planner_timeout_uses_rules_once_and_says_so(client, monkeypatch):
+    calls = []
+
+    def stall(*a, **k):
+        calls.append(k.get("timeout"))
+        raise planner.LlmUnavailable("Timeout")
+
+    monkeypatch.setattr(planner, "llm_ready", lambda force=False: True)
+    monkeypatch.setattr(planner, "llm_choose", stall)
+    r = client.post("/api/agent/turn", json={"text": "tomato price in Hyderabad", "language": "en", "source": "text"}).json()
+    turn_calls = [c for c in calls if c is not None and c <= 25]  # the start-up warm-up uses a longer timeout
+    assert len(turn_calls) == 1  # the model is not retried within the same turn
+    texts = " ".join(x["text"] for x in r["replies"])
+    assert "simple price lookup" not in texts and "simple rules" in texts
+    assert [t["tool"] for t in r["trace"]] == ["get_market_prices"]
+
+
+def test_signed_in_user_is_not_asked_to_sign_in_for_unclear_text(client, monkeypatch):
+    monkeypatch.setattr(planner, "llm_ready", lambda force=False: False)
+    u = _signed_in(client)
+    r = u.post("/api/agent/turn", {"text": "blah blah", "language": "en", "source": "text"}).json()
+    texts = " ".join(x["text"] for x in r["replies"]).lower()
+    assert "sign in" not in texts and json.dumps(r)

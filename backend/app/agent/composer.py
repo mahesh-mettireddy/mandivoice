@@ -27,8 +27,9 @@ def _r(tid: str, lang: str, disp: dict[str, Any], speech: dict[str, Any] | None 
 def market_reply(res: dict[str, Any], lang: str, commodity: str) -> list[Reply]:
     recs, stats, geo = res["records"], res["stats"], res["geography"]
     com_disp = i18n.local_commodity(commodity, lang)
-    place = i18n.local_place(geo.get("state") if not geo.get("widened") else None, geo.get("district"), lang) or ""
-    clause = i18n.place_clause(place, lang)
+    scope = geo.get("scope", "all_india")
+    place = i18n.scope_text(scope, geo.get("state"), geo.get("district"), lang) or ""
+    clause = i18n.scope_clause(scope, geo.get("state"), geo.get("district"), lang)
     fresh = i18n.freshness_text(res["freshness"], res["latest_obs_date"], lang)
     vals = [r["modal_paise_per_kg"] for r in recs]
     n = stats["n_markets"] or len({r["market"] for r in recs})
@@ -48,11 +49,12 @@ def market_reply(res: dict[str, Any], lang: str, commodity: str) -> list[Reply]:
     card = {"type": "market", "data": {"commodity": commodity, "commodity_local": com_disp, "place": place, "records": recs[:12],
                                        "stats": stats, "freshness": res["freshness"], "latest_obs_date": res["latest_obs_date"],
                                        "provenance": res["provenance"], "geography": geo, "providers_tried": res["providers_tried"],
-                                       "disclaimer": res["disclaimer"], "median_paise_per_kg": med, "n_markets": n}}
+                                       "disclaimer": res["disclaimer"], "median_paise_per_kg": med, "n_markets": n,
+                                       "scope": scope, "n_total": geo.get("n_total", len(recs))}}
     out = [_r(tid, lang, params(False), params(True), [card])]
-    if geo.get("widened"):
-        geo_txt = "all India"
-        out.insert(0, _r("widened", lang, {"geo": geo_txt}))
+    requested = geo.get("requested_scope", "all_india")
+    if requested != "all_india" and scope != requested:  # say so when the card covers a wider area than was asked (MV-04)
+        out.insert(0, _r("widened", lang, {"geo": i18n.scope_text(scope, geo.get("state"), geo.get("district"), lang)}))
     return out
 
 

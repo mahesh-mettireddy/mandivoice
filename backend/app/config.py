@@ -30,7 +30,7 @@ class Settings:
     asr_model: str = field(default_factory=lambda: _env("ASR_MODEL", "small"))
     asr_threads: int = field(default_factory=lambda: _int("ASR_CPU_THREADS", 4))
     tts_preload: str = field(default_factory=lambda: _env("TTS_PRELOAD", "en,hi,te"))
-    llm_slots: int = field(default_factory=lambda: _int("LLM_SLOTS", 2))
+    llm_slots: int = field(default_factory=lambda: _int("LLM_SLOTS", 1))
     gemini_api_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY", ""))
     trusted_proxies: str = field(default_factory=lambda: _env("TRUSTED_PROXIES", ""))
     # visitor limits (R-SEC-03.2); raise for tests/demos behind one NAT address
@@ -46,7 +46,8 @@ class Settings:
     user_voice_per_min: int = field(default_factory=lambda: _int("USER_VOICE_PER_MIN", 30))
     user_turn_per_min: int = field(default_factory=lambda: _int("USER_TURN_PER_MIN", 20))
     max_tool_calls: int = 5
-    turn_seconds: int = 90
+    turn_seconds: int = field(default_factory=lambda: _int("TURN_SECONDS", 60))
+    planner_timeout_s: int = field(default_factory=lambda: _int("PLANNER_TIMEOUT_S", 25))
     pending_action_minutes: int = 60
     offer_hours: int = 48
     trade_hours: int = 24

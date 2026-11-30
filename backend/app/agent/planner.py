@@ -6,7 +6,6 @@ contact numbers, secrets or counterparty text. Output is constrained to a JSON s
 from __future__ import annotations
 
 import json
-import re
 import threading
 import time
 from dataclasses import dataclass
@@ -15,6 +14,7 @@ from typing import Any
 import httpx
 
 from ..config import settings
+from . import intent
 
 GOALS = ["price", "sell", "buy", "negotiate", "history", "other"]
 
@@ -77,11 +77,14 @@ class Choice:
     action: str
     source: str  # llm | rules
     ms: int = 0
+    cache_n: int | None = None  # prompt tokens served from the llama.cpp cache
+    prompt_n: int | None = None  # prompt tokens evaluated for this call
 
 
 _slots = threading.BoundedSemaphore(max(1, settings.llm_slots))
 _visitor_slot = threading.BoundedSemaphore(1)
 _health = {"ok": None, "at": 0.0}
+WARM = {"state": "cold"}  # cold | warming | ready | failed: the static few-shot prefix is evaluated once at start-up
 
 
 def llm_ready(force: bool = False) -> bool:
@@ -105,7 +108,7 @@ def schema_for(allowed: list[str]) -> dict[str, Any]:
             "required": ["goal", "action"], "additionalProperties": False}
 
 
-def llm_choose(text: str, crop: bool, qty: bool, price: bool, done: list[str], allowed: list[str], *, visitor: bool) -> Choice:
+def llm_choose(text: str, crop: bool, qty: bool, price: bool, done: list[str], allowed: list[str], *, visitor: bool, timeout: float = 25.0) -> Choice:
     msgs: list[dict[str, str]] = [{"role": "system", "content": SYSTEM}]
     for u, a in SHOTS:
         msgs += [{"role": "user", "content": u}, {"role": "assistant", "content": json.dumps(a)}]
@@ -114,17 +117,19 @@ def llm_choose(text: str, crop: bool, qty: bool, price: bool, done: list[str], a
             "response_format": {"type": "json_schema", "json_schema": {"name": "plan", "strict": True, "schema": schema_for(allowed)}}}
     got_visitor = False
     if visitor:
-        if not _visitor_slot.acquire(timeout=20):
+        if not _visitor_slot.acquire(timeout=min(20, timeout)):
             raise LlmBusy()
         got_visitor = True
     try:
-        if not _slots.acquire(timeout=20):
+        if not _slots.acquire(timeout=min(20, timeout)):
             raise LlmBusy()
         try:
             t0 = time.time()
-            r = httpx.post(settings.llm_base_url + "/v1/chat/completions", json=body, timeout=90)
+            r = httpx.post(settings.llm_base_url + "/v1/chat/completions", json=body, timeout=timeout)
             r.raise_for_status()
-            out = json.loads(r.json()["choices"][0]["message"]["content"])
+            rj = r.json()
+            out = json.loads(rj["choices"][0]["message"]["content"])
+            tm = rj.get("timings") or {}
         finally:
             _slots.release()
     except (httpx.HTTPError, ValueError, KeyError) as e:
@@ -135,28 +140,20 @@ def llm_choose(text: str, crop: bool, qty: bool, price: bool, done: list[str], a
             _visitor_slot.release()
     if out.get("action") not in allowed or out.get("goal") not in GOALS:
         raise LlmUnavailable("invalid_output")
-    return Choice(out["goal"], out["action"], "llm", int((time.time() - t0) * 1000))
+    return Choice(out["goal"], out["action"], "llm", int((time.time() - t0) * 1000), tm.get("cache_n"), tm.get("prompt_n"))
 
 
 # ---- deterministic fallback (LLM not ready, or planning failed twice) ----
-_W = {
-    "negotiate": r"counter|accept|agree|cancel|offer|प्रस्ताव|स्वीकार|रद्द|ఆఫర్|అంగీకర|రద్దు",
-    "price": r"price|rate|cost|bhav|bhaav|मंडी|भाव|रेट|दाम|कीमत|ధర|రేటు|రేట్",
-    "sell": r"\bsell|selling|बेच|बेचना|बिक्री|అమ్మ|అమ్మకం",
-    "buy": r"\bbuy|\bneed|\bwant|purchase|find a seller|खरीद|चाहिए|चाहिये|కావాలి|కొన",
-    "history": r"history|my deals|my trades|receipt|past deals|सौदे|रसीद|ఒప్పంద|రసీదు",
-}
-
-
 def rules_choose(text: str, crop: bool, done: list[str], allowed: list[str]) -> Choice:
-    """Deterministic fallback when the LLM is not ready or fails; keeps price questions answerable (R-VOICE-02.8)."""
+    """Deterministic fallback when the LLM is not ready or fails; keeps price questions answerable (R-VOICE-02.8).
+    The goal comes from intent.classify, which checks seller search before sell so "find a seller" never drafts a listing."""
     t = text.casefold()
-    goal = next((g for g in ("history", "negotiate", "sell", "buy", "price") if re.search(_W[g], t)), "other")
+    goal = intent.classify(text)
     if goal == "history" and "get_trade_history" in allowed:
         return Choice(goal, "get_trade_history", "rules")
     if goal == "negotiate":
-        for key, act in (("cancel|रद्द|రద్దు", "cancel_pending_trade"), ("counter", "submit_counteroffer"), ("accept|agree|स्वीकार|అంగీకర", "prepare_trade"), ("offer|प्रस्ताव|ఆఫర్", "draft_offer")):
-            if re.search(key, t) and act in allowed and act not in done:
+        for rx, act in ((intent.CANCEL, "cancel_pending_trade"), (intent.COUNTER, "submit_counteroffer"), (intent.ACCEPT, "prepare_trade"), (intent.OFFER, "draft_offer")):
+            if rx.search(t) and act in allowed and act not in done:
                 return Choice(goal, act, "rules")
     if goal in ("sell", "price") and "get_market_prices" not in done and "get_market_prices" in allowed:
         return Choice(goal, "get_market_prices" if crop else "ask", "rules")

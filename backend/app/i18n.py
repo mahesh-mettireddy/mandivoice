@@ -63,6 +63,25 @@ def local_place(state: str | None, district: str | None, lang: str) -> str:
     return ""
 
 
+_ALL_INDIA = {"en": "all India", "hi": "पूरे भारत", "te": "భారతదేశం మొత్తం"}
+_ALL_INDIA_CLAUSE = {"en": " across India", "hi": " पूरे भारत में", "te": " భారతదేశం అంతటా"}
+
+
+def scope_text(scope: str, state: str | None, district: str | None, lang: str) -> str:
+    """The geography a price card actually covers: a district, a state, or all India (MV-04)."""
+    if scope == "district":
+        return local_place(state, district, lang)
+    if scope == "state":
+        return local_place(state, None, lang)
+    return _ALL_INDIA.get(lang, _ALL_INDIA["en"])
+
+
+def scope_clause(scope: str, state: str | None, district: str | None, lang: str) -> str:
+    if scope == "all_india":
+        return _ALL_INDIA_CLAUSE.get(lang, _ALL_INDIA_CLAUSE["en"])
+    return place_clause(scope_text(scope, state, district, lang), lang)
+
+
 def place_clause(place: str, lang: str) -> str:
     if not place:
         return ""

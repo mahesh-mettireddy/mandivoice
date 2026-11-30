@@ -14,7 +14,8 @@ from .. import db as dbm
 from ..config import settings
 from ..tools import deal_tools, market_tools  # noqa: F401  (registers tools)
 from ..tools.registry import REGISTRY, Caller
-from . import actions, composer, planner
+from ..voice import quality
+from . import actions, composer, intent, planner
 from .actions import BUILDERS, NeedsInput, missing_slot
 from .composer import Reply
 from .state import Facts, build_facts, load_conversation, save_state
@@ -34,7 +35,7 @@ def stateguard(conn: sqlite3.Connection, caller: Caller, f: Facts, done: list[st
     return [a for a in allowed if REGISTRY[a].kind != "SYSTEM"] + ["ask", "respond"]
 
 
-def _guard(action: str, f: Facts, caller: Caller, done: list[str], allowed: list[str]) -> str:
+def _guard(action: str, f: Facts, caller: Caller, done: list[str], allowed: list[str], before: dict[str, Any] | None = None) -> str:
     """Deterministic workflow rules applied to the model's choice (design §4.4, R-AGT-08.2). They never add authority."""
     s = f.slots
     # a spoken correction updates the draft before anything is published
@@ -44,6 +45,16 @@ def _guard(action: str, f: Facts, caller: Caller, done: list[str], allowed: list
     if action == "create_listing" and not s.get("price_paise_per_kg") and not s.get("last_median") and s.get("commodity") \
             and "get_market_prices" not in done and "get_market_prices" in allowed:
         return "get_market_prices"
+    # the current words must really ask for a write step; a pending draft or a garbled turn never revives one (MV-02, MV-03)
+    before = before or {}
+    if not intent.explicit_ok(action, f.text, goal_state=before.get("goal"), awaiting=before.get("awaiting"),
+                              new_values=f.new_quantity or f.new_price, done=done):
+        goal = intent.classify(f.text)
+        if goal == "buy" and "search_sellers" in allowed and "search_sellers" not in done:
+            return "search_sellers"
+        if goal in ("price", "sell") and "get_market_prices" in allowed and "get_market_prices" not in done and s.get("commodity"):
+            return "get_market_prices"
+        return "respond"
     return action
 
 
@@ -66,28 +77,33 @@ def run_turn(conn: sqlite3.Connection, caller: Caller, *, text: str, lang: str, 
     goal = s.get("goal")
     err_reply: Reply | None = None
     llm_down = busy = False
+    # an unusable transcript is never planned on: the user is asked to retry or edit (MV-01, defence in depth)
+    unclear = source == "voice" and quality.assess(f.text) is not None
 
-    for step in range(settings.max_tool_calls + 2):
-        if time.time() - t_start > settings.turn_seconds:
+    for step in range(0 if unclear else settings.max_tool_calls + 2):
+        remaining = settings.turn_seconds - (time.time() - t_start)
+        if remaining <= 0:
             break
         allowed = stateguard(conn, caller, f, done)
         crop, qty, price = bool(s.get("commodity")), bool(s.get("quantity_g")), bool(s.get("price_paise_per_kg"))
         try:
-            if not planner.llm_ready():
+            if llm_down or not planner.llm_ready():
                 raise planner.LlmUnavailable("not_ready")
-            choice = planner.llm_choose(f.text, crop, qty, price, done, [a for a in allowed if a not in done or a in ("ask", "respond")], visitor=not caller.authenticated)
+            choice = planner.llm_choose(f.text, crop, qty, price, done, [a for a in allowed if a not in done or a in ("ask", "respond")],
+                                        visitor=not caller.authenticated, timeout=min(settings.planner_timeout_s, remaining))
         except planner.LlmBusy:
             busy = True
             break
         except planner.LlmUnavailable:
-            llm_down = True
+            llm_down = True  # once the model has stalled this turn, the remaining steps use the rules
             choice = planner.rules_choose(f.text, crop, done, allowed)
-        action = _guard(choice.action, f, caller, done, allowed)
+        action = _guard(choice.action, f, caller, done, allowed, state)
         if action != choice.action:
             plan_trace.append({"step": step + 1, "planner": "guard", "goal": choice.goal, "action": action, "ms": 0, "was": choice.action})
             choice = planner.Choice(choice.goal, action, "guard")
         else:
-            plan_trace.append({"step": step + 1, "planner": choice.source, "goal": choice.goal, "action": choice.action, "ms": choice.ms})
+            plan_trace.append({"step": step + 1, "planner": choice.source, "goal": choice.goal, "action": choice.action, "ms": choice.ms,
+                               "cache_n": choice.cache_n, "prompt_n": choice.prompt_n})
         if choice.goal != "other" or not goal:
             goal = choice.goal
         if choice.action == "respond":
@@ -120,8 +136,12 @@ def run_turn(conn: sqlite3.Connection, caller: Caller, *, text: str, lang: str, 
             err_reply = composer.error_reply(code, lang, commodity=s.get("commodity"), extra=res["error"])
         break
 
+    if unclear:
+        s, goal = dict(state), state.get("goal")  # nothing from an unusable transcript is remembered
     s["goal"] = goal
     replies: list[Reply] = []
+    if unclear:
+        replies.append(composer._r("unclear_speech", lang, {}))
     if busy:
         replies.append(composer._r("busy", lang, {}))
     for name, res in runs:
@@ -136,10 +156,10 @@ def run_turn(conn: sqlite3.Connection, caller: Caller, *, text: str, lang: str, 
         replies.append(composer.ask_reply(ask, lang, s))
     else:
         s["awaiting"] = None
-    if goal in ("sell", "buy") and not caller.authenticated and not busy:
+    if goal in ("sell", "buy", "negotiate") and not caller.authenticated and not busy and not unclear:
         replies.append(composer._r("need_signin", lang, {}))
     if not replies:
-        replies.append(composer._r("respond_help", lang, {}))
+        replies.append(composer._r("respond_help_user" if caller.authenticated else "respond_help", lang, {}))
     if llm_down and runs:
         replies.append(composer._r("llm_down_rules", lang, {}))
 
