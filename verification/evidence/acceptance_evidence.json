@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.0",
-  "tested_revision": "e85c51f74896acd150428eabcb9275dc163b98d5",
+  "schema_version": "1.1",
+  "tested_revision": "4ce36605d017bb8a3b76ae21ab462358416ddca1",
   "verification_branch": "test/verification-toolkit",
   "environment": {
     "python": "3.11.9",
@@ -32,13 +32,27 @@
       "exit_code": 0
     }
   ],
+  "complete_toolkit_acceptance": "PASS",
+  "declared_scope_toolkit_status": "PASS",
   "overall_c1_application_acceptance": "NOT_RUN",
   "evidence_domains": {
     "standalone_verification_toolkit": {
       "status": "PASS",
+      "complete_toolkit_status": "PASS",
+      "declared_scope_status": "PASS",
+      "declared_modules": [
+        "oracle",
+        "voice",
+        "challenges",
+        "market",
+        "reporting",
+        "responsive"
+      ],
+      "missing_modules": [],
       "total": 6,
       "passed": 6,
-      "failed": 0
+      "failed": 0,
+      "not_implemented": 0
     },
     "production_allocator_comparison": {
       "status": "NOT_RUN"

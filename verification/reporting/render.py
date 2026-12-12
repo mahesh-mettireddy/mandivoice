@@ -25,13 +25,22 @@ def render_json_report(report: Mapping[str, Any]) -> str:
     return json.dumps(report, indent=2, sort_keys=False) + "\n"
 
 
+def _md_cell(val: Any) -> str:
+    """Sanitize untrusted values inside Markdown tables/lines (escape pipes, newlines, HTML)."""
+    text = redact_sensitive_text(str(val))
+    text = html.escape(text, quote=True)
+    return text.replace("|", "\\|").replace("\r", " ").replace("\n", " ")
+
+
 def render_markdown_summary(report: Mapping[str, Any]) -> str:
     lines = [
         "# MandiVoice Acceptance Evidence Report",
         "",
-        f"- **Tested revision:** `{report.get('tested_revision')}`",
-        f"- **Verification branch:** `{report.get('verification_branch')}`",
-        f"- **Overall C1 Application Acceptance:** `{report.get('overall_c1_application_acceptance')}`",
+        f"- **Tested revision:** `{_md_cell(report.get('tested_revision'))}`",
+        f"- **Verification branch:** `{_md_cell(report.get('verification_branch'))}`",
+        f"- **Complete Toolkit Acceptance:** `{_md_cell(report.get('complete_toolkit_acceptance'))}`",
+        f"- **Declared Scope Toolkit Status:** `{_md_cell(report.get('declared_scope_toolkit_status'))}`",
+        f"- **Overall C1 Application Acceptance:** `{_md_cell(report.get('overall_c1_application_acceptance'))}`",
         "",
         "## Evidence Domains (Toolkit vs. External C1 Checks)",
         "",
@@ -39,7 +48,7 @@ def render_markdown_summary(report: Mapping[str, Any]) -> str:
         "|---|---|",
     ]
     for dom, info in report.get("evidence_domains", {}).items():
-        lines.append(f"| `{dom}` | `{info.get('status')}` |")
+        lines.append(f"| `{_md_cell(dom)}` | `{_md_cell(info.get('status'))}` |")
 
     lines.extend(
         [
@@ -52,7 +61,7 @@ def render_markdown_summary(report: Mapping[str, Any]) -> str:
     )
     for k, m in report.get("modules", {}).items():
         lines.append(
-            f"| `{k}` | `{m.get('implementation_status')}` | `{m.get('standalone_test_status')}` | `{m.get('external_integration_status', 'NOT_RUN')}` |"
+            f"| `{_md_cell(k)}` | `{_md_cell(m.get('implementation_status'))}` | `{_md_cell(m.get('standalone_test_status'))}` | `{_md_cell(m.get('external_integration_status', 'NOT_RUN'))}` |"
         )
 
     lines.extend(
@@ -65,20 +74,20 @@ def render_markdown_summary(report: Mapping[str, Any]) -> str:
         ]
     )
     for gate, ginfo in report.get("gate_traceability", {}).items():
-        mods = ", ".join(ginfo.get("toolkit_modules", [])) or "none"
+        mods = ", ".join(_md_cell(x) for x in ginfo.get("toolkit_modules", [])) or "none"
         lines.append(
-            f"| `{gate}` | {mods} | `{ginfo.get('standalone_toolkit_status')}` | `{ginfo.get('c1_application_status')}` |"
+            f"| `{_md_cell(gate)}` | {mods} | `{_md_cell(ginfo.get('standalone_toolkit_status'))}` | `{_md_cell(ginfo.get('c1_application_status'))}` |"
         )
 
     lines.extend(["", "## Known Limitations", ""])
     for lim in report.get("known_limitations", []):
-        lines.append(f"- {lim}")
+        lines.append(f"- {_md_cell(lim)}")
     if report.get("outstanding_blockers"):
         lines.extend(["", "## Outstanding Blockers", ""])
         for b in report["outstanding_blockers"]:
-            lines.append(f"- {b}")
+            lines.append(f"- {_md_cell(b)}")
 
-    return redact_sensitive_text("\n".join(lines) + "\n")
+    return "\n".join(lines) + "\n"
 
 
 def _esc(val: Any) -> str:
@@ -130,6 +139,8 @@ def render_html_report(report: Mapping[str, Any]) -> str:
   <h1>MandiVoice Acceptance Evidence Report</h1>
   <p><strong>Tested revision:</strong> <code>{_esc(report.get('tested_revision'))}</code> |
      <strong>Branch:</strong> <code>{_esc(report.get('verification_branch'))}</code> |
+     <strong>Complete Toolkit:</strong> <code>{_esc(report.get('complete_toolkit_acceptance'))}</code> |
+     <strong>Declared Scope:</strong> <code>{_esc(report.get('declared_scope_toolkit_status'))}</code> |
      <strong>Overall C1 Acceptance:</strong> <code>{_esc(report.get('overall_c1_application_acceptance'))}</code></p>
 
   <h2>Evidence Domains</h2>

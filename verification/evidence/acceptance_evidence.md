@@ -1,7 +1,9 @@
 # MandiVoice Acceptance Evidence Report
 
-- **Tested revision:** `e85c51f74896acd150428eabcb9275dc163b98d5`
+- **Tested revision:** `4ce36605d017bb8a3b76ae21ab462358416ddca1`
 - **Verification branch:** `test/verification-toolkit`
+- **Complete Toolkit Acceptance:** `PASS`
+- **Declared Scope Toolkit Status:** `PASS`
 - **Overall C1 Application Acceptance:** `NOT_RUN`
 
 ## Evidence Domains (Toolkit vs. External C1 Checks)

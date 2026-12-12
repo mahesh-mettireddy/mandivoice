@@ -28,15 +28,15 @@ class TestIngestionAndValidation(unittest.TestCase):
     def test_junit_xml_parsing_pass_and_fail(self) -> None:
         ok_xml = """<?xml version="1.0" encoding="utf-8"?>
         <testsuites>
-          <testsuite name="pg16" tests="4" failures="0" errors="0" skipped="1">
+          <testsuite name="pg16" tests="2" failures="0" errors="0" skipped="0">
             <testcase classname="test_pg" name="test_race_1"/>
             <testcase classname="test_pg" name="test_race_2"/>
           </testsuite>
         </testsuites>"""
         parsed_ok = parse_junit_xml(ok_xml)
         self.assertEqual(parsed_ok["status"], "PASS")
-        self.assertEqual(parsed_ok["total"], 4)
-        self.assertEqual(parsed_ok["passed"], 3)
+        self.assertEqual(parsed_ok["total"], 2)
+        self.assertEqual(parsed_ok["passed"], 2)
 
         fail_xml = """<testsuite name="pg16" tests="2" failures="1" errors="0" skipped="0">
           <testcase classname="test_pg" name="test_oversell">
@@ -109,7 +109,10 @@ class TestAggregationEscapingAndRedaction(unittest.TestCase):
             module_statuses=self._sample_modules(),
             toolkit_summary=toolkit,
         )
-        self.assertEqual(rep["evidence_domains"]["standalone_verification_toolkit"]["status"], "PASS")
+        # 1 passing module out of 6 cannot mark complete toolkit as PASS!
+        self.assertEqual(rep["evidence_domains"]["standalone_verification_toolkit"]["status"], "INCOMPLETE")
+        self.assertEqual(rep["evidence_domains"]["standalone_verification_toolkit"]["declared_scope_status"], "PASS")
+        self.assertEqual(rep["complete_toolkit_acceptance"], "INCOMPLETE")
         self.assertEqual(rep["evidence_domains"]["production_allocator_comparison"]["status"], "NOT_RUN")
         self.assertEqual(rep["evidence_domains"]["integrated_postgresql_tests"]["status"], "NOT_RUN")
         self.assertEqual(rep["evidence_domains"]["native_speaker_review"]["status"], "NOT_RUN")
@@ -168,6 +171,92 @@ class TestAggregationEscapingAndRedaction(unittest.TestCase):
         red = redact_sensitive_text(raw)
         self.assertNotIn("mysecretvalue123", red)
         self.assertNotIn("gho_abcdefghijklmnopqrstuvwxyz", red)
+
+
+class TestHardenedReportingV2(unittest.TestCase):
+    def test_ev02_ev03_all_skipped_contradictory_negative_and_dtd_junit_rejected(self) -> None:
+        all_skipped = '<testsuite tests="3" failures="0" errors="0" skipped="3"><testcase name="a"><skipped/></testcase><testcase name="b"><skipped/></testcase><testcase name="c"><skipped/></testcase></testsuite>'
+        res_skip = parse_junit_xml(all_skipped)
+        self.assertEqual(res_skip["status"], "NOT_RUN")
+        self.assertTrue(res_skip["all_skipped"])
+
+        partial_skip = '<testsuite tests="2" failures="0" errors="0" skipped="1"><testcase name="a"/><testcase name="b"><skipped/></testcase></testsuite>'
+        self.assertEqual(parse_junit_xml(partial_skip)["status"], "PARTIAL")
+
+        with self.assertRaises(EvidenceValidationError):
+            parse_junit_xml('<testsuite tests="-1" failures="0"/>')
+        with self.assertRaises(EvidenceValidationError):
+            parse_junit_xml('<testsuite tests="2" failures="2" errors="2" skipped="1"/>')
+        with self.assertRaises(EvidenceValidationError):
+            parse_junit_xml('<testsuite tests="1" failures="0" errors="0"><testcase name="t1"><failure>boom</failure></testcase></testsuite>')
+        with self.assertRaises(EvidenceValidationError):
+            parse_junit_xml('<!DOCTYPE foo [<!ENTITY xxe "bar">]><testsuite tests="0"/>')
+
+    def test_ev01_ev04_ev05_duplicate_modules_empty_bad_counts_and_stale_revision(self) -> None:
+        with self.assertRaises(EvidenceValidationError):
+            parse_toolkit_summary_json({"results": []})
+        with self.assertRaises(EvidenceValidationError):
+            parse_toolkit_summary_json({"results": [{"module": "unknown_mod", "execution_status": "PASS", "exit_code": 0}]})
+        with self.assertRaises(EvidenceValidationError):
+            parse_toolkit_summary_json(
+                {
+                    "results": [
+                        {"module": "oracle", "execution_status": "PASS", "exit_code": 0},
+                        {"module": "oracle", "execution_status": "PASS", "exit_code": 0},
+                    ]
+                }
+            )
+        with self.assertRaises(EvidenceValidationError):
+            parse_toolkit_summary_json(
+                {"results": [{"module": "oracle", "execution_status": "PASS", "exit_code": 1}]}
+            )
+        with self.assertRaises(EvidenceValidationError):
+            parse_oracle_comparison_json({"total_cases": 2, "passed_cases": 2, "failed_cases": 1, "outcomes": [{}, {}]})
+
+        # Stale revision in ingested artifact rejected
+        tk_stale = parse_toolkit_summary_json(
+            {
+                "tested_revision": "old_sha_111",
+                "results": [{"module": "oracle", "execution_status": "PASS", "exit_code": 0}],
+            }
+        )
+        with self.assertRaises(EvidenceValidationError):
+            build_acceptance_report(
+                revision="new_sha_222",
+                branch="test/verification-toolkit",
+                environment={},
+                commands=[],
+                module_statuses={"oracle": {"implementation_status": "BUILT", "standalone_test_status": "PASS", "gates": ["G05"]}},
+                toolkit_summary=tk_stale,
+            )
+
+    def test_ev06_structured_sensitive_redaction_and_markdown_injection_safety(self) -> None:
+        rep = build_acceptance_report(
+            revision="rev1",
+            branch="test/verification-toolkit",
+            environment={
+                "authorization": "Bearer super_secret_token_99",
+                "session_cookie": "mv_session=xyz",
+                "customer_phone": "+919876543210",
+            },
+            commands=[{"command": "python run.py | <script>alert(1)</script>", "exit_code": 0}],
+            module_statuses={"oracle": {"implementation_status": "BUILT", "standalone_test_status": "PASS", "gates": ["G05"]}},
+            provider_feasibility={
+                "status": "PASS",
+                "raw_transcript": "private spoken audio text",
+                "private_budget_paise": 1379300,
+            },
+            blockers=["Pipe | break\n<img src=x onerror=alert(1)>"],
+        )
+        self.assertEqual(rep["environment"]["authorization"], "[REDACTED]")
+        self.assertEqual(rep["environment"]["session_cookie"], "[REDACTED]")
+        self.assertEqual(rep["environment"]["customer_phone"], "[REDACTED]")
+        self.assertEqual(rep["provider_failure_recovery"]["raw_transcript"], "[REDACTED]")
+        self.assertEqual(rep["provider_failure_recovery"]["private_budget_paise"], "[REDACTED]")
+
+        md = render_markdown_summary(rep)
+        self.assertNotIn("<img", md)
+        self.assertIn("\\|", md)
 
 
 if __name__ == "__main__":
