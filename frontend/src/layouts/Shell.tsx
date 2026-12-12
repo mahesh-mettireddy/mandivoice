@@ -1,3 +1,4 @@
+import {DialogueHistory} from '../features/History'
 import {Mic} from 'lucide-react'
 import {Voice} from '../features/Voice'
 import {useState,useEffect} from 'react'
@@ -15,12 +16,19 @@ import {Compare,Admin,Quotes,Demand} from '../features/Support'
 
 type Navigate=(screen:string)=>void
 function Activity({go,epoch}:{go:Navigate;epoch:number}){
- const t=useT(),[history,setHistory]=useState(false),[cursor,setCursor]=useState('')
- const q=useQuery<Page<Data>>((history?'/history':'/activity')+(cursor?'?cursor='+cursor:''),epoch)
+ const t=useT(),[tab,setTab]=useState<'inbox'|'orders'|'dialogue'>('inbox'),[cursor,setCursor]=useState('')
+ const history=tab==='orders'
+ const q=useQuery<Page<Data>>(tab==='dialogue'?null:(history?'/history':'/activity')+(cursor?'?cursor='+cursor:''),epoch)
  const [receipt,view]=useState<Data>(),task=useAction()
  return <section className="stack"><div className="spread"><h1>{t('Activity','गतिविधि','కార్యకలాపం')}</h1>
  <button onClick={q.refresh}><RefreshCw size={17}/>{t('Refresh','ताज़ा करें','మళ్లీ చూడండి')}</button></div>
- <div className="segments">{[false,true].map(h=><button key={String(h)} aria-pressed={h===history} onClick={()=>{setHistory(h);setCursor('')}}>{h?t('Agreements','समझौते','ఒప్పందాలు'):t('Inbox','इनबॉक्स','ఇన్‌బాక్స్')}</button>)}</div>
+ <div className="segments">{(['inbox','orders','dialogue'] as const).map((item,i)=><button key={item} aria-pressed={item===tab} onClick={()=>{setTab(item);setCursor('')}}>
+ {[
+  t('Inbox','इनबॉक्स','ఇన్‌బాక్స్'),
+  t('Agreements','समझौते','ఒప్పందాలు'),
+  t('My History','मेरा इतिहास','నా చరిత్ర'),
+ ][i]}</button>)}</div>
+ {tab==='dialogue'?<DialogueHistory/>:<>
  <ErrorBox error={q.error||task.error}/>{q.loading&&<Loading/>}
  {q.data?.items.length===0&&<article className="card">{t('No records yet.','अभी कोई रिकॉर्ड नहीं है।','ఇంకా రికార్డులు లేవు.')}</article>}
  {q.data?.items.map(r=><article className="card" key={r.id}>
@@ -30,7 +38,7 @@ function Activity({go,epoch}:{go:Navigate;epoch:number}){
  {r.entity_kind==='AGREEMENT'?<button onClick={()=>void task.run(async()=>view(await request('/agreements/'+r.entity_id)))}>{t('View receipt','रसीद देखें','రసీదు చూడండి')}</button>:r.entity_kind==='OFFER'?<button onClick={()=>go('offers')}>{t('Offers','प्रस्ताव','ఆఫర్లు')}</button>:null}</>}
  </article>)}
  <div className="row">{cursor&&<button onClick={()=>setCursor('')}>{t('Latest','नवीनतम','తాజావి')}</button>}{q.data?.next_cursor&&<button onClick={()=>setCursor(q.data!.next_cursor!)}>{t('Next','आगे','తదుపరి')}</button>}</div>
- {receipt&&<Dialog title={t('Agreement receipt','समझौता रसीद','ఒప్పంద రసీదు')} close={()=>view(undefined)}><Fields data={receipt}/></Dialog>}</section>
+ </>}{receipt&&<Dialog title={t('Agreement receipt','समझौता रसीद','ఒప్పంద రసీదు')} close={()=>view(undefined)}><Fields data={receipt}/></Dialog>}</section>
 }
 function Home({me,epoch,go,review}:{me:Me;epoch:number;go:Navigate;review:OpenReview}){
  const t=useT(),seller=me.role==='SELLER'

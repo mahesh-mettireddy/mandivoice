@@ -7,14 +7,16 @@ from time import monotonic
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import ValidationError
 from sqlalchemy.exc import DBAPIError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
+from adapters import wishu_history
 from adapters import wishu_store as store
 from adapters.access import Sql, database, engine, principal
+from adapters.google_gemini import configure_gemini
 from adapters.google_speech import configure_voice
 from intelligence.contracts import (
     REGISTRY,
@@ -31,6 +33,7 @@ from intelligence.contracts import (
 )
 from intelligence.dialogue import clarification, tr
 from intelligence.gateway import Gateway
+from intelligence.history import history_days, safe_visible
 from intelligence.numbers import mentions, validate_interpretation
 from intelligence.tools import execute
 from shared.core import Fault, Principal, Uow, require
@@ -38,6 +41,7 @@ from shared.core import Fault, Principal, Uow, require
 router = APIRouter(tags=["Wishu"])
 gateway = Gateway()
 configure_voice(gateway)
+configure_gemini(gateway)
 MAX_BYTES = 5 * 1024 * 1024
 
 
@@ -53,6 +57,7 @@ def capabilities(p: Principal = Depends(principal)) -> dict[str, Any]:
             {tag for listener in gateway.listeners for tag in getattr(listener, "locales", ())}
         ),
         "speech_locales": sorted(getattr(gateway.speaker, "voices", {})),
+        "history_retention_days": history_days(),
         "mode": "ASSISTED" if gateway.models else "STRUCTURED",
     }
 
@@ -88,7 +93,12 @@ def _claim(p: Principal, r: TurnRequest, audio: AudioInput | None) -> store.Clai
 
 
 def _finish(
-    p: Principal, t: store.Claim, answer: Answer | None, tool: str | None, deadline: float
+    p: Principal,
+    t: store.Claim,
+    answer: Answer | None,
+    tool: str | None,
+    deadline: float,
+    provider_transcript: str | None,
 ) -> AgentTurnResult:
     for attempt in range(3):
         try:
@@ -127,11 +137,16 @@ def _finish(
                     result = answer
                 if monotonic() > deadline and result.outcome != "FAILED":
                     raise Fault("EXPIRED_TURN", 409)
-                return store.save(u, p, t, result, bool(gateway.speaker))
+                return store.save(u, p, t, result, bool(gateway.speaker), provider_transcript)
         except DBAPIError as exc:
             if attempt == 2 or getattr(exc.orig, "sqlstate", None) not in {"40001", "40P01"}:
                 raise
     raise Fault("TURN_UNAVAILABLE", 503)
+
+
+def _bounded_context(p: Principal, task: Task | None) -> dict[str, Any]:
+    with engine.begin() as conn:
+        return store.bounded_context(Sql(conn), p, task)
 
 
 async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None) -> AgentTurnResult:
@@ -141,6 +156,7 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
         return claim
     answer = None
     tool = None
+    provider_transcript = None
     try:
         if audio:
             recognized = await gateway.call(
@@ -148,10 +164,11 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
                 lambda provider: provider.transcribe(audio, claim.locale, deadline),
                 deadline,
             )
+            provider_transcript = recognized.raw_text or recognized.text
             answer = Answer(
                 outcome="INFORMATION",
                 text=tr(claim.locale, "request"),
-                transcript=recognized.text,
+                transcript=safe_visible(recognized.text),
                 transcript_mode=recognized.mode,
                 transcript_provider=recognized.provider,
             )
@@ -163,6 +180,7 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
                 allowed_tools=sorted(REGISTRY[p.role]),
                 transcript=r.text or "",
                 target=target,
+                **await run_in_threadpool(_bounded_context, p, claim.task),
             )
             until = min(deadline, monotonic() + gateway.model_seconds)
             interpretation = await gateway.call(
@@ -173,8 +191,9 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
     except Clarify as exc:
         answer = clarification(claim.locale, str(exc))
     except ProviderError as exc:
-        answer = Answer(outcome="FAILED", text=tr(claim.locale, "unavailable"), error_code=exc.code)
-    return await run_in_threadpool(_finish, p, claim, answer, tool, deadline)
+        if r.modality != "TEXT" or exc.code not in ("UNAVAILABLE", "TIMEOUT", "RATE_LIMIT", "INVALID_SCHEMA"):
+            answer = Answer(outcome="FAILED", text=tr(claim.locale, "unavailable"), error_code=exc.code)
+    return await run_in_threadpool(_finish, p, claim, answer, tool, deadline, provider_transcript)
 
 
 async def _parse(request: Request) -> tuple[TurnRequest, AudioInput | None]:
@@ -245,3 +264,24 @@ async def speech(id: UUID, p: Principal = Depends(principal)) -> Response:
     except (TimeoutError, ProviderError) as exc:
         raise Fault("SPEECH_UNAVAILABLE", 503) from exc
     return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/wishu/history")
+def history(
+    q: str = Query("", max_length=200),
+    cursor: UUID | None = None,
+    limit: int = Query(30, ge=1, le=100),
+    p: Principal = Depends(principal),
+    u: Uow = Depends(database, scope="function"),
+) -> dict[str, Any]:
+    return wishu_history.list_history(u, p, query=q, cursor=cursor, limit=limit)
+
+
+@router.delete("/wishu/history/{id}", status_code=204)
+def clear_history(
+    id: UUID,
+    p: Principal = Depends(principal),
+    u: Uow = Depends(database, scope="function"),
+) -> Response:
+    wishu_history.clear_history(u, p, id)
+    return Response(status_code=204)

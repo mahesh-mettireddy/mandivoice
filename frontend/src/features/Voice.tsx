@@ -6,7 +6,7 @@ import {Dialog,ErrorBox} from '../components/ui'
 import {useT} from '../i18n'
 import type {Me} from '../auth/types'
 
-type VoiceCapabilities = {recognition_locales:string[];speech_locales:string[]}
+type VoiceCapabilities = {recognition_locales:string[];speech_locales:string[];history_retention_days:number}
 type Turn = {client_turn_id:string;outcome:string;text:string;transcript?:string|null;speech_status:string}
 
 export function Voice({me,close}:{me:Me;close:()=>void}){
@@ -93,7 +93,7 @@ export function Voice({me,close}:{me:Me;close:()=>void}){
   if(!text||recorder.recording)return
   stopSpeech()
   const id=crypto.randomUUID()
-  void task.run(()=>send(id,{client_turn_id:id,modality:'TEXT',locale_hint:me.language,text}))
+  void task.run(()=>send(id,{client_turn_id:id,modality:'TEXT',locale_hint:me.language,text,...(reply?.transcript?{correction_of:reply.client_turn_id}:{})}))
  }
 
  async function listen(){
@@ -117,6 +117,11 @@ export function Voice({me,close}:{me:Me;close:()=>void}){
  const available=cap.data?.recognition_locales?.includes(me.language)===true
  return <Dialog title="Wishu" close={close}>
   <ErrorBox error={cap.error} retry={cap.refresh}/>
+  {cap.data&&<small>{t(
+    'Wishu text stays in your private history for up to '+cap.data.history_retention_days+' days.',
+    'Wishu का लेख '+cap.data.history_retention_days+' दिनों तक आपके निजी इतिहास में रहता है।',
+    'Wishu వచనం '+cap.data.history_retention_days+' రోజుల వరకు మీ ప్రైవేట్ చరిత్రలో ఉంటుంది.',
+  )}</small>}
   {!available&&<p className="notice" data-testid="voice-unavailable">{t('Voice is unavailable for this language. Type instead.','इस भाषा में आवाज़ उपलब्ध नहीं है। लिखकर पूछें।','ఈ భాషలో వాయిస్ అందుబాటులో లేదు. టైప్ చేయండి.')}</p>}
   {available&&<div className="row">
    {recorder.recording?<><button type="button" onClick={recorder.stop}><Square size={18}/>{t('Finish recording','रिकॉर्डिंग पूरी करें','రికార్డింగ్ ముగించండి')}</button>

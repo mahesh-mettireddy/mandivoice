@@ -28,6 +28,7 @@ from adapters import (
 )
 from adapters.access import Sql, engine, principal
 from adapters.http_boundary import loopback_host, secure_origin
+from intelligence.history import history_days
 from shared.core import Fault, Principal
 
 logger = logging.getLogger("mandivoice")
@@ -38,6 +39,7 @@ prefix = "/api/v1"
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    history_days()
     yield
     engine.dispose()
 
@@ -137,7 +139,7 @@ async def boundary(req: Request, call_next: Callable[[Request], Awaitable[Respon
     if req.method not in ("GET", "HEAD", "OPTIONS"):
         if origin not in allowed:
             return error(req, "INVALID_ORIGIN", 403)
-        size = req.headers.get("content-length", "")
+        size = req.headers.get("content-length", "0" if req.method == "DELETE" else "")
         maximum = 5500000 if req.url.path.endswith("/wishu/turn") else 131072
         if not size.isdigit() or len(size) > 10 or int(size) > maximum or "transfer-encoding" in req.headers:
             return error(req, "INVALID_SIZE", 413)

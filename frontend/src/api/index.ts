@@ -11,7 +11,7 @@ export function session(value='') {
  csrf=value
 }
 export function key(){ return crypto.randomUUID() }
-export async function request<T>(path:string, body?:unknown, opts:{method?:'GET'|'POST'|'PATCH',id?:string,signal?:AbortSignal,blob?:boolean}={}):Promise<T> {
+export async function request<T>(path:string, body?:unknown, opts:{method?:'GET'|'POST'|'PATCH'|'DELETE',id?:string,signal?:AbortSignal,blob?:boolean}={}):Promise<T> {
  const method=opts.method??(body===undefined?'GET':'POST')
  const headers = new Headers()
  if(method!=='GET'){
