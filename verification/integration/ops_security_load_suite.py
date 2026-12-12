@@ -128,6 +128,63 @@ def assert_backup_restore_and_readiness(
     _req(ready_status_when_optional_ai_down == 200, "OPS-02 optional provider failure broke core /health/ready")
 
 
+PROHIBITED_RUNTIME_PACKAGES = (
+    "boto3",
+    "botocore",
+    "aws_bedrock",
+    "bedrock",
+    "wispr",
+    "langsmith",
+    "langfuse",
+    "arize-phoenix",
+    "phoenix-otel",
+)
+
+
+def assert_p01_google_only_dependencies(
+    active_dependencies: Sequence[str],
+    active_env_keys: Sequence[str],
+    active_adapter_names: Sequence[str],
+) -> None:
+    """P01/D02: Enforce Google Cloud-only active dependencies, config keys, and adapters."""
+    joined_deps = [str(d).strip().casefold() for d in active_dependencies]
+    joined_env = [str(k).strip().casefold() for k in active_env_keys]
+    joined_adp = [str(a).strip().casefold() for a in active_adapter_names]
+
+    for bad in PROHIBITED_RUNTIME_PACKAGES:
+        for dep in joined_deps:
+            _req(bad not in dep, f"P01 prohibited active dependency {dep!r} matched {bad!r}")
+        for envk in joined_env:
+            _req(bad not in envk, f"P01 prohibited active env config {envk!r} matched {bad!r}")
+        for adp in joined_adp:
+            _req(bad not in adp, f"P01 prohibited active adapter {adp!r} matched {bad!r}")
+    for forbidden_env in ("aws_access_key_id", "aws_secret_access_key", "wispr_api_key", "langchain_api_key"):
+        _req(forbidden_env not in joined_env, f"P01 prohibited active env key {forbidden_env!r}")
+
+
+def assert_p03_core_resilience_under_ai_and_network_outage(
+    *,
+    ai_outage_ready_status: int,
+    ai_outage_manual_commerce_statuses: Sequence[int],
+    ai_outage_market_cache_labeled_historical_or_unavailable: bool,
+    ai_outage_fabricated_ai_or_price_emitted: bool,
+    db_outage_ready_status: int,
+    db_outage_write_status: int,
+) -> None:
+    """P03/D02/C10: Structured commerce works cleanly during Google/network outage while DB failure fails closed."""
+    _req(ai_outage_ready_status == 200, f"P03 /health/ready must stay 200 during AI/network outage, got {ai_outage_ready_status}")
+    _req(len(ai_outage_manual_commerce_statuses) >= 1, "P03 requires manual commerce workflow statuses during AI outage")
+    for st in ai_outage_manual_commerce_statuses:
+        _req(st in (200, 201), f"P03 manual workflow failed during AI outage: HTTP {st}")
+    _req(
+        ai_outage_market_cache_labeled_historical_or_unavailable,
+        "P03 network/market upstream loss must label cache HISTORICAL/RECENT_CACHED or UNAVAILABLE",
+    )
+    _req(not ai_outage_fabricated_ai_or_price_emitted, "P03 outage emitted fabricated AI/price response")
+    _req(db_outage_ready_status == 503, f"P03 DB outage /health/ready must be 503, got {db_outage_ready_status}")
+    _req(db_outage_write_status in (500, 503), f"P03 DB outage write must fail closed 500/503, got {db_outage_write_status}")
+
+
 def run_bounded_local_load(
     worker_fn: Callable[[int], tuple[bool, str | None]],
     *,

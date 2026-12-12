@@ -11,6 +11,8 @@ from verification.integration.evidence import EXIT_BLOCKED
 from verification.integration.ops_security_load_suite import (
     OpsContractViolation,
     assert_backup_restore_and_readiness,
+    assert_p01_google_only_dependencies,
+    assert_p03_core_resilience_under_ai_and_network_outage,
     audit_deployment_and_docker_contracts,
     run_bounded_local_load,
     run_ops_security_load_suite,
@@ -105,6 +107,39 @@ class OpsResilienceAndLoadTests(unittest.TestCase):
         self.assertEqual(res["error_count"], 1)
         self.assertEqual(res["error_categories"]["HTTP_409"], 1)
         self.assertFalse(res["latency_ms"]["p95_inferred_from_median"])
+
+    def test_t15_p01_google_only_dependencies_and_p03_outage_resilience(self) -> None:
+        assert_p01_google_only_dependencies(
+            active_dependencies=["fastapi", "google-genai", "google-cloud-speech", "google-cloud-texttospeech", "psycopg"],
+            active_env_keys=["APP_ENV", "GOOGLE_CLOUD_PROJECT", "LLM_MODEL", "STT_MODEL", "TTS_VOICES_JSON"],
+            active_adapter_names=["GoogleGenAILLMAdapter", "GoogleSTTAdapter", "GoogleTTSAdapter"],
+        )
+        for bad_args in (
+            (["fastapi", "boto3"], ["APP_ENV"], ["GoogleGenAILLMAdapter"]),
+            (["fastapi"], ["APP_ENV", "WISPR_API_KEY"], ["GoogleGenAILLMAdapter"]),
+            (["fastapi"], ["APP_ENV"], ["BedrockLLMAdapter"]),
+            (["fastapi", "langsmith"], ["APP_ENV"], ["GoogleGenAILLMAdapter"]),
+        ):
+            with self.assertRaises(OpsContractViolation):
+                assert_p01_google_only_dependencies(*bad_args)
+
+        assert_p03_core_resilience_under_ai_and_network_outage(
+            ai_outage_ready_status=200,
+            ai_outage_manual_commerce_statuses=[200, 201, 200],
+            ai_outage_market_cache_labeled_historical_or_unavailable=True,
+            ai_outage_fabricated_ai_or_price_emitted=False,
+            db_outage_ready_status=503,
+            db_outage_write_status=503,
+        )
+        with self.assertRaises(OpsContractViolation):
+            assert_p03_core_resilience_under_ai_and_network_outage(
+                ai_outage_ready_status=503,
+                ai_outage_manual_commerce_statuses=[200],
+                ai_outage_market_cache_labeled_historical_or_unavailable=True,
+                ai_outage_fabricated_ai_or_price_emitted=False,
+                db_outage_ready_status=503,
+                db_outage_write_status=503,
+            )
 
 
 if __name__ == "__main__":

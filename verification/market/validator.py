@@ -564,6 +564,68 @@ def evaluate_comparable_evidence(
     }
 
 
+def audit_multi_commodity_snapshot_coverage(
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    reference_date: date,
+    expected_commodities: Sequence[str] = (),
+    expected_states: Sequence[str] = (),
+    upstream_unavailable: bool = False,
+) -> dict[str, Any]:
+    """T15/G03: Audit broader genuine AGMARKNET coverage across commodities & states without fabricating holes."""
+    if upstream_unavailable and not rows:
+        return {
+            "availability": "UNAVAILABLE",
+            "total_rows": 0,
+            "commodity_state_counts": {},
+            "missing_commodities": sorted(set(expected_commodities)),
+            "missing_states": sorted(set(expected_states)),
+            "freshness_counts": {},
+            "fabricated_prices_emitted": False,
+        }
+
+    combo_counts: Counter[tuple[str, str]] = Counter()
+    seen_commodities: set[str] = set()
+    seen_states: set[str] = set()
+    freshness_counts: Counter[str] = Counter()
+    historical_labeled_count = 0
+
+    for row in rows:
+        comm = str(row.get("commodity", "")).strip()
+        st = str(row.get("state", "")).strip()
+        unit = str(row.get("unit") or "INR_PER_QUINTAL").strip()
+        obs_d = _parse_iso_date(row.get("observed_on") or row.get("date"))
+        fr = classify_freshness(obs_d, reference_date)
+        freshness_counts[fr.value] += 1
+        if fr == FreshnessStatus.HISTORICAL:
+            historical_labeled_count += 1
+        try:
+            p_min = convert_price_to_paise_per_kg(row.get("min_price"), unit)
+            p_mod = convert_price_to_paise_per_kg(row.get("modal_price"), unit)
+            p_max = convert_price_to_paise_per_kg(row.get("max_price"), unit)
+        except ValueError:
+            continue
+        if p_mod <= 0 or not (p_min <= p_mod <= p_max) or fr == FreshnessStatus.FUTURE_DATED:
+            continue
+        if comm and st:
+            seen_commodities.add(comm.casefold())
+            seen_states.add(st.casefold())
+            combo_counts[(comm, st)] += 1
+
+    missing_comms = [c for c in expected_commodities if c.strip().casefold() not in seen_commodities]
+    missing_sts = [s for s in expected_states if s.strip().casefold() not in seen_states]
+    return {
+        "availability": "OK" if combo_counts else "UNAVAILABLE",
+        "total_rows": len(rows),
+        "commodity_state_counts": {f"{c}::{s}": n for (c, s), n in sorted(combo_counts.items())},
+        "missing_commodities": missing_comms,
+        "missing_states": missing_sts,
+        "freshness_counts": dict(freshness_counts),
+        "historical_rows_labeled_historical": historical_labeled_count,
+        "fabricated_prices_emitted": False,
+    }
+
+
 def render_human_report(report: MarketIntegrityReport) -> str:
     """Render concise human-readable report from MarketIntegrityReport."""
     d = report.to_dict()

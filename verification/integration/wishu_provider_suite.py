@@ -193,8 +193,17 @@ def assert_provider_resilience_contract(
     tts_success_turn_result: Mapping[str, Any] | None = None,
     health_ready_status_when_ai_disabled: int = 200,
 ) -> None:
-    """Validate C10/B14/B15 provider retry caps, finite deadlines/latencies, error taxonomy & TTS fallback."""
-    _req(provider_config.get("thinking_level") == "LOW", "WISHU-03 thinking_level must be explicit LOW")
+    """Validate D02/C10/P02/WISHU-03 Google-only runtime, capability pinning, retry caps, deadlines & fallback."""
+    thinking_supported = provider_config.get("thinking_supported", True)
+    _req(isinstance(thinking_supported, bool), "WISHU-03 thinking_supported must be bool when provided")
+    if not thinking_supported:
+        _req(
+            provider_config.get("thinking_level") is None,
+            "WISHU-03 thinking_level must be omitted/null when active model does not support thinking",
+        )
+    else:
+        _req(provider_config.get("thinking_level") == "LOW", "WISHU-03 thinking_level must be explicit LOW when supported")
+
     max_att = _strict_int(provider_config.get("max_attempts"), "max_attempts", min_value=1)
     _req(max_att <= 2, f"WISHU-03 max_attempts {max_att} > 2")
     turn_dl = _strict_finite_num(provider_config.get("turn_deadline_s"), "turn_deadline_s", gt_zero=True)
@@ -202,11 +211,27 @@ def assert_provider_resilience_contract(
     _req(turn_dl <= 20.0, f"WISHU-03 turn_deadline_s {turn_dl} exceeds 20s cap")
     _req(llm_dl <= 12.0 and llm_dl <= turn_dl, f"WISHU-03 llm_deadline_s {llm_dl} invalid against cap 12s / turn_deadline")
 
+    if "llm_provider" in provider_config:
+        _req(
+            str(provider_config["llm_provider"]).strip().casefold() in ("google", "google_genai", "vertex_ai"),
+            f"WISHU-03/P02 Google-only runtime forbids llm_provider={provider_config['llm_provider']!r}",
+        )
     if "stt_provider" in provider_config:
-        _req(provider_config["stt_provider"] in ("google", "wispr"), f"WISHU-03 invalid stt_provider {provider_config['stt_provider']!r}")
+        _req(
+            str(provider_config["stt_provider"]).strip().casefold() == "google",
+            f"WISHU-03/P02 Google-only runtime forbids non-Google stt_provider={provider_config['stt_provider']!r}",
+        )
     if "tts_provider" in provider_config:
-        _req(provider_config["tts_provider"] == "google", f"WISHU-03 tts_provider must be 'google', got {provider_config['tts_provider']!r}")
+        _req(
+            str(provider_config["tts_provider"]).strip().casefold() == "google",
+            f"WISHU-03/P02 tts_provider must be 'google', got {provider_config['tts_provider']!r}",
+        )
     _req(not provider_config.get("local_inference_enabled", False), "WISHU-03 local model inference forbidden in C1")
+    for forbidden_flag in ("aws_adapter_enabled", "bedrock_enabled", "wispr_enabled", "external_tracing_enabled"):
+        _req(
+            not provider_config.get(forbidden_flag, False),
+            f"WISHU-03/P01 prohibited non-Google/external adapter active: {forbidden_flag}=True",
+        )
 
     _req(error_category in ALLOWED_PROVIDER_ERRORS, f"WISHU-03 unmapped provider error category: {error_category!r}")
     att = _strict_int(attempts_made, "attempts_made", min_value=0)
@@ -228,6 +253,22 @@ def assert_provider_resilience_contract(
             "WISHU-03 speech_status=AVAILABLE without actual audio reference rejected (no fabricated TTS)",
         )
     _req(health_ready_status_when_ai_disabled == 200, "WISHU-03 optional AI disabled broke /health/ready")
+
+
+def assert_p02_google_provider_capability(
+    preflight_evidence: Mapping[str, Any],
+) -> None:
+    """P02/D02: Require actual verified Google model_id, API/SDK, region, entitlement, structured schema & latencies."""
+    for req_str in ("model_id", "api_name", "sdk_name", "region"):
+        val = preflight_evidence.get(req_str)
+        _req(isinstance(val, str) and bool(val.strip()), f"P02 missing actual verified {req_str!r}")
+    _req(preflight_evidence.get("entitlement_verified") is True, "P02 provider capability claims require entitlement_verified=True")
+    _req(preflight_evidence.get("structured_output_verified") is True, "P02 preflight must verify structured output schema")
+    samples = _strict_int(preflight_evidence.get("sample_count"), "sample_count", min_value=1)
+    _req(samples >= 1, "P02 sample_count must be >= 1")
+    _strict_finite_num(preflight_evidence.get("latency_p50_ms"), "latency_p50_ms", gt_zero=False)
+    _strict_finite_num(preflight_evidence.get("latency_p95_ms"), "latency_p95_ms", gt_zero=False)
+    _req(preflight_evidence.get("fabricated_claims") is not True, "P02 speculative/fabricated claims forbidden")
 
 
 def run_wishu_provider_suite(config: TargetConfig) -> tuple[dict[str, Any], int]:

@@ -2053,15 +2053,15 @@
       "owner": "AntiGravity (toolkit) + Codex (C1 Bootstrap)",
       "required_env": "C1 candidate repository checkout",
       "adapter_dependency": "--c1-repo-root dependency/config/adapter scan",
-      "test_ref": "verification/integration/ops_security_load_suite.py",
+      "test_ref": "verification/integration/ops_security_load_suite.py::assert_p01_google_only_dependencies;verification/integration/test_ops_resilience_load.py::OpsResilienceAndLoadTests::test_t15_p01_google_only_dependencies_and_p03_outage_resilience",
       "expected_assertions": [
         "Active pyproject/requirements/env/runtime contain zero boto3/bedrock/wispr/external-trace SDKs or active fallback code"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "AWAITING_T15_ASSERTION_AND_C1_REPO_CHECKOUT",
-      "evidence_ref": null,
+      "c1_blocker": "C1_REPO_CHECKOUT_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
       "obligation_scope": "APPLICATION_INTEGRATED",
       "live_case_id": "P01"
     },
@@ -2087,15 +2087,15 @@
       "owner": "AntiGravity (toolkit) + Codex (C1 M02/M03)",
       "required_env": "Authorized C1 target + GCP ADC credentials",
       "adapter_dependency": "C1 provider preflight & /api/v1/admin/providers telemetry",
-      "test_ref": "verification/integration/wishu_provider_suite.py",
+      "test_ref": "verification/integration/wishu_provider_suite.py::assert_p02_google_provider_capability;verification/integration/test_wishu_and_providers.py::WishuAndProviderContractTests::test_wishu02_03_defaults_multi_commodity_and_provider_resilience",
       "expected_assertions": [
         "Exact tested model_id/region/SDK/structured schema recorded; thinking omitted if unsupported; <=2 bounded attempts; real p50/p95 measured"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "AWAITING_T15_ASSERTION_AND_AUTHORIZED_GCP_PREFLIGHT",
-      "evidence_ref": null,
+      "c1_blocker": "C1_AUTHORIZED_GCP_PREFLIGHT_NOT_RUN",
+      "evidence_ref": "verification/acceptance/runner.py",
       "obligation_scope": "APPLICATION_INTEGRATED",
       "live_case_id": "P02"
     },
@@ -2124,15 +2124,15 @@
       "owner": "AntiGravity (toolkit) + Codex (C1 Ops/Core)",
       "required_env": "Disposable local C1 + PG16 with network/AI fault injection",
       "adapter_dependency": "AI outage vs DB outage fault-injection probe",
-      "test_ref": "verification/integration/ops_security_load_suite.py",
+      "test_ref": "verification/integration/ops_security_load_suite.py::assert_p03_core_resilience_under_ai_and_network_outage;verification/integration/test_ops_resilience_load.py::OpsResilienceAndLoadTests::test_t15_p01_google_only_dependencies_and_p03_outage_resilience",
       "expected_assertions": [
         "/health/ready returns 200 and manual publish/plan/approve succeed during AI outage; DB outage returns 503 with zero fake writes"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "AWAITING_T15_ASSERTION_AND_C1_OUTAGE_SEAM",
-      "evidence_ref": null,
+      "c1_blocker": "C1_OUTAGE_SEAM_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
       "obligation_scope": "APPLICATION_INTEGRATED",
       "live_case_id": "P03"
     }

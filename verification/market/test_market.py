@@ -270,6 +270,31 @@ class TestHardenedMarketV2(unittest.TestCase):
         )
         self.assertEqual(missing_state["availability"], "UNAVAILABLE")
 
+    def test_t15_broad_agmarknet_multi_commodity_coverage_and_timeout_safety(self) -> None:
+        from verification.market.validator import audit_multi_commodity_snapshot_coverage
+
+        ref = date(2026, 12, 12)
+        rows = [
+            {"commodity": "Tomato", "state": "TS", "district": "Rangareddy", "market": "Bowenpally", "date": "2026-12-11", "min_price": 2000, "modal_price": 2500, "max_price": 2800},
+            {"commodity": "Onion", "state": "MH", "district": "Nashik", "market": "Lasalgaon", "date": "2026-12-01", "min_price": 1800, "modal_price": 2100, "max_price": 2400},
+        ]
+        cov = audit_multi_commodity_snapshot_coverage(
+            rows,
+            reference_date=ref,
+            expected_commodities=["Tomato", "Onion", "Chilli"],
+            expected_states=["TS", "MH", "AP"],
+        )
+        self.assertEqual(cov["commodity_state_counts"]["Tomato::TS"], 1)
+        self.assertEqual(cov["commodity_state_counts"]["Onion::MH"], 1)
+        self.assertEqual(cov["missing_commodities"], ["Chilli"])
+        self.assertEqual(cov["missing_states"], ["AP"])
+        self.assertEqual(cov["historical_rows_labeled_historical"], 1)
+        self.assertFalse(cov["fabricated_prices_emitted"])
+
+        down = audit_multi_commodity_snapshot_coverage([], reference_date=ref, upstream_unavailable=True)
+        self.assertEqual(down["availability"], "UNAVAILABLE")
+        self.assertFalse(down["fabricated_prices_emitted"])
+
 
 if __name__ == "__main__":
     unittest.main()

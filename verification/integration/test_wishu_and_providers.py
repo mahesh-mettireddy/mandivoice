@@ -9,6 +9,7 @@ from verification.integration.evidence import EXIT_BLOCKED
 from verification.integration.wishu_provider_suite import (
     WishuProviderContractViolation,
     assert_clarification_defaults_and_turn_lifecycle,
+    assert_p02_google_provider_capability,
     assert_provider_resilience_contract,
     run_wishu_provider_suite,
     validate_model_interpretation_contract,
@@ -138,13 +139,80 @@ class WishuAndProviderContractTests(unittest.TestCase):
             )
 
         assert_provider_resilience_contract(
-            provider_config={"thinking_level": "LOW", "max_attempts": 2, "turn_deadline_s": 20, "llm_deadline_s": 12},
+            provider_config={
+                "llm_provider": "google_genai",
+                "stt_provider": "google",
+                "tts_provider": "google",
+                "thinking_level": "LOW",
+                "max_attempts": 2,
+                "turn_deadline_s": 20,
+                "llm_deadline_s": 12,
+            },
             error_category="TIMEOUT",
             attempts_made=2,
             fallback_invoked_on_refusal_or_ambiguity=False,
             tts_failure_turn_result={"speech_status": "FAILED", "canonical_text": "Agreement committed."},
             health_ready_status_when_ai_disabled=200,
         )
+        # Thinking omitted cleanly when thinking_supported=False
+        assert_provider_resilience_contract(
+            provider_config={
+                "llm_provider": "google",
+                "stt_provider": "google",
+                "tts_provider": "google",
+                "thinking_supported": False,
+                "max_attempts": 2,
+                "turn_deadline_s": 20,
+                "llm_deadline_s": 12,
+            },
+            error_category="TIMEOUT",
+            attempts_made=1,
+            fallback_invoked_on_refusal_or_ambiguity=False,
+        )
+        # T15 negative controls: Wispr/Bedrock/unsupported thinking/fabricated P02 capability must fail
+        for bad_cfg in (
+            {"stt_provider": "wispr", "thinking_level": "LOW", "max_attempts": 2, "turn_deadline_s": 20, "llm_deadline_s": 12},
+            {"llm_provider": "bedrock", "thinking_level": "LOW", "max_attempts": 2, "turn_deadline_s": 20, "llm_deadline_s": 12},
+            {"aws_adapter_enabled": True, "thinking_level": "LOW", "max_attempts": 2, "turn_deadline_s": 20, "llm_deadline_s": 12},
+            {"wispr_enabled": True, "thinking_level": "LOW", "max_attempts": 2, "turn_deadline_s": 20, "llm_deadline_s": 12},
+            {"external_tracing_enabled": True, "thinking_level": "LOW", "max_attempts": 2, "turn_deadline_s": 20, "llm_deadline_s": 12},
+            {"thinking_supported": False, "thinking_level": "LOW", "max_attempts": 2, "turn_deadline_s": 20, "llm_deadline_s": 12},
+        ):
+            with self.assertRaises(WishuProviderContractViolation):
+                assert_provider_resilience_contract(
+                    provider_config=bad_cfg,
+                    error_category="TIMEOUT",
+                    attempts_made=1,
+                    fallback_invoked_on_refusal_or_ambiguity=False,
+                )
+
+        assert_p02_google_provider_capability(
+            {
+                "model_id": "gemini-3.5-flash-lite",
+                "api_name": "google_genai",
+                "sdk_name": "google-genai",
+                "region": "asia-south1",
+                "entitlement_verified": True,
+                "structured_output_verified": True,
+                "sample_count": 5,
+                "latency_p50_ms": 640.0,
+                "latency_p95_ms": 1120.0,
+            }
+        )
+        with self.assertRaises(WishuProviderContractViolation):
+            assert_p02_google_provider_capability(
+                {
+                    "model_id": "gemini-3.5-flash-lite",
+                    "api_name": "google_genai",
+                    "sdk_name": "google-genai",
+                    "region": "asia-south1",
+                    "entitlement_verified": False,
+                    "structured_output_verified": True,
+                    "sample_count": 5,
+                    "latency_p50_ms": 640.0,
+                    "latency_p95_ms": 1120.0,
+                }
+            )
         with self.assertRaises(WishuProviderContractViolation):
             # REFUSAL must never retry or invoke fallback
             assert_provider_resilience_contract(
