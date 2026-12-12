@@ -22,7 +22,7 @@ backend/.venv/bin/python -m adapters.farmer_data
 backend/.venv/bin/python -m bootstrap.serve --host 127.0.0.1 --port 8010
 ```
 
-Check `/api/v1/health/live` on `http://127.0.0.1:8010`, then open the application there. `/api/v1/health/ready` probes core database access independently of Google. Both probes return minimal public status. Set `DISPOSABLE_DATABASE=true` only for a dedicated local test instance after checking the database destination. Supply `APP_REVISION` from `git rev-parse HEAD` only on a clean tested checkout. Stop the foreground server with Ctrl+C. The Compose path runs the same migrations and snapshot seed. See `.env.example` for its private settings. Use `docker compose down` to stop that project's services and retain its database volume.
+Check `/api/v1/health/live` on `http://127.0.0.1:8010`, then open the application there. `/api/v1/health/ready` probes core database access independently of Google. Only liveness is public. Check readiness from a signed-in session under R2 C11. Set `DISPOSABLE_DATABASE=true` only for a dedicated local test instance after checking the database destination. Supply `APP_REVISION` from `git rev-parse HEAD` only on a clean tested checkout. Stop the foreground server with Ctrl+C. The Compose path runs the same migrations and snapshot seed. See `.env.example` for its private settings. Use `docker compose down` to stop that project's services and retain its database volume.
 
 With Playwright Chromium and the host's browser libraries ready, run the current tests from the checkout root.
 

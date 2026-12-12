@@ -79,8 +79,10 @@ def test_minimal_health_with_optional_services_off(context: Context, monkeypatch
     c, _ = context
     monkeypatch.delenv("DISPOSABLE_DATABASE", raising=False)
     assert c.get("health/live").json() == {"service": "mandivoice", "status": "ok"}
-    assert c.get("health/ready").json() == {"status": "ready"}
+    assert c.get("health/ready").status_code == 401
     assert c.get("admin/stats").status_code == 401
+    assert c.post("auth/register", json=account()).status_code == 200
+    assert c.get("health/ready").json() == {"status": "ready"}
 
 
 def test_registration_strict_role_and_declared_place(context: Context) -> None:

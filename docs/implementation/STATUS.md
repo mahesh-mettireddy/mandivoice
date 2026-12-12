@@ -1,5 +1,9 @@
 # V1 candidate · recovered implementation baseline
 
+## C11 health boundary correction on 7489854eab0fb75e05d0261dc6d29a119b0d909d
+
+The A06 branch is integrated and verified remotely. Cross-checking C11 identified an authentication regression in 1852577. Readiness again requires a valid session. Liveness remains public and supplies minimal identity. Deployment health checks already call liveness. The authenticated database probe remains independent of optional providers. A focused PG16 HTTP regression passed for public liveness, anonymous readiness denial, authenticated readiness and admin denial. Earlier public readiness evidence is superseded. Next A03.
+
 ## A06 · official market integration on 1852577b9d2670c26885cb96e9694f71ee7192a2
 
 The preceding runtime checkpoint was verified on origin. Its fresh Compose image initialized disposable PG16 at 005 with 5,700 observations. Liveness and readiness returned 200. Test services were stopped. Release remains gated by external checks.

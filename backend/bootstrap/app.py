@@ -10,7 +10,7 @@ from time import monotonic
 from typing import Any
 from uuid import uuid4
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -28,11 +28,11 @@ from adapters import (
     voice_review,
     wishu_http,
 )
-from adapters.access import Sql, engine
+from adapters.access import Sql, engine, principal
 from adapters.audio_codec import CONFIRMATION_BYTES
 from adapters.http_boundary import loopback_host, secure_origin
 from intelligence.history import history_days
-from shared.core import Fault
+from shared.core import Fault, Principal
 
 logger = logging.getLogger("mandivoice")
 public = secure_origin(os.getenv("PUBLIC_BASE_URL", "").rstrip("/"))
@@ -190,7 +190,7 @@ def live() -> dict[str, str | bool]:
 
 
 @app.get(prefix + "/health/ready")
-def ready() -> dict[str, str]:
+def ready(p: Principal = Depends(principal)) -> dict[str, str]:
     with engine.begin() as c:
         Sql(c).one("SELECT id FROM users LIMIT 1")
         Sql(c).one("SELECT voice_action_key FROM turns LIMIT 1")
