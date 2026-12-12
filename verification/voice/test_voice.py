@@ -10,11 +10,13 @@ import unicodedata
 from verification.voice import (
     CorpusValidationError,
     ExtractionOutput,
+    assert_r2_compound_ungrounded_preview_contract,
     evaluate_case,
     evaluate_corpus_outputs,
     load_and_validate_corpus,
     validate_corpus_data,
     verify_source_quote_nfc,
+    verify_source_quote_r2,
 )
 
 
@@ -356,6 +358,38 @@ class TestHardenedMultilingualV2(unittest.TestCase):
         ev17 = evaluate_case(fx17, empty_reason_amb)
         self.assertFalse(ev17.passed)
         self.assertFalse(ev17.ambiguity_match)
+
+    def test_t14_r2_deterministic_reversible_grounding_and_ungrounded_preview(self) -> None:
+        # 1. Exact/reversible spacing & currency/idiom normalization allowed
+        self.assertTrue(verify_source_quote_r2("Sell 300kg tomato at Rs 25", "300 kg").ok)
+        self.assertTrue(verify_source_quote_r2("Sell 300kg tomato at INR 25", "₹25").ok)
+        self.assertTrue(verify_source_quote_r2("రెండున్నర వేలు किलो टमाटर", "2500").ok)
+        self.assertTrue(verify_source_quote_r2("डेढ़ सौ किलो प्याज़", "150").ok)
+
+        # 2. Negated / changed numeric value / fuzzy guessing MUST fail (even with normalization)
+        self.assertFalse(verify_source_quote_r2("300 kg tomato", "300.5 kg").ok)
+        self.assertFalse(verify_source_quote_r2("300 kg tomato, do not approve 25", "approve 25").ok)
+        self.assertFalse(verify_source_quote_r2("200 kg or 300 kg", "200 kg or maybe 300 kg").ok)
+        self.assertFalse(verify_source_quote_r2("200 kg then 200 kg", "200 kg").ok)  # ambiguous repeat still rejected!
+
+        # 3. Compound request with ungrounded material field must return preview with zero persisted mutations
+        assert_r2_compound_ungrounded_preview_contract(
+            has_ungrounded_material_field=True,
+            persisted_mutations_count=0,
+            proposal_created=False,
+            editable_unconfirmed_preview_returned=True,
+            unresolved_fields_labeled=True,
+            clarification_retry_count=1,
+        )
+        with self.assertRaises(AssertionError):
+            assert_r2_compound_ungrounded_preview_contract(
+                has_ungrounded_material_field=True,
+                persisted_mutations_count=1,
+                proposal_created=False,
+                editable_unconfirmed_preview_returned=True,
+                unresolved_fields_labeled=True,
+                clarification_retry_count=1,
+            )
 
 
 if __name__ == "__main__":

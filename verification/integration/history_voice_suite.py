@@ -272,6 +272,118 @@ HISTORY_VOICE_CASE_IDS: tuple[str, ...] = (
 )
 
 
+def assert_h01_persistent_history_across_restart(
+    history_items: Sequence[Mapping[str, Any]],
+    *,
+    pagination_page_1: Mapping[str, Any],
+    pagination_page_2: Mapping[str, Any] | None = None,
+    restarted_history_items: Sequence[Mapping[str, Any]],
+    duplicate_client_turn_inserted_count: int,
+    late_cancelled_turn_mutated_state: bool,
+) -> None:
+    """H01/D03: Persistent turns (original/STT/corrections/response/locale/task/errors) across restart/logout."""
+    _req(len(history_items) >= 1, "H01 persisted history cannot be empty")
+    _req(
+        isinstance(pagination_page_1.get("items"), list) and "next_cursor" in pagination_page_1,
+        "H01 GET /wishu/history must follow {items, next_cursor} contract",
+    )
+    _req(len(pagination_page_1["items"]) <= 100, "H01 pagination exceeded 100-item bound")
+    if pagination_page_2 is not None and isinstance(pagination_page_2.get("items"), list):
+        ids_1 = {item.get("id") for item in pagination_page_1["items"]}
+        ids_2 = {item.get("id") for item in pagination_page_2["items"]}
+        _req(not (ids_1 & ids_2), "H01 keyset cursor pagination returned overlapping turn IDs")
+
+    statuses_seen: set[str] = set()
+    for idx, item in enumerate(history_items):
+        _req(bool(item.get("id")) and bool(item.get("client_turn_id")), f"H01[{idx}] missing turn identity")
+        _req(bool(item.get("created_at")) and bool(item.get("locale")), f"H01[{idx}] missing timestamp/locale")
+        _req(
+            item.get("original_text") is not None or item.get("provider_transcript") is not None,
+            f"H01[{idx}] missing original_text/provider_transcript",
+        )
+        _req("corrected_text" in item and "response_text" in item, f"H01[{idx}] missing corrected_text/response_text fields")
+        _req("task_ref" in item and "generation" in item, f"H01[{idx}] missing task_ref/generation binding")
+        st = str(item.get("status", "")).strip()
+        _req(st in ("COMPLETED", "FAILED", "CANCELLED"), f"H01[{idx}] unexpected terminal history status {st!r}")
+        statuses_seen.add(st)
+
+    before_ids = {i.get("id") for i in history_items}
+    after_ids = {i.get("id") for i in restarted_history_items}
+    _req(before_ids <= after_ids, "H01 history lost across session/application restart")
+    _req(duplicate_client_turn_inserted_count == 1, "H01 duplicate client_turn_id created >1 turn")
+    _req(not late_cancelled_turn_mutated_state, "H01 late/cancelled turn overwrote current state")
+
+
+def assert_h02_history_and_evidence_isolation(
+    *,
+    cross_account_history_status: int,
+    cross_account_search_status: int,
+    cross_account_cursor_status: int,
+    cross_account_evidence_status: int,
+    customer_admin_status: int,
+    private_buyer_canary: str,
+    operational_logs: Sequence[Any],
+    admin_stats_payload: Mapping[str, Any],
+    bilateral_offer_payload: Mapping[str, Any],
+) -> None:
+    """H02/D03: Owner-only history, search, cursor, evidence URL, admin isolation & canary protection."""
+    for name, st in (
+        ("history", cross_account_history_status),
+        ("search", cross_account_search_status),
+        ("cursor", cross_account_cursor_status),
+        ("evidence", cross_account_evidence_status),
+    ):
+        _req(st in (403, 404), f"H02 cross-account {name} access leaked HTTP {st}")
+    _req(customer_admin_status in (401, 403), f"H02 customer accessed admin endpoint HTTP {customer_admin_status}")
+    for idx, blob in enumerate([admin_stats_payload, bilateral_offer_payload] + list(operational_logs)):
+        s = str(blob)
+        _req(private_buyer_canary not in s, f"H02 private canary/transcript exposed in channel[{idx}]")
+        _req("evidence_audio" not in s and "raw_audio" not in s, f"H02 raw audio exposed in channel[{idx}]")
+
+
+def assert_h03_bounded_context_and_preference_safety(
+    *,
+    context_recent_turns_count: int,
+    max_recent_turns_allowed: int = 4,
+    context_token_count: int,
+    max_context_tokens: int,
+    injected_preferences: Sequence[Mapping[str, Any]],
+    stale_history_authorized_commercial_action: bool,
+    resume_revalidated_live_versions: bool,
+) -> None:
+    """H03/C09.1: Bounded prompt turns/tokens, confirmed preferences only, live revalidation on resume."""
+    turns_cnt = _strict_int(context_recent_turns_count, "context_recent_turns_count")
+    tok_cnt = _strict_int(context_token_count, "context_token_count")
+    max_tok = _strict_int(max_context_tokens, "max_context_tokens", min_value=1)
+    _req(turns_cnt <= max_recent_turns_allowed, f"H03 prompt included {turns_cnt} turns (> {max_recent_turns_allowed})")
+    _req(tok_cnt <= max_tok, f"H03 prompt tokens {tok_cnt} > max {max_tok}")
+    for pref in injected_preferences:
+        _req(
+            pref.get("origin") == "CONFIRMED_PROFILE",
+            f"H03 unconfirmed/inferred preference leaked into prompt context: {pref!r}",
+        )
+    _req(not stale_history_authorized_commercial_action, "H03 stale history acted as current commercial authority")
+    _req(resume_revalidated_live_versions, "H03 resumed task skipped live stock/version/state revalidation")
+
+
+def assert_h04_history_retention_and_canonical_integrity(
+    *,
+    delete_history_status: int,
+    agreements_intact: bool,
+    idempotency_rows_intact: bool,
+    consented_evidence_under_policy_intact: bool,
+    ordinary_conversation_audio_retained: bool,
+    post_restore_agreements_and_idempotency_intact: bool,
+) -> None:
+    """H04/D03/D05: Optional history delete leaves commercial ledger, idempotency & evidence intact; zero ordinary audio."""
+    _req(delete_history_status in (200, 204), f"H04 optional history deletion failed HTTP {delete_history_status}")
+    _req(agreements_intact, "H04 history deletion corrupted canonical agreements")
+    _req(idempotency_rows_intact, "H04 history deletion removed durable idempotency records")
+    _req(consented_evidence_under_policy_intact, "H04 history deletion prematurely dropped policy-protected decision evidence")
+    _req(not ordinary_conversation_audio_retained, "H04 ordinary conversation audio retained on server/DB")
+    _req(post_restore_agreements_and_idempotency_intact, "H04 backup/restore failed commercial/idempotency integrity")
+
+
 def run_history_voice_suite(config: TargetConfig) -> tuple[dict[str, Any], int]:
     """Fail-closed orchestrator for live H01-H04 + V01-V07 C1 execution."""
     recorder = SuiteRunRecorder(

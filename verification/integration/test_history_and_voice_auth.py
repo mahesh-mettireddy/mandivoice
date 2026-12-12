@@ -9,6 +9,10 @@ from verification.integration.config import TargetConfig
 from verification.integration.evidence import EXIT_BLOCKED
 from verification.integration.history_voice_suite import (
     HistoryVoiceContractViolation,
+    assert_h01_persistent_history_across_restart,
+    assert_h02_history_and_evidence_isolation,
+    assert_h03_bounded_context_and_preference_safety,
+    assert_h04_history_retention_and_canonical_integrity,
     assert_v01_multilingual_voice_decisions,
     assert_v02_voice_negative_phrase_and_noise_rejection,
     assert_v03_challenge_binding_and_replay_guards,
@@ -210,6 +214,113 @@ class VoiceAuthorizationAndEvidenceTests(unittest.TestCase):
                 tracks_stopped_on_account_switch=True,
                 tts_failure_canonical_text_visible=True,
                 simulated_waveform_used=False,
+            )
+
+    def test_h01_to_h04_persistent_history_isolation_bounded_context_and_retention(self) -> None:
+        turns = [
+            {
+                "id": "t1",
+                "client_turn_id": "ct1",
+                "created_at": "2026-12-12T10:00:00Z",
+                "locale": "te-IN",
+                "original_text": "300 kg tomato",
+                "provider_transcript": "300 kg tomato",
+                "corrected_text": None,
+                "response_text": "Created draft for 300 kg tomato.",
+                "task_ref": {"kind": "SELLER_DRAFT", "id": "d1"},
+                "generation": 1,
+                "status": "COMPLETED",
+            },
+            {
+                "id": "t2",
+                "client_turn_id": "ct2",
+                "created_at": "2026-12-12T10:01:00Z",
+                "locale": "te-IN",
+                "original_text": "cancel",
+                "provider_transcript": None,
+                "corrected_text": None,
+                "response_text": "Turn cancelled.",
+                "task_ref": {"kind": "SELLER_DRAFT", "id": "d1"},
+                "generation": 2,
+                "status": "CANCELLED",
+            },
+        ]
+        assert_h01_persistent_history_across_restart(
+            turns,
+            pagination_page_1={"items": [turns[1]], "next_cursor": "t1"},
+            pagination_page_2={"items": [turns[0]], "next_cursor": None},
+            restarted_history_items=turns,
+            duplicate_client_turn_inserted_count=1,
+            late_cancelled_turn_mutated_state=False,
+        )
+        with self.assertRaises(HistoryVoiceContractViolation):
+            # Late cancelled turn mutating state fails H01
+            assert_h01_persistent_history_across_restart(
+                turns,
+                pagination_page_1={"items": turns, "next_cursor": None},
+                restarted_history_items=turns,
+                duplicate_client_turn_inserted_count=1,
+                late_cancelled_turn_mutated_state=True,
+            )
+
+        assert_h02_history_and_evidence_isolation(
+            cross_account_history_status=404,
+            cross_account_search_status=404,
+            cross_account_cursor_status=404,
+            cross_account_evidence_status=404,
+            customer_admin_status=403,
+            private_buyer_canary="CANARY_987654",
+            operational_logs=[{"turn_id": "t1", "status": "COMPLETED"}],
+            admin_stats_payload={"total_turns": 2},
+            bilateral_offer_payload={"qty_kg": 300, "rate_paise_per_kg": 2500},
+        )
+        with self.assertRaises(HistoryVoiceContractViolation):
+            assert_h02_history_and_evidence_isolation(
+                cross_account_history_status=404,
+                cross_account_search_status=404,
+                cross_account_cursor_status=404,
+                cross_account_evidence_status=404,
+                customer_admin_status=403,
+                private_buyer_canary="CANARY_987654",
+                operational_logs=[{"err": "CANARY_987654"}],
+                admin_stats_payload={"total_turns": 2},
+                bilateral_offer_payload={"qty_kg": 300},
+            )
+
+        assert_h03_bounded_context_and_preference_safety(
+            context_recent_turns_count=4,
+            context_token_count=900,
+            max_context_tokens=2048,
+            injected_preferences=[{"field": "language", "origin": "CONFIRMED_PROFILE"}],
+            stale_history_authorized_commercial_action=False,
+            resume_revalidated_live_versions=True,
+        )
+        with self.assertRaises(HistoryVoiceContractViolation):
+            assert_h03_bounded_context_and_preference_safety(
+                context_recent_turns_count=6,  # > 4 turns forbidden
+                context_token_count=900,
+                max_context_tokens=2048,
+                injected_preferences=[],
+                stale_history_authorized_commercial_action=False,
+                resume_revalidated_live_versions=True,
+            )
+
+        assert_h04_history_retention_and_canonical_integrity(
+            delete_history_status=204,
+            agreements_intact=True,
+            idempotency_rows_intact=True,
+            consented_evidence_under_policy_intact=True,
+            ordinary_conversation_audio_retained=False,
+            post_restore_agreements_and_idempotency_intact=True,
+        )
+        with self.assertRaises(HistoryVoiceContractViolation):
+            assert_h04_history_retention_and_canonical_integrity(
+                delete_history_status=204,
+                agreements_intact=True,
+                idempotency_rows_intact=True,
+                consented_evidence_under_policy_intact=True,
+                ordinary_conversation_audio_retained=True,
+                post_restore_agreements_and_idempotency_intact=True,
             )
 
 

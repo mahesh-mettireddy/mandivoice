@@ -175,6 +175,116 @@ def verify_source_quote_nfc(
     return SourceQuoteCheckResult(ok=True, reason="OK", offsets=matches[0])
 
 
+def verify_source_quote_r2(
+    transcript: str,
+    source_quote: str,
+    *,
+    occurrence: int | None = None,
+) -> SourceQuoteCheckResult:
+    """R2 source-quote verifier: exact NFC boundary match first, else strict reversible deterministic equivalence.
+
+    Permits only spacing/unit/currency equivalence (e.g. '300 kg' <-> '300kg', 'Rs 25' <-> '₹25',
+    'INR 25' <-> '₹25') and frozen Hindi/Telugu numeral idioms, preserving sign/negation/value/target.
+    """
+    import re
+
+    neg_markers = ("do not", "don't", "dont", "not", "no", "never", "exclude", "cancel", "नहीं", "मत", "ना", "వద్దు", "కాదు", "లేదు")
+    t_nfc = unicodedata.normalize("NFC", transcript).casefold()
+    q_nfc = unicodedata.normalize("NFC", source_quote).casefold()
+
+    def _neg_stripped(t_str: str, q_str: str, start_idx: int) -> bool:
+        prefix = t_str[max(0, start_idx - 24):start_idx].strip()
+        return (
+            any(re.search(rf"(?:^|\s|[,;]){re.escape(neg)}$", prefix) for neg in neg_markers)
+            and not any(neg in q_str for neg in neg_markers)
+        )
+
+    exact = verify_source_quote_nfc(transcript, source_quote, occurrence=occurrence)
+    if exact.ok and exact.offsets is not None:
+        if _neg_stripped(t_nfc, q_nfc, exact.offsets[0]):
+            return SourceQuoteCheckResult(ok=False, reason="NEGATION_PREFIX_STRIPPED")
+        return exact
+    if exact.reason == "REPEATED_QUOTE_AMBIGUOUS":
+        return exact
+
+    _IDIOM_EQUIV = (
+        ("डेढ़ सौ", "150"),
+        ("ढाई सौ", "250"),
+        ("साढ़े तीन हज़ार", "3500"),
+        ("सवा लाख", "125000"),
+        ("రెండున్నర వేలు", "2500"),
+    )
+
+    def _canon_r2(s: str) -> str:
+        out = unicodedata.normalize("NFC", s).strip().casefold()
+        for phrase, num in _IDIOM_EQUIV:
+            out = out.replace(unicodedata.normalize("NFC", phrase).casefold(), num)
+        # Canonicalize rupee symbols/words to '₹ ' and attach numeric+kg spacing deterministically
+        out = re.sub(r"(?:₹|rs\.?|inr|rupees)\s*(\d)", r"₹\1", out)
+        out = re.sub(r"(\d)\s*(kg|kgs|kilograms?|किलो|కిలోలు)\b", r"\1kg", out)
+        out = re.sub(r"\s+", " ", out).strip()
+        return out
+
+    t_c = _canon_r2(transcript)
+    q_c = _canon_r2(source_quote)
+    if not q_c:
+        return SourceQuoteCheckResult(ok=False, reason="EMPTY_SOURCE_QUOTE")
+
+    # Reject fuzzy/corrupted decimal changes or negation stripping by ensuring exact canonical span equality
+    matches: list[tuple[int, int]] = []
+    start = 0
+    while True:
+        pos = t_c.find(q_c, start)
+        if pos == -1:
+            break
+        end = pos + len(q_c)
+        left_ok = pos == 0 or _is_boundary_char(t_c[pos - 1]) or _is_boundary_char(q_c[0])
+        right_ok = end == len(t_c) or _is_boundary_char(t_c[end]) or _is_boundary_char(q_c[-1])
+        if left_ok and right_ok:
+            matches.append((pos, end))
+        start = pos + 1
+
+    if not matches:
+        return SourceQuoteCheckResult(ok=False, reason="QUOTE_NOT_FOUND_AFTER_R2_CANON")
+    if len(matches) > 1 and occurrence is None:
+        return SourceQuoteCheckResult(ok=False, reason="REPEATED_QUOTE_AMBIGUOUS")
+
+    chosen = matches[occurrence - 1] if occurrence is not None else matches[0]
+    if occurrence is not None and (isinstance(occurrence, bool) or not isinstance(occurrence, int) or occurrence < 1 or occurrence > len(matches)):
+        return SourceQuoteCheckResult(ok=False, reason="OCCURRENCE_OUT_OF_RANGE")
+
+    if _neg_stripped(t_c, q_c, chosen[0]):
+        return SourceQuoteCheckResult(ok=False, reason="NEGATION_PREFIX_STRIPPED")
+
+    return SourceQuoteCheckResult(
+        ok=True,
+        reason="OK" if exact.ok else "OK_R2_NORMALIZED",
+        offsets=chosen,
+    )
+
+
+def assert_r2_compound_ungrounded_preview_contract(
+    *,
+    has_ungrounded_material_field: bool,
+    persisted_mutations_count: int,
+    proposal_created: bool,
+    editable_unconfirmed_preview_returned: bool,
+    unresolved_fields_labeled: bool,
+    clarification_retry_count: int,
+    max_clarification_retries: int = 1,
+) -> None:
+    """R2 G02/H03: Compound request with ungrounded material field mutates nothing; returns editable preview."""
+    if has_ungrounded_material_field:
+        if persisted_mutations_count != 0:
+            raise AssertionError("Compound request with ungrounded material field must not mutate state")
+        if proposal_created:
+            raise AssertionError("Compound request with ungrounded material field must not create proposal")
+        if not editable_unconfirmed_preview_returned or not unresolved_fields_labeled:
+            raise AssertionError("Ungrounded extraction must return labeled editable unconfirmed preview")
+    if clarification_retry_count > max_clarification_retries:
+        raise AssertionError(f"Clarification retries {clarification_retry_count} exceeded bound {max_clarification_retries}")
+
+
 def _strict_values_equal(actual: Any, expected: Any) -> bool:
     """Strict normalized comparison: never treats bool, float, and int as interchangeable."""
     if expected is None:

@@ -3,9 +3,11 @@
 from verification.voice.evaluator import (
     CaseEvaluation,
     ExtractionOutput,
+    assert_r2_compound_ungrounded_preview_contract,
     evaluate_case,
     evaluate_corpus_outputs,
     verify_source_quote_nfc,
+    verify_source_quote_r2,
 )
 from verification.voice.schema import (
     ALLOWED_INTENTS,
@@ -23,9 +25,11 @@ __all__ = [
     "CorpusValidationError",
     "ExtractionOutput",
     "VoiceFixture",
+    "assert_r2_compound_ungrounded_preview_contract",
     "evaluate_case",
     "evaluate_corpus_outputs",
     "load_and_validate_corpus",
     "validate_corpus_data",
     "verify_source_quote_nfc",
+    "verify_source_quote_r2",
 ]

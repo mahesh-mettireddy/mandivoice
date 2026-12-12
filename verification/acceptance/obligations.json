@@ -1509,15 +1509,15 @@
       "owner": "AntiGravity (toolkit) + Codex (C1 M03/M12)",
       "required_env": "Disposable C1 API + PostgreSQL 16",
       "adapter_dependency": "C1 /api/v1/wishu/history & /turns lifecycle adapter",
-      "test_ref": "verification/integration/wishu_provider_suite.py",
+      "test_ref": "verification/integration/history_voice_suite.py::assert_h01_persistent_history_across_restart;verification/integration/test_history_and_voice_auth.py::VoiceAuthorizationAndEvidenceTests::test_h01_to_h04_persistent_history_isolation_bounded_context_and_retention",
       "expected_assertions": [
         "Original input/STT, corrections, response, locale, task_ref persist across restart/logout; failed/cancelled turns saved; late result cannot overwrite"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "AWAITING_T14_ASSERTION_AND_C1_HISTORY_ADAPTER",
-      "evidence_ref": null,
+      "c1_blocker": "C1_HISTORY_ADAPTER_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
       "obligation_scope": "APPLICATION_INTEGRATED",
       "live_case_id": "H01"
     },
@@ -1546,15 +1546,15 @@
       "owner": "AntiGravity (toolkit) + Codex (C1 M01/M03/M12)",
       "required_env": "Disposable C1 API + PostgreSQL 16",
       "adapter_dependency": "Cross-account /wishu/history & /authorization-evidence probe",
-      "test_ref": "verification/integration/auth_api_suite.py",
+      "test_ref": "verification/integration/history_voice_suite.py::assert_h02_history_and_evidence_isolation;verification/integration/test_history_and_voice_auth.py::VoiceAuthorizationAndEvidenceTests::test_h01_to_h04_persistent_history_isolation_bounded_context_and_retention",
       "expected_assertions": [
         "Cross-user history/search/cursor/evidence/cache/admin access fails closed 403/404; private buyer cap absent from bilateral views & metrics"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "AWAITING_T14_ASSERTION_AND_C1_HISTORY_ADAPTER",
-      "evidence_ref": null,
+      "c1_blocker": "C1_HISTORY_ADAPTER_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
       "obligation_scope": "APPLICATION_INTEGRATED",
       "live_case_id": "H02"
     },
@@ -1579,15 +1579,15 @@
       "owner": "AntiGravity (toolkit) + Codex (C1 M03)",
       "required_env": "Disposable C1 API + PostgreSQL 16",
       "adapter_dependency": "Wishu ModelRequest context builder & resume endpoint",
-      "test_ref": "verification/voice/evaluator.py",
+      "test_ref": "verification/integration/history_voice_suite.py::assert_h03_bounded_context_and_preference_safety;verification/voice/evaluator.py::verify_source_quote_r2;verification/voice/test_voice.py::TestHardenedMultilingualV2::test_t14_r2_deterministic_reversible_grounding_and_ungrounded_preview",
       "expected_assertions": [
         "Prompt bounded to current task + <=4 turns/token cap + confirmed preferences; stale history never acts as live stock/approval"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "AWAITING_T14_ASSERTION_AND_C1_CONTEXT_ADAPTER",
-      "evidence_ref": null,
+      "c1_blocker": "C1_CONTEXT_ADAPTER_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
       "obligation_scope": "APPLICATION_INTEGRATED",
       "live_case_id": "H03"
     },
@@ -1614,15 +1614,15 @@
       "owner": "AntiGravity (toolkit) + Codex (C1 M03/M10/M12)",
       "required_env": "Disposable C1 API + PostgreSQL 16",
       "adapter_dependency": "DELETE /wishu/history/{turn_id} + backup/restore retention probe",
-      "test_ref": "verification/integration/c1_commercial_driver.py",
+      "test_ref": "verification/integration/history_voice_suite.py::assert_h04_history_retention_and_canonical_integrity;verification/integration/test_history_and_voice_auth.py::VoiceAuthorizationAndEvidenceTests::test_h01_to_h04_persistent_history_isolation_bounded_context_and_retention",
       "expected_assertions": [
         "Optional dialogue delete leaves agreements/idempotency/consented evidence intact; zero ordinary conversation audio retained"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "AWAITING_T14_ASSERTION_AND_C1_RETENTION_ADAPTER",
-      "evidence_ref": null,
+      "c1_blocker": "C1_RETENTION_ADAPTER_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
       "obligation_scope": "APPLICATION_INTEGRATED",
       "live_case_id": "H04"
     },
