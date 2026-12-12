@@ -85,18 +85,25 @@ def stats(u: Uow, actor: Principal):
               (SELECT count(*) FROM users WHERE role='SELLER') AS sellers,
               (SELECT count(*) FROM listings WHERE status='PUBLISHED' AND available_until>clock_timestamp()) AS listings,
               (SELECT count(*) FROM agreements) AS agreements, count(*) AS requests,
+              (SELECT max(observed_on) FROM market_observations) AS market_date,
+              count(*) FILTER (WHERE route_kind='/api/v1/wishu/turn') AS wishu_requests,
               count(*) FILTER (WHERE status>=500) AS failures,
+              100.0*count(*) FILTER (WHERE status>=500)/nullif(count(*),0) AS failure_percent,
               percentile_cont(.5) WITHIN GROUP(ORDER BY duration_ms) AS p50_ms,
               percentile_cont(.95) WITHIN GROUP(ORDER BY duration_ms) AS p95_ms
-              FROM request_metrics"""
+              FROM request_metrics WHERE provider IS NULL
+              AND created_at>=statement_timestamp()-interval '7 days'"""
     )
 
 
 def requests(u: Uow, actor: Principal, cursor: UUID | None, limit: int):
     require(actor.role=="ADMIN","FORBIDDEN",403)
     rows = u.all(
-        """SELECT id,route_kind,status,duration_ms,created_at FROM request_metrics
-          WHERE (CAST(:cursor AS uuid) IS NULL OR id<:cursor) ORDER BY id DESC LIMIT :limit""",
+        """SELECT id,request_id,route_kind,status,duration_ms,created_at FROM request_metrics
+          WHERE provider IS NULL AND created_at>=statement_timestamp()-interval '7 days'
+          AND (CAST(:cursor AS uuid) IS NULL OR (created_at,id)<(
+              SELECT created_at,id FROM request_metrics WHERE id=:cursor AND provider IS NULL))
+          ORDER BY created_at DESC,id DESC LIMIT :limit""",
         cursor=cursor,limit=limit+1,
     )
     return {"items": rows[:limit], "next_cursor": rows[limit-1]["id"] if len(rows)>limit else None}
@@ -104,8 +111,13 @@ def requests(u: Uow, actor: Principal, cursor: UUID | None, limit: int):
 
 def providers(u: Uow, actor: Principal):
     require(actor.role=="ADMIN","FORBIDDEN",403)
-    return {"items":u.all("""SELECT provider,count(*) AS requests,count(*) FILTER(WHERE status>=500) AS failures
-                            FROM request_metrics WHERE provider IS NOT NULL GROUP BY provider ORDER BY provider LIMIT 100"""),
+    return {"items":u.all("""SELECT provider,count(*) AS requests,count(*) FILTER(WHERE status>=500) AS failures,
+                              sum(fallback_count) AS fallbacks, sum(tokens_in) AS tokens_in,sum(tokens_out) AS tokens_out,
+                              percentile_cont(.95) WITHIN GROUP(ORDER BY duration_ms) AS p95_ms,
+                              array_remove(array_agg(DISTINCT error_category),NULL) AS errors
+                            FROM request_metrics WHERE provider IS NOT NULL
+                            AND created_at>=statement_timestamp()-interval '7 days'
+                            GROUP BY provider ORDER BY provider LIMIT 100"""),
             "next_cursor":None}
 
 

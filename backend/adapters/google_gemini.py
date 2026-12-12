@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from adapters.google_speech import ADCTransport, GoogleTransport
 from intelligence.contracts import ModelInterpretation, ModelRequest, ProviderError
 from intelligence.gateway import Gateway
+from intelligence.telemetry import usage
 
 LOG = logging.getLogger(__name__)
 INTERPRETATION_RULES = (
@@ -57,6 +58,7 @@ class GoogleGemini:
             deadline,
         )
         try:
+            usage(result.get("usageMetadata"))
             if result.get("promptFeedback", {}).get("blockReason"):
                 raise ProviderError("REFUSAL")
             candidate = result["candidates"][0]

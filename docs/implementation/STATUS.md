@@ -1,5 +1,9 @@
 # V1 candidate · recovered implementation baseline
 
+## S6 M12 · A19 operational telemetry
+
+Parent 4b0f2d9. D57/58, R62, G11, D1. Framework probe returned /admin/stats instead of the mounted prefix. Both original metrics tests first failed with zero rows. Restored template-only routing and verified PG admin counts, newest-first paging, role denial and a simulated rate-limit → fallback success with usage and no canary (2 passed). Bounded per-request provider observations record sanitized codes only, duration and supplied token counts, separately from HTTP rows. Dashboard shows seven-day traffic and provider aggregates, latest observed market date and request correlation IDs. Reviewed existing committed Orders and recipient activity. Scoped mypy/Ruff, TypeScript and production build passed. This is self-review, not live Google or market evidence. Admin browser and independent G11 still pending.
+
 ## S6 M12 · A16 retained dialogue and guarded resume
 
 Parent be05e71. D20/21/53/54/56, R06/07/40–43, D03/H01–H04. Replay expiry previously erased structured results. Store read-only cards with the existing optional context and preserve extant legacy results at replay cleanup. Already-erased results cannot be recovered. Added owner-visible manual outcomes and expiry, suppressing identical retained voice outcomes. Resume locks the conversation and visible turn and rechecks live ownership and revision. Inactive-account cleanup is bounded and operator-run, see RETENTION.md. Elephant/Goldfish self-review covered deletion versus save, foreign/expired references and stale revisions. PG history and commercial checks initially 7 passed, 1 serialization mismatch. Switched to the actual JSON serializer and reran that case successfully. Build, scoped mypy/Ruff and Chromium snapshot/resume passed. No independent H-series claim. Next A19.

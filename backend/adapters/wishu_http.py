@@ -309,7 +309,9 @@ async def speech(id: UUID, p: Principal = Depends(principal)) -> Response:
     if not gateway.speaker:
         raise Fault("SPEECH_UNAVAILABLE", 503)
     try:
-        audio = await asyncio.wait_for(gateway.speaker.synthesize(text, locale, monotonic() + 10), 10)
+        from intelligence.telemetry import measure
+        with measure(gateway.speaker):
+            audio = await asyncio.wait_for(gateway.speaker.synthesize(text, locale, monotonic() + 10), 10)
     except (TimeoutError, ProviderError) as exc:
         raise Fault("SPEECH_UNAVAILABLE", 503) from exc
     return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})

@@ -4,22 +4,49 @@ import {request,useAction,useQuery,type Page} from '../api'
 import {ErrorBox,kg,date,Loading} from '../components/ui'
 import type {Me} from '../auth/types'
 import {Catalogue} from './Market'
-import {Fields,type Data,type Review} from './Review'
+import type {Data,Review} from './Review'
 
 export function Admin(){
- const stats=useQuery<Data>('/admin/stats'), requests=useQuery<Page<Data>>('/admin/requests'), providers=useQuery<Page<Data>>('/admin/providers')
- return <section className="stack"><h1>Operations</h1>
-  <ErrorBox error={stats.error||requests.error||providers.error} retry={()=>{stats.refresh();requests.refresh();providers.refresh()}}/>
-  {stats.loading&&<Loading/>}
+ const t=useT(),[cursor,setCursor]=useState('')
+ const stats=useQuery<Data>('/admin/stats'), requests=useQuery<Page<Data>>('/admin/requests?limit=20'+(cursor?'&cursor='+cursor:'')), providers=useQuery<Page<Data>>('/admin/providers')
+ const labels:Record<string,string>={
+  buyers:t('Buyers','खरीदार','కొనుగోలుదారులు'),sellers:t('Sellers','विक्रेता','అమ్మకందారులు'),
+  listings:t('Active listings','सक्रिय उपज','క్రియాశీల ప్రకటనలు'),agreements:t('Agreements','समझौते','ఒప్పందాలు'),
+  requests:t('Requests','अनुरोध','అభ్యర్థనలు'),failures:t('Server errors','सर्वर त्रुटियाँ','సర్వర్ లోపాలు'),
+  wishu_requests:t('Wishu turns','Wishu संवाद','Wishu సంభాషణలు'),failure_percent:t('Error rate (%)','त्रुटि दर (%)','లోపాలు (%)'),
+  p50_ms:'P50 (ms)',p95_ms:'P95 (ms)',market_date:t('Latest market report','नवीनतम मंडी रिपोर्ट','తాజా మార్కెట్ నివేదిక')
+ }
+ const fmt=(n:unknown)=>n==null?'—':Number(n).toLocaleString('en-IN',{maximumFractionDigits:2})
+ const refresh=()=>{stats.refresh();requests.refresh();providers.refresh()}
+ return <section className="stack">
+  <div className="spread"><h1>{t('Operations','संचालन','నిర్వహణ')}</h1>
+   <button onClick={refresh}>{t('Refresh','ताज़ा करें','మళ్లీ చూడండి')}</button></div>
+  <p>{t('Traffic and provider metrics cover the last seven days.','अनुरोध और सेवा आँकड़े पिछले सात दिन के हैं।','అభ్యర్థనలు, సేవల గణాంకాలు గత ఏడు రోజులవి.')}</p>
+  <ErrorBox error={stats.error||requests.error||providers.error} retry={refresh}/>
+  {(stats.loading||requests.loading||providers.loading)&&<Loading/>}
   {stats.data&&<div className="record-grid">{Object.entries(stats.data).map(([label,value])=>
-    <article className="card" key={label}><small>{label.replaceAll('_',' ')}</small><h2>{value==null?'—':Number(value).toLocaleString('en-IN',{maximumFractionDigits:1})}</h2></article>)}</div>}
-  <article className="card"><h2>Provider activity</h2>{providers.data?.items.length===0&&<p>No recorded provider requests.</p>}
-   {providers.data?.items.map((row)=><Fields data={row} key={row.provider}/>)}</article>
-  <article className="card"><h2>Recent requests</h2>{requests.data?.items.length===0&&<p>No recorded requests.</p>}
-   {requests.data?.items.map(row=><div className="spread" key={row.id}><span>{row.route_kind}</span><span>{row.status} · {row.duration_ms} ms</span></div>)}</article>
+   <article className="card" key={label}><small>{labels[label]}</small><h2>{label==='market_date'?date(value):fmt(value)}</h2></article>)}</div>}
+  <article className="card stack"><h2>{t('Provider activity','सेवा गतिविधि','సేవల వినియోగం')}</h2>
+   {providers.data?.items.length===0&&<p>{t('No recorded provider requests.','कोई सेवा अनुरोध दर्ज नहीं है।','సేవా అభ్యర్థనలు లేవు.')}</p>}
+   {providers.data?.items.map(row=><div key={row.provider}>
+    <strong>{row.provider}</strong>
+    <p>{labels.requests} {fmt(row.requests)} · {t('Failures','विफल','విఫలాలు')} {fmt(row.failures)} · {t('Fallbacks','वैकल्पिक प्रयास','ప్రత్యామ్నాయ ప్రయత్నాలు')} {fmt(row.fallbacks)} · P95 {fmt(row.p95_ms)} ms</p>
+    <small>{t('Tokens in / out','टोकन इन / आउट','ఇన్ / అవుట్ టోకెన్లు')} {fmt(row.tokens_in)} / {fmt(row.tokens_out)} · {row.errors.join(', ')}</small>
+   </div>)}
+  </article>
+  <article className="card stack"><h2>{t('Recent requests','हाल के अनुरोध','ఇటీవలి అభ్యర్థనలు')}</h2>
+   {requests.data?.items.length===0&&<p>{t('No recorded requests.','कोई अनुरोध दर्ज नहीं है।','అభ్యర్థనలు లేవు.')}</p>}
+   {requests.data?.items.map(row=><div key={row.id} style={{overflowWrap:'anywhere'}}>
+    <div className="spread"><span>{row.route_kind}</span><strong className={row.status>=400?'danger':''}>{row.status} · {row.duration_ms} ms</strong></div>
+    <small>{date(row.created_at)} · {row.request_id}</small>
+   </div>)}
+   <div className="row">
+    {cursor&&<button onClick={()=>setCursor('')}>{t('Latest','नवीनतम','తాజావి')}</button>}
+    {requests.data?.next_cursor&&<button onClick={()=>setCursor(requests.data!.next_cursor!)}>{t('Next','आगे','తదుపరి')}</button>}
+   </div>
+  </article>
  </section>
 }
-
 
 export function Demand({me,epoch,review}:{me:Me;epoch:number;review:(r:Review)=>void}){
  const task=useAction(),t=useT(),[crop,setCrop]=useState(''),[variety,setVariety]=useState('')

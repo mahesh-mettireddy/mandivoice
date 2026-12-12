@@ -285,3 +285,37 @@ def test_history_snapshot_outlives_replay_without_becoming_authority():
             assert u.one("SELECT context_ref,original_text FROM turns WHERE id=:id",id=second["id"])=={
                 "context_ref":None,"original_text":None}
         assert owner.get(timeline).json()["items"]==[]
+
+
+def test_sanitized_gateway_metrics_for_fallback(monkeypatch):
+    from intelligence.contracts import ModelInterpretation, ProviderError
+    from intelligence.telemetry import usage
+
+    class Unavailable:
+        async def interpret(self, req, deadline):
+            raise ProviderError("RATE_LIMIT")
+
+    class Backup:
+        async def interpret(self, req, deadline):
+            usage({"promptTokenCount": 49,"candidatesTokenCount":17,"private":req.transcript})
+            return ModelInterpretation(intent="INFORMATION",target=req.target,requested_tool="earnings",
+                                       patches=[],ambiguity=None)
+
+    monkeypatch.setattr(wishu_http.gateway,"models",(Unavailable(),Backup()))
+    monkeypatch.setattr(wishu_http.gateway,"cooldown_until",{})
+    with client() as owner:
+        register(owner)
+        for route in ("stats","requests","providers"):
+            assert owner.get("/api/v1/admin/"+route).status_code==403
+        with engine.begin() as conn:
+            start=Sql(conn).now()
+        reply=owner.post("/api/v1/wishu/turn",json={"client_turn_id":str(uuid4()),"modality":"TEXT",
+                                                  "text":"My earnings orchardcanary"})
+        assert reply.json()["outcome"]=="INFORMATION"
+        with engine.begin() as conn:
+            metrics=Sql(conn).all("""SELECT * FROM request_metrics WHERE created_at>=:start
+                   AND provider='OTHER' AND route_kind='/api/v1/wishu/turn' ORDER BY fallback_count""",start=start)
+        assert [(m["status"],m["error_category"],m["fallback_count"]) for m in metrics]==[
+            (502,"RATE_LIMIT",0),(200,None,1)]
+        assert metrics[1]["tokens_in"]==49 and metrics[1]["tokens_out"]==17
+        assert all(m["duration_ms"]>=0 for m in metrics) and "orchardcanary" not in str(metrics)

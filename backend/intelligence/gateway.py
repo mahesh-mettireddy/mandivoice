@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from time import monotonic
 from typing import TypeVar
 
+from intelligence.telemetry import measure
 from intelligence.contracts import LanguageModelPort, ProviderError, SpeechToTextPort, TextToSpeechPort
 
 T=TypeVar("T")
@@ -33,7 +34,8 @@ class Gateway:
             if available<=0: raise ProviderError("TIMEOUT")
             tries+=1
             try:
-                return await asyncio.wait_for(invoke(provider),timeout=available)
+                with measure(provider, fallback=tries>1):
+                    return await asyncio.wait_for(invoke(provider),timeout=available)
             except TimeoutError:
                 last=ProviderError("TIMEOUT")
             except ProviderError as exc:

@@ -31,6 +31,7 @@ from adapters import (
 from adapters.access import Sql, engine, principal
 from adapters.audio_codec import CONFIRMATION_BYTES
 from adapters.http_boundary import loopback_host, secure_origin
+from intelligence.telemetry import Attempt, attempts
 from intelligence.history import history_days
 from shared.core import Fault, Principal
 
@@ -110,7 +111,7 @@ async def db_error(req: Request, exc: SQLAlchemyError) -> Response:
     return error(req, "DATABASE_UNAVAILABLE", 503)
 
 
-def log_metric(request_id: str, route: str, status: int, elapsed: int) -> None:
+def log_metric(request_id: str, route: str, status: int, elapsed: int, events: list[Attempt]) -> None:
     try:
         with engine.begin() as c:
             u = Sql(c)
@@ -122,8 +123,15 @@ def log_metric(request_id: str, route: str, status: int, elapsed: int) -> None:
                 status=status,
                 elapsed=elapsed,
             )
+            for metric in events:
+                u.run("""INSERT INTO request_metrics(request_id,route_kind,status,duration_ms,provider,
+                          error_category,fallback_count,tokens_in,tokens_out)
+                         VALUES (:rid,:route,:status,:elapsed,:source,:error,:fallback,:incoming,:outgoing)""",
+                      rid=uuid4(),route=route,status=502 if metric.error else 200,elapsed=metric.duration_ms,
+                      source=metric.provider,error=metric.error,fallback=metric.fallback,
+                      incoming=metric.tokens_in,outgoing=metric.tokens_out)
             if int(request_id[-3:], 16) % 128 == 0:
-                u.run("DELETE FROM request_metrics WHERE created_at<clock_timestamp()-interval '7 days'")
+                u.run("DELETE FROM request_metrics WHERE id IN (SELECT id FROM request_metrics WHERE created_at<clock_timestamp()-interval '7 days' ORDER BY created_at LIMIT 500 FOR UPDATE SKIP LOCKED)")
     except SQLAlchemyError:
         logger.warning("telemetry unavailable")
 
@@ -152,12 +160,16 @@ async def boundary(req: Request, call_next: Callable[[Request], Awaitable[Respon
             maximum = 131072
         if not size.isdigit() or len(size) > 10 or int(size) > maximum or "transfer-encoding" in req.headers:
             return error(req, "INVALID_SIZE", 413)
+    events: list[Attempt] = []
+    token = attempts.set(events)
     try:
         response = await call_next(req)
     # At the HTTP boundary return a safe error without request or exception contents.
     except Exception as exc:  # noqa: BLE001
         logger.error("request=%s type=%s", rid, type(exc).__name__)
         response = error(req, "INTERNAL", 500)
+    finally:
+        attempts.reset(token)
     response.headers.update(
         {
             "Cache-Control": "no-store",
@@ -170,9 +182,12 @@ async def boundary(req: Request, call_next: Callable[[Request], Awaitable[Respon
         }
     )
     route = getattr(req.scope.get("route"), "path", "")
-    if route.startswith(prefix) and "/health/" not in route and response.status_code != 503:
+    # Included routers can return a relative route template. Never store the actual URL.
+    if route.startswith("/") and req.url.path.startswith(prefix + "/") and not route.startswith(prefix + "/") and route != "/{path:path}":
+        route = prefix + route
+    if route.startswith(prefix) and "/health/" not in route and (events or response.status_code != 503):
         await run_in_threadpool(
-            log_metric, rid, route, response.status_code, int(1000 * (monotonic() - start))
+            log_metric, rid, route, response.status_code, int(1000 * (monotonic() - start)), events
         )
     return response
 

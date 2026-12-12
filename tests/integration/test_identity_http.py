@@ -312,3 +312,28 @@ def test_http_origin_and_loopback_cookie(context: Context, monkeypatch: pytest.M
         TestClient(bootstrap.app, base_url="http://192.0.2.10:8010", client=("192.0.2.10", 50001))
     ) as lan:
         assert lan.get("/api/v1/health/live").status_code == 403
+
+
+def test_admin_operations_private_paging_and_provider_counts(context: Context) -> None:
+    c,u=context
+    name="owner_"+uuid4().hex
+    secret=token_urlsafe(18)
+    loc=Directory(u).record(Place(**PLACE),"SYNTHETIC_FIXTURE")
+    Users(u).seed_admin(name,ArgonPasswords().hash(secret),loc)
+    assert c.post("auth/login", json={"username":name,"password":secret}).json()["role"]=="ADMIN"
+    for status in (200,502):
+        u.run("""INSERT INTO request_metrics(request_id,route_kind,status,duration_ms,provider,fallback_count)
+                 VALUES (:rid,'/test',:status,20,:name,:retries)""",
+              rid=uuid4(),status=status,name=name,retries=int(status==200))
+    rows=c.get("admin/providers").json()["items"]
+    metric=next(r for r in rows if r["provider"]==name)
+    assert (metric["requests"],metric["failures"],metric["fallbacks"])==(2,1,1)
+    assert metric["tokens_in"] is None
+    stats=c.get("admin/stats").json()
+    assert "wishu_requests" in stats and "failure_percent" in stats
+    first=c.get("admin/requests?limit=1").json()
+    second=c.get("admin/requests",params={"limit":1,"cursor":first["next_cursor"]}).json()
+    assert first["items"][0]["id"]!=second["items"][0]["id"]
+    assert set(first["items"][0])=={"id","request_id","route_kind","created_at","status","duration_ms"}
+    assert c.get("seller/earnings").status_code==403
+    assert c.get("history/timeline").status_code==403

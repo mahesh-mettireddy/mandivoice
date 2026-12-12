@@ -91,8 +91,10 @@ async def market_data(
     # No open transaction or checked-out connection across network I/O.
     try:
         provider: reference.MarketDataPort = AgmarknetOfficial()
-        async with asyncio.timeout(3):
-            rows = await provider.fetch(existing["commodity"], existing["state"])
+        from intelligence.telemetry import measure
+        with measure(provider):
+            async with asyncio.timeout(3):
+                rows = await provider.fetch(existing["commodity"], existing["state"])
     except (TimeoutError, httpx.HTTPError, ValueError):
         return {**existing, "refresh": "UNAVAILABLE"}
     if not rows:
