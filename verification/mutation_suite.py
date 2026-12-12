@@ -23,6 +23,7 @@ from verification.challenges.evaluator import evaluate_challenge_results
 from verification.challenges.schema import load_and_validate_scenarios
 from verification.integration.auth_api_suite import (
     AuthPrivacyContractViolation,
+    C11_REQUIRED_ROUTE_PREFIXES,
     assert_c11_openapi_and_pagination,
 )
 from verification.integration.c1_commercial_driver import (
@@ -386,7 +387,7 @@ def _mut_run_01_missing_module() -> tuple[bool, str]:
 
 
 def _mut_t03_pagination_missing_items() -> tuple[bool, str]:
-    openapi = {"paths": {"/api/v1/auth/register": {}, "/api/v1/market/reference": {}, "/health/live": {}, "/health/ready": {}}}
+    openapi = {"paths": {p: {} for p in C11_REQUIRED_ROUTE_PREFIXES}}
     try:
         assert_c11_openapi_and_pagination(
             openapi,
@@ -397,7 +398,8 @@ def _mut_t03_pagination_missing_items() -> tuple[bool, str]:
         )
         return False, "accepted malformed pagination payload without items"
     except AuthPrivacyContractViolation as exc:
-        return True, f"rejected={exc}"
+        detected = "items" in str(exc) or "pagination" in str(exc).lower()
+        return detected, f"rejected={exc}"
 
 
 def _mut_t04_unknown_selected_quote() -> tuple[bool, str]:

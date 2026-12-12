@@ -50,7 +50,7 @@
     "targeted_adversarial_mutants": "PASS (21/21 detected, 0 surviving)",
     "full_c1_acceptance_runner": "NOT_RUN (exit=2; 51/51 obligations mapped, 0/50 App/Manual C1 PASS)"
   },
-  "last_verified_remote_checkpoint": "6331416eb75c094a33494844ef666579fc5e2719",
+  "last_verified_remote_checkpoint": "baa0ab235304350e2cc45150e68b0ffc5c7b98c3",
   "external_checks_status": {
     "production_allocator_comparison": "NOT_RUN",
     "native_speaker_review": "NOT_RUN",

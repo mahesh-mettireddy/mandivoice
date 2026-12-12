@@ -140,7 +140,7 @@
       "module": "integration",
       "description": "Malformed pagination payload without items rejected",
       "detected": true,
-      "detail": "rejected=AUTH-06 OpenAPI missing C11 routes: ['/api/v1/auth/login', '/api/v1/auth/logout', '/api/v1/me', '/api/v1/localities', '/api/v1/capabilities', '/api/v1/market/references', '/api/v1/seller/drafts', '/api/v1/seller/listings', '/api/v1/marketplace/listings', '/api/v1/marketplace/demands', '/api/v1/buyer/goals', '/api/v1/buyer/quotes', '/api/v1/offers', '/api/v1/proposals/', '/api/v1/actions/', '/api/v1/agreements/', '/api/v1/activity', '/api/v1/history', '/api/v1/wishu/turn', '/api/v1/admin/stats', '/api/v1/health/live', '/api/v1/health/ready']"
+      "detail": "rejected=AUTH-06 HTTP 200 pagination missing valid 'items' list"
     },
     {
       "mutant_id": "MUT_T04_01",
