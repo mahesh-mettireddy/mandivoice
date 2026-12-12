@@ -1,5 +1,9 @@
 # V1 candidate · recovered implementation baseline
 
+## S3 · A03/A04 dispatch on 23cc1336c72763c670becb173cec9bbe247b5a0c
+
+Verified the C11 correction on remote integration. Tested the working tree of feature/v1-m03-typed-dispatch on that parent. See WISHU_DISPATCH.md for all role paths. Wishu now consumes checked patches, guards targets and versions, distinguishes dates from ranges, confirms buyer activation and filters pending tools. Direct draft and listing lookup replaces first-page scans. Reviewed intent conflicts, role confusion, zero caps, omitted fields, cancellation and pre-existing state. Local Python 3.11 and disposable PostgreSQL 16 ran pytest -q tests/unit/test_gemini_contract.py tests/integration/test_wishu_history.py with 18 passes (/workspace/assessment/m01/r2-dispatch.log). Seven changed backend files passed mypy and Ruff F/E9. Model input synthetic, no live Gemini claim. Browser selection, paired consent, more field vocabulary and role tests remain open. Next bind A05 task and review cards in Voice and Shell.
+
 ## C11 health boundary correction on 7489854eab0fb75e05d0261dc6d29a119b0d909d
 
 The A06 branch is integrated and verified remotely. Cross-checking C11 identified an authentication regression in 1852577. Readiness again requires a valid session. Liveness remains public and supplies minimal identity. Deployment health checks already call liveness. The authenticated database probe remains independent of optional providers. A focused PG16 HTTP regression passed for public liveness, anonymous readiness denial, authenticated readiness and admin denial. Earlier public readiness evidence is superseded. Next A03.

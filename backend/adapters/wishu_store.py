@@ -8,7 +8,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from intelligence.contracts import (
@@ -162,7 +162,7 @@ def result(turn: Row) -> AgentTurnResult:
     if turn["safe_result"]:
         return AgentTurnResult.model_validate(turn["safe_result"]["result"])
     status = turn["status"]
-    outcome = (
+    outcome: Literal["CANCELLED","EXECUTION_STATUS","FAILED"] = (
         "CANCELLED" if status == "CANCELLED" else "EXECUTION_STATUS" if status == "RUNNING" else "FAILED"
     )
     return AgentTurnResult(
@@ -235,6 +235,8 @@ def claim(u: Uow, p: Principal, r: TurnRequest, audio: AudioInput | None) -> Cla
         raise Fault("PROFILE_REQUIRED", 403)
     locale = r.locale_hint or prof["language"]
     context = task.model_dump(mode="json") if task else {}
+    if r.ui_context:
+        context["selection"] = r.ui_context.model_dump(mode="json", exclude_none=True)
     if r.correction_of:
         source = lookup(u, p, r.correction_of)
         require(

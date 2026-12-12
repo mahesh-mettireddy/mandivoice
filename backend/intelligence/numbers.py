@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
+from datetime import date
 
 from intelligence.contracts import Clarify, ModelInterpretation, ModelRequest
 from decimal import Decimal
@@ -169,13 +170,23 @@ def number(tokens: list[str],i: int) -> tuple[Decimal,int] | None:
 
 def mentions(text: str) -> list[Mention]:
     s=normalize(text)
+    # Replace validated calendar dates with equal-width whitespace. Other signs
+    # and ranges still go through the ambiguity guard with original NFC offsets.
+    def calendar(match: re.Match[str]) -> str:
+        try:
+            date.fromisoformat(match[0].translate(_TRANS))
+        except ValueError as problem:
+            raise Clarify("dates") from problem
+        return " " * len(match[0])
+
+    s = re.sub(r"(?<![\w+\-])\d{4}-\d{2}-\d{2}(?![\w\-])", calendar, s)
     lex=list(LEXEME.finditer(s))
     tokens=[m[0].translate(_TRANS).casefold() for m in lex]
     if PACK.intersection(tokens):
         raise Clarify("pack")
     if UNSAFE.intersection(tokens) or re.search(r"(?i)don['’]t|can['’]t|(?<!\w)[.\-+−]\s*\d|\d\s*[-–—]\s*\d|\d\s*%|\d\s*/\s*\d",s):
         raise Clarify("ambiguous")
-    found=[]
+    found: list[Mention]=[]
     used_units=set()
     i=0
     while i<len(tokens):
@@ -237,6 +248,36 @@ def validate_interpretation(request:ModelRequest,model:ModelInterpretation,nums:
         raise Clarify("ambiguous")
     if request.target!=model.target:
         raise Clarify("target")
+    tool = model.requested_tool
+    if model.intent == "INFORMATION" and model.patches:
+        raise Clarify("ambiguous")
+    required_targets = {
+        "prepare_publish":{"PRODUCE_DRAFT"}, "prepare_close":{"LISTING"},
+        "prepare_counter":{"OFFER"}, "prepare_reject":{"OFFER"}, "prepare_withdraw":{"OFFER"},
+        "prepare_agreement_review":{"OFFER"}, "prepare_offer":{"LISTING"},
+        "prepare_partial_consent":{"OFFER","LISTING"}, "goal_progress":{"GOAL"},
+        "plan":{"GOAL"}, "quote_plan":{"QUOTE_BATCH"},
+    }
+    if tool in required_targets and model.target.kind not in required_targets[tool]:
+        raise Clarify("target")
+    if tool in {"seller_draft_patch", "goal_patch", "quote_batch_prepare"}:
+        target = {"seller_draft_patch":"PRODUCE_DRAFT","goal_patch":"GOAL","quote_batch_prepare":"QUOTE_BATCH"}[tool]
+        if model.intent == "CREATE_DRAFT":
+            if model.target.kind != "NONE":
+                raise Clarify("target")
+        elif model.intent != "PATCH_DRAFT" or model.target.kind != target:
+            raise Clarify("target")
+    elif tool == "preview_recovery":
+        if model.intent != "PREVIEW" or model.target.kind != "GOAL":
+            raise Clarify("target")
+    elif tool == "clone_goal":
+        if model.intent != "CREATE_DRAFT" or model.target.kind != "GOAL" or model.patches:
+            raise Clarify("target")
+    elif tool and tool.startswith("prepare_"):
+        if model.intent != "PREPARE_REVIEW":
+            raise Clarify("target")
+    elif model.intent != "INFORMATION":
+        raise Clarify("ambiguous")
     seen=set()
     for patch in model.patches:
         if patch.op!="SET" or patch.target!=model.target or patch.field in seen:

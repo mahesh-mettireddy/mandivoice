@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from time import monotonic
 from typing import Any
 from uuid import UUID
@@ -26,6 +27,7 @@ from intelligence.contracts import (
     AudioInput,
     CanonicalSpeech,
     Clarify,
+    ModelInterpretation,
     ModelRequest,
     ProviderError,
     Target,
@@ -51,6 +53,7 @@ MAX_BYTES = 5 * 1024 * 1024
 def capabilities(p: Principal = Depends(principal)) -> dict[str, Any]:
     require(p.role in REGISTRY, "WISHU_ROLE", 403)
     return {
+        "tools": sorted(REGISTRY[p.role]),
         "llm": bool(gateway.models),
         "stt": bool(gateway.listeners),
         "tts": bool(gateway.speaker),
@@ -98,7 +101,7 @@ def _finish(
     p: Principal,
     t: store.Claim,
     answer: Answer | None,
-    tool: str | None,
+    interpretation: ModelInterpretation | None,
     deadline: float,
     provider_transcript: str | None,
 ) -> AgentTurnResult:
@@ -122,7 +125,7 @@ def _finish(
                             )
                             if not profile:
                                 raise Fault("SESSION_EXPIRED", 401)
-                            result = execute(u, p, t.request, t.task, t.locale, profile, tool)
+                            result = execute(u, p, t.request, t.task, t.locale, profile, interpretation)
                     except Clarify as exc:
                         result = clarification(t.locale, str(exc))
                     except ValidationError:
@@ -170,7 +173,7 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
     if isinstance(claim, AgentTurnResult):
         return claim
     answer = None
-    tool = None
+    interpretation = None
     provider_transcript = None
     try:
         if audio:
@@ -188,7 +191,8 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
                 transcript_provider=recognized.provider,
             )
         elif gateway.models:
-            target = Target(kind=claim.task.kind, id=claim.task.id) if claim.task else Target(kind="NONE")
+            selected = r.ui_context or claim.task
+            target = Target(kind=selected.kind, id=selected.id) if selected else Target(kind="NONE")
             model_req = ModelRequest(
                 role="BUYER" if p.role == "BUYER" else "SELLER",
                 locale=claim.locale,
@@ -202,13 +206,13 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
                 gateway.models, lambda model: model.interpret(model_req, until), until
             )
             validate_interpretation(model_req, interpretation, mentions(r.text or ""))
-            tool = interpretation.requested_tool
     except Clarify as exc:
         answer = clarification(claim.locale, str(exc))
     except ProviderError as exc:
-        if r.modality != "TEXT" or exc.code not in ("UNAVAILABLE", "TIMEOUT", "RATE_LIMIT", "INVALID_SCHEMA"):
+        if r.modality != "TEXT" or exc.code not in ("UNAVAILABLE", "TIMEOUT", "RATE_LIMIT"):
             answer = Answer(outcome="FAILED", text=tr(claim.locale, "unavailable"), error_code=exc.code)
     text = normalize(r.text or "").casefold().strip()
+    tool = interpretation.requested_tool if interpretation else None
     if answer is None and not r.ui_context and (tool == "market_reference" or (tool is None and market_question(text))):
         try:
             async with asyncio.timeout_at(asyncio.get_running_loop().time() + max(0, deadline - monotonic())):
@@ -218,7 +222,7 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
             answer = clarification(claim.locale, str(exc))
         except TimeoutError:
             answer = Answer(outcome="FAILED", text=tr(claim.locale, "unavailable"), error_code="TIMEOUT")
-    return await run_in_threadpool(_finish, p, claim, answer, tool, deadline, provider_transcript)
+    return await run_in_threadpool(_finish, p, claim, answer, interpretation, deadline, provider_transcript)
 
 
 async def _parse(request: Request) -> tuple[TurnRequest, AudioInput | None]:
@@ -236,11 +240,17 @@ async def _parse(request: Request) -> tuple[TurnRequest, AudioInput | None]:
                     mime in {"audio/webm", "audio/ogg", "audio/wav", "audio/mp4", "audio/mpeg"},
                     "INVALID_AUDIO",
                 )
+                for key in ("task_ref", "ui_context", "expected_generation"):
+                    if key in fields:
+                        value = fields[key]
+                        if not isinstance(value, str):
+                            raise Fault("INVALID_TURN")
+                        fields[key] = json.loads(value)
                 return TurnRequest.model_validate(fields), AudioInput(data=data, mime=mime)
         body = await request.body()
         require(len(body) <= 32768, "INVALID_TURN", 413)
         return TurnRequest.model_validate_json(body), None
-    except ValidationError as exc:
+    except (ValidationError, json.JSONDecodeError) as exc:
         raise Fault("INVALID_TURN") from exc
 
 

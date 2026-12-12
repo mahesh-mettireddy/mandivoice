@@ -70,3 +70,31 @@ async def test_refused_incomplete_or_invalid_responses_fail_closed(
         await GoogleGemini("test-project", "global", "gemini-test-model", Stub(response)).interpret(
             REQUEST, monotonic() + 2
         )
+
+
+def test_registry_is_exhaustive_and_unimplemented_tools_are_never_offered() -> None:
+    from typing import get_args
+    from intelligence.contracts import REGISTRY, ROLE_TOOLS, PENDING_TOOLS, Tool, Clarify
+
+    assert set(get_args(Tool)) == set.union(*(set(names) for names in ROLE_TOOLS.values()))
+    for role, tools in REGISTRY.items():
+        assert tools.isdisjoint(PENDING_TOOLS)
+        request = REQUEST.model_copy(update={"role": role, "allowed_tools": sorted(tools)})
+        for name in set(get_args(Tool)) - tools:
+            with pytest.raises(Clarify):
+                validate_interpretation(request, ANSWER.model_copy(update={"requested_tool": name}), [])
+
+
+@pytest.mark.parametrize("text", ["2026-02-29", "2026-02-17-20", "-20 kg", "25–30 kg", "not 20 kg"])
+def test_bad_date_range_and_negation_never_form_terms(text: str) -> None:
+    from intelligence.contracts import Clarify
+
+    with pytest.raises(Clarify):
+        mentions(text)
+
+
+def test_exact_roles_after_iso_calendar_span() -> None:
+    text = "Ready 2028-02-29 sell २५ kg at ₹२५ per kg"
+    assert [(n.field, n.value, text[n.start:n.end]) for n in mentions(text)] == [
+        ("qty_kg", 25, "२५"), ("rate_paise_per_kg", 2500, "२५")
+    ]

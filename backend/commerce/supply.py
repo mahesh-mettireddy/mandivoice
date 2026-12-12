@@ -128,7 +128,7 @@ def draft(u: Uow, p: Principal, fields: DraftFields) -> Record:
     return {**labels, **row, "locality_state": labels.get("state")}
 
 
-def _get_draft(u: Uow, p: Principal, id: UUID) -> Record:
+def get_draft(u: Uow, p: Principal, id: UUID) -> Record:
     return _required(
         u.one(
             """SELECT id,version,fields,state FROM produce_drafts
@@ -141,7 +141,7 @@ def _get_draft(u: Uow, p: Principal, id: UUID) -> Record:
 
 def patch(u: Uow, p: Principal, id: UUID, fields: DraftPatch) -> Record:
     _seller(p)
-    current = _get_draft(u, p, id)
+    current = get_draft(u, p, id)
     require(current["version"] == fields.expected_revision and current["state"] == "DRAFT", "STALE", 409)
     updates = fields.model_dump(exclude_unset=True, exclude={"expected_revision"})
     require(updates, "EMPTY_PATCH")
@@ -230,7 +230,7 @@ def listings(
 
 def publish(u: Uow, p: Principal, id: UUID, review: Review) -> Record:
     _seller(p)
-    row = _get_draft(u, p, id)
+    row = get_draft(u, p, id)
     require(row["state"] == "DRAFT" and row["version"] == review.expected_revision, "STALE", 409)
     fields = DraftFields.model_validate(row["fields"])
     payload = _publication(u, fields)
@@ -246,7 +246,16 @@ def publish(u: Uow, p: Principal, id: UUID, review: Review) -> Record:
     )
 
 
-def _active(u: Uow, p: Principal, id: UUID) -> Record:
+def matches_selection(u: Uow, p: Principal, id: UUID, version: int | None) -> bool:
+    require(p.role == "BUYER", "FORBIDDEN", 403)
+    return bool(u.one(
+        """SELECT id FROM listings WHERE id=:id AND version=:version
+           AND status='PUBLISHED' AND available_until>clock_timestamp() AND remaining_qty_kg>0""",
+        id=id, version=version,
+    ))
+
+
+def active_listing(u: Uow, p: Principal, id: UUID) -> Record:
     row = _required(u.one(_LISTING + " WHERE l.id=:id AND l.seller_id=:actor", id=id, actor=p.user_id))
     require(
         row["status"] == "PUBLISHED" and row["remaining_qty_kg"] > 0 and row["available_until"] > u.now(),
@@ -263,7 +272,7 @@ def _impact(u: Uow, id: UUID) -> tuple[int, str]:
 
 def change(u: Uow, p: Principal, id: UUID, review: Review, action: str = "CLOSE_LISTING") -> Record:
     _seller(p)
-    row = _active(u, p, id)
+    row = active_listing(u, p, id)
     require(row["version"] == review.expected_revision, "STALE", 409)
     versions: Record = {"listing": row["version"]}
     payload: Record = {"current": row}
@@ -326,14 +335,14 @@ def valid(u: Uow, p: Principal, q: Record) -> bool:
     expected = q["expected_versions"]
     payload = q["canonical_payload"]
     if q["action_kind"] == "PUBLISH_LISTING":
-        draft_row = _get_draft(u, p, target)
+        draft_row = get_draft(u, p, target)
         if draft_row["state"] != "DRAFT" or draft_row["version"] != expected["draft"]:
             return False
         fields = DraftFields.model_validate(draft_row["fields"])
         return canonical(_publication(u, fields)) == canonical(payload)
     if q["listing_id"] != target:
         return False
-    row = _active(u, p, target)
+    row = active_listing(u, p, target)
     if row["version"] != expected["listing"]:
         return False
     if q["action_kind"] == "RENEW_LISTING":

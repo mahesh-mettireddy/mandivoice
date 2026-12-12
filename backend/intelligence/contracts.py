@@ -54,7 +54,7 @@ COMMON = frozenset(
         "history",
     }
 )
-REGISTRY = {
+ROLE_TOOLS = {
     "SELLER": COMMON
     | {
         "seller_draft_patch",
@@ -87,6 +87,14 @@ REGISTRY = {
 }
 
 
+# Exclude pending tools from both provider prompts and execution.
+PENDING_TOOLS = frozenset({
+    "compare_offer", "compare_expenses", "prepare_replace", "prepare_renew",
+    "quote_batch_prepare", "prepare_demand",
+})
+REGISTRY = {role: tools - PENDING_TOOLS for role, tools in ROLE_TOOLS.items()}
+
+
 class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -100,6 +108,7 @@ class Task(Contract):
 class Selection(Contract):
     kind: Literal["LISTING", "OFFER", "AGREEMENT"]
     id: UUID
+    version: Annotated[int, Field(strict=True, ge=1)] | None = None
 
 
 class TurnRequest(Contract):
@@ -139,6 +148,11 @@ class FieldPatch(Contract):
         "locality",
         "needed_by",
         "ready_on",
+        "pickup",
+        "status",
+        "available_until",
+        "budget_mode",
+        "supplier_mode",
         "pickup_mode",
         "grade",
         "supplier",

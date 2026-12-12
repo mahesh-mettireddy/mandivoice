@@ -20,13 +20,13 @@ def client() -> TestClient:
     return TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 51000), headers={"Origin": ORIGIN})
 
 
-def register(browser: TestClient) -> tuple[dict[str, str], dict]:
+def register(browser: TestClient, role: str = "SELLER") -> tuple[dict[str, str], dict]:
     login = {"username": "hist_" + uuid4().hex, "password": token_urlsafe(16)}
     response = browser.post(
         "/api/v1/auth/register",
         json={
             **login,
-            "role": "SELLER",
+            "role": role,
             "language": "en",
             "display_name": "Synthetic History Fixture",
             "declared_locality": {
@@ -179,3 +179,70 @@ def test_cancellation_expiry_and_secret_filter() -> None:
                 id=claimed.turn_id,
             )
         assert owner.get("/api/v1/wishu/history").json()["items"] == []
+
+
+def test_model_fields_reach_owned_draft_or_clarify_atomically(monkeypatch: pytest.MonkeyPatch) -> None:
+    from intelligence.contracts import FieldPatch, ModelInterpretation, ModelRequest
+
+    message = "Sell Tomato 25 kg at ₹25 per kg ready 2032-12-17"
+    patches = [
+        ("commodity", "Tomato", "Tomato"), ("qty_kg", "25 kg", 25),
+        ("rate_paise_per_kg", "₹25 per kg", 2500), ("ready_on", "2032-12-17", "2032-12-17"),
+    ]
+
+    class Model:
+        mode = "valid"
+
+        async def interpret(self, req: ModelRequest, deadline: float) -> ModelInterpretation:
+            assert req.role == "SELLER" and "goal_patch" not in req.allowed_tools
+            fields = [FieldPatch(field=key, source_quote=quote, proposed_value=value,
+                                 target=req.target, op="SET") for key, quote, value in patches]
+            if self.mode == "omission":
+                fields.pop()
+            if self.mode == "wrong_role":
+                fields[1] = fields[1].model_copy(update={"source_quote": "₹25 per kg"})
+            return ModelInterpretation(
+                intent="INFORMATION" if self.mode == "intent" else "CREATE_DRAFT",
+                target=req.target, requested_tool="seller_draft_patch", patches=fields, ambiguity=None,
+            )
+
+    model = Model()
+    monkeypatch.setattr(wishu_http.gateway, "models", (model,))
+    with client() as owner:
+        register(owner)
+        for mode in ("intent", "omission", "wrong_role", "valid"):
+            model.mode = mode
+            reply = owner.post("/api/v1/wishu/turn", json={
+                "client_turn_id":str(uuid4()), "modality":"TEXT", "text":message,
+            })
+            assert reply.status_code == 200
+            tasks = owner.get("/api/v1/wishu/tasks").json()
+            if mode != "valid":
+                assert reply.json()["outcome"] == "CLARIFICATION"
+                assert tasks["items"] == []
+            else:
+                assert reply.json()["outcome"] == "DRAFT"
+                assert tasks["items"] == [reply.json()["task_ref"]]
+                fields = reply.json()["cards"][0]["data"]["fields"]
+                assert fields["ask_rate_paise_per_kg"] == 2500 and fields["qty_kg"] == 25
+                assert fields["ready_on"] == "2032-12-17"
+
+
+def test_conversation_goal_requires_explicit_activation_and_preserves_zero() -> None:
+    with client() as owner:
+        register(owner,"BUYER")
+
+        def turn(message: str) -> dict:
+            return owner.post("/api/v1/wishu/turn", json={
+                "client_turn_id":str(uuid4()), "modality":"TEXT", "text":message,
+            }).json()
+
+        result = turn("Buy Tomato 51 kg budget ₹0 needed by 2032-12-17 buyer pickup any grade any location multiple sellers")
+        assert result["outcome"] == "DRAFT"
+        goal = result["cards"][0]["data"]
+        assert goal["status"] == "DRAFT" and goal["budget_paise"] == 0 and goal["budget_mode"] == "CAPPED"
+        assert turn("activate goal")["outcome"] == "CLARIFICATION"
+        assert turn("do not activate goal any supplier")["outcome"] == "CLARIFICATION"
+        active = turn("activate goal any supplier")["cards"][0]["data"]
+        assert active["status"] == "ACTIVE" and active["revision"] == goal["revision"] + 1
+        assert turn("plan")["cards"][0]["kind"] == "PLAN"
