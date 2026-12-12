@@ -2,7 +2,7 @@ import {expect,test} from '@playwright/test'
 import {randomUUID} from 'node:crypto'
 
 // Fictional seller fixture uses the ordinary API, including review and explicit approval.
-test('buyer plans, previews, consents to a short independent purchase and sends one offer',async({page,request,baseURL})=>{
+test('buyer recovers the plan, exchanges terms and receives a bilateral receipt',async({page,browser,request,baseURL})=>{
   const day=(n:number)=>new Date(Date.now()+n*86400000).toISOString().slice(0,10)
   const api='/api/v1'
   const seller='Synthetic grower '+randomUUID().slice(0,8)
@@ -99,4 +99,55 @@ test('buyer plans, previews, consents to a short independent purchase and sends 
   expect(offers.items[0].seller_approved).toBe(false)
   expect((await (await request.get(marketplace)).json()).items[0].remaining_qty_kg).toBe(39)
   expect(JSON.stringify(offers)).not.toMatch(/budget|goal_id|supplier_ids/)
+
+  const oid=offers.items[0].id
+  const farmer=await browser.newPage({baseURL,storageState:await request.storageState()})
+  try {
+    await farmer.goto('/')
+    await farmer.getByRole('navigation',{name:'Workspace'}).getByRole('button',{name:'Offers',exact:true}).click()
+    await farmer.getByRole('button',{name:'Counteroffer',exact:true}).click()
+    const farmerDialog=farmer.getByRole('dialog')
+    await farmerDialog.getByLabel('Quantity in kg').fill('19')
+    await farmerDialog.getByLabel('Price in paise per kg').fill('930')
+    await farmerDialog.getByRole('button',{name:'Review counteroffer'}).click()
+    await expect(farmerDialog).toContainText('₹176.70')
+    await farmerDialog.getByRole('button',{name:'Approve reviewed terms'}).click()
+    const farmerAction=farmer.getByTestId('action-outcome')
+    await expect(farmerAction).toContainText('Recorded action · COUNTERED')
+    const revised=(await (await farmer.request.get(api+'/offers/'+oid)).json())
+    expect(revised.terms.terms_version).toBe(2)
+    expect(revised.buyer_approved).toBe(false)
+    expect(revised.seller_approved).toBe(false)
+
+    await button('Refresh offers').click()
+    await expect(button('Review terms')).toHaveCount(0)
+    await button('Review partial purchase').click()
+    await expect(dialog).toContainText('19 kg')
+    await dialog.getByRole('button',{name:'Allow independent offer'}).click()
+    await button('Review terms').click()
+    await expect(dialog).toContainText('₹176.70')
+    await approve.click()
+    await expect(action).toContainText('Recorded action · PENDING_OTHER_PARTY')
+    expect((await (await request.get(api+'/offers/'+oid)).json()).agreement_id).toBeNull()
+    expect((await (await request.get(marketplace)).json()).items[0].remaining_qty_kg).toBe(39)
+
+    await farmer.getByRole('button',{name:'Refresh offers',exact:true}).click()
+    await farmer.getByRole('button',{name:'Review terms',exact:true}).click()
+    await expect(farmerDialog).toContainText('19 kg')
+    await farmerDialog.getByRole('button',{name:'Approve reviewed terms'}).click()
+    await expect(farmerAction).toContainText('Current offer · COMMITTED')
+    await button('Refresh offers').click()
+    await button('View receipt').click()
+    await expect(dialog).toContainText('₹176.70')
+    const committed=await (await farmer.request.get(api+'/offers/'+oid)).json()
+    const receiptPath=api+'/agreements/'+committed.agreement_id
+    const receipt=await (await farmer.request.get(receiptPath)).json()
+    expect(await (await page.request.get(receiptPath)).json()).toEqual(receipt)
+    expect(receipt).toMatchObject({offer_id:oid,terms:{qty_kg:19,rate_paise_per_kg:930,total_paise:17670,terms_version:2}})
+    expect(receipt.terms.terms_hash).toMatch(/^[a-f0-9]{64}$/)
+    expect((await (await request.get(marketplace)).json()).items[0].remaining_qty_kg).toBe(20)
+    expect(JSON.stringify(receipt)).not.toMatch(/budget|goal_id|supplier_ids/)
+  } finally {
+    await farmer.context().close()
+  }
 })

@@ -1,7 +1,8 @@
 import {useState,type FormEvent} from 'react'
 import {request,useAction,useQuery,type Page} from '../api'
-import {date,Dialog,ErrorBox,kg,money} from '../components/ui'
+import {date,Dialog,ErrorBox,kg,Loading,money} from '../components/ui'
 import {Fields,type Data,type Review} from './Review'
+import {useT} from '../i18n'
 
 export function TermsForm({label,initial,submit,busy}:{label:string;initial:Data;submit:(body:Data)=>void;busy:boolean}){
  function save(e:FormEvent<HTMLFormElement>){
@@ -17,7 +18,7 @@ export function TermsForm({label,initial,submit,busy}:{label:string;initial:Data
  </form>
 }
 export function Offers({epoch,review}:{epoch:number;review:(r:Review)=>void}){
- const offers=useQuery<Page<Data>>('/offers',epoch),task=useAction()
+ const offers=useQuery<Page<Data>>('/offers',epoch),task=useAction(),t=useT()
  const [counter,setCounter]=useState<Data>(),[receipt,setReceipt]=useState<Data>()
  function prepare(row:Data,action:string,fields:Data={}){
   void task.run(async()=>{
@@ -26,7 +27,9 @@ export function Offers({epoch,review}:{epoch:number;review:(r:Review)=>void}){
    review(r)
   })
  }
- return <section className="stack"><h2>Offers</h2>
+ return <section className="stack"><div className="spread"><h2>{t('Offers','प्रस्ताव','ఆఫర్లు')}</h2>
+  <button disabled={offers.loading} onClick={offers.refresh}>{t('Refresh offers','प्रस्ताव फिर देखें','ఆఫర్లను మళ్లీ చూడండి')}</button></div>
+  {offers.loading&&<Loading/>}
   <ErrorBox error={task.error||offers.error} retry={offers.error?offers.refresh:undefined}/>
   {offers.data?.items.length===0&&<article className="card">Offers between buyers and sellers will appear here.</article>}
   {offers.data?.items.map(row=><article className="card" key={row.id}>
