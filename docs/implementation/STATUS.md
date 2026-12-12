@@ -1,5 +1,9 @@
 # V1 candidate · recovered implementation baseline
 
+## S6 M12 · A16 retained dialogue and guarded resume
+
+Parent be05e71. D20/21/53/54/56, R06/07/40–43, D03/H01–H04. Replay expiry previously erased structured results. Store read-only cards with the existing optional context and preserve extant legacy results at replay cleanup. Already-erased results cannot be recovered. Added owner-visible manual outcomes and expiry, suppressing identical retained voice outcomes. Resume locks the conversation and visible turn and rechecks live ownership and revision. Inactive-account cleanup is bounded and operator-run, see RETENTION.md. Elephant/Goldfish self-review covered deletion versus save, foreign/expired references and stale revisions. PG history and commercial checks initially 7 passed, 1 serialization mismatch. Switched to the actual JSON serializer and reran that case successfully. Build, scoped mypy/Ruff and Chromium snapshot/resume passed. No independent H-series claim. Next A19.
+
 ## S6 M09 · A12 seller aggregates and equal-quantity comparisons
 
 Parent c6a854b. D38–40/R38, G04/G05, S6. The old Wishu sum disappeared beyond ten agreements. One actor-scoped statement now counts all committed sales and values only active remaining stock separately. Native comparison and Wishu cards preserve null expenses, zero and negative net. Self-review caught unit ambiguity on expense phrases, stale selected offers and stale form results. Comparisons use the exact open offer version or explicitly entered terms and never change the agreement. PG16 HTTP and arithmetic checks 4 passed including isolation, consent, post-commit totals, version mismatch and private costs. Chromium earnings 1 passed, build, scoped mypy and Ruff F/E9 passed. No live model, independent acceptance or device claim. Next M12 retention and operations.

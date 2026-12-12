@@ -37,7 +37,8 @@ def timeline(u: Uow, actor: Principal, cursor: UUID | None, limit: int, category
     rows = u.all(
         """WITH visible AS (
              SELECT id,created_at,'CONVERSATION' AS category,jsonb_build_object(
-               'status',status,'original_text',original_text,'provider_transcript',provider_transcript,
+               'status',status,'locale',locale,'error_code',error_code,'snapshot',context_ref->'snapshot',
+               'original_text',original_text,'provider_transcript',provider_transcript,
                'corrected_text',corrected_text,'response_text',response_text) AS details
              FROM turns WHERE actor_id=:actor AND modality IN ('TEXT','AUDIO')
                AND history_deleted_at IS NULL AND history_expires_at>clock_timestamp()
@@ -47,6 +48,15 @@ def timeline(u: Uow, actor: Principal, cursor: UUID | None, limit: int, category
                'evidence_id',id,'proposal_action', voice_metadata#>>'{review,action}')
              FROM turns WHERE actor_id=:actor AND modality='VOICE_DECISION'
                AND voice_audio IS NOT NULL AND voice_expires_at>clock_timestamp()
+             UNION ALL
+             SELECT p.id,CASE WHEN p.execution_outcome IS NULL THEN p.expires_at ELSE p.updated_at END,
+               'DECISION',jsonb_build_object('proposal_action',p.action_kind,
+                 'status',coalesce(p.execution_outcome->>'status','EXPIRED'))
+             FROM proposals p WHERE p.actor_id=:actor
+               AND (p.execution_outcome IS NOT NULL OR p.expires_at<=statement_timestamp())
+               AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.actor_id=:actor AND t.target_id=p.id
+                 AND t.modality='VOICE_DECISION' AND t.safe_result=p.execution_outcome
+                 AND t.voice_audio IS NOT NULL AND t.voice_expires_at>statement_timestamp())
              UNION ALL
              SELECT id,created_at,CASE WHEN entity_kind='OFFER' THEN 'OFFER' ELSE 'DECISION' END,
                safe_payload || jsonb_build_object('event_type',event_type,'status',Coalesce(safe_payload->>'status',event_type))

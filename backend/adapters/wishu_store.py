@@ -118,6 +118,12 @@ def lock_owner(u: Uow, p: Principal) -> Row:
         raise Fault("CONVERSATION_UNAVAILABLE", 503)
     u.run(
         """UPDATE turns SET status=CASE WHEN status='RUNNING' THEN 'FAILED' ELSE status END,
+          context_ref=CASE WHEN modality IN ('TEXT','AUDIO') AND history_deleted_at IS NULL
+            AND history_expires_at>clock_timestamp() AND safe_result->'result' IS NOT NULL
+            AND NOT (coalesce(context_ref,'{}'::jsonb) ? 'snapshot') THEN
+              coalesce(context_ref,'{}'::jsonb) || jsonb_build_object('snapshot',jsonb_build_object(
+                'cards',safe_result#>'{result,cards}','task_ref',safe_result#>'{result,task_ref}',
+                'outcome',safe_result#>'{result,outcome}')) ELSE context_ref END,
           safe_result=NULL, error_code=CASE WHEN status='RUNNING' THEN 'EXPIRED' ELSE error_code END
           WHERE actor_id=:actor AND modality IS DISTINCT FROM 'VOICE_DECISION' AND expires_at<=clock_timestamp()
           AND (safe_result IS NOT NULL OR status='RUNNING')""",
@@ -317,10 +323,13 @@ def save(
     record = canonical({"result": response, "locale": t.locale})
     n = u.run(
         """UPDATE turns SET status=:state,safe_result=CAST(:record AS jsonb),error_code=:error,expires_at=:expiry,
+        context_ref=coalesce(context_ref,'{}'::jsonb) || jsonb_build_object('snapshot',CAST(:snapshot AS jsonb)),
         response_text=:response,provider_transcript=:transcript
-        WHERE id=:turn AND actor_id=:actor AND generation=:gen AND status='RUNNING' AND expires_at>clock_timestamp()""",
+        WHERE id=:turn AND actor_id=:actor AND generation=:gen AND status='RUNNING' AND expires_at>clock_timestamp()
+        AND history_deleted_at IS NULL AND history_expires_at>clock_timestamp()""",
         state="FAILED" if answer.outcome == "FAILED" else "COMPLETED",
         record=record,
+        snapshot=canonical(response.model_dump(mode="json",include={"cards","task_ref","outcome"})),
         error=answer.error_code,
         response=safe_visible(answer.text),
         transcript=safe_visible(provider_transcript) if provider_transcript else None,

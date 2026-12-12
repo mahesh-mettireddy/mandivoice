@@ -8,7 +8,7 @@ type Info='MARKET'|'STOCK'|'DEMAND'|'SUPPLY'|'PLAN'|'OFFER'|'RECEIPT'|'PROFILE'|
 export type Card={kind:'REVIEW';data:Review}|{kind:TaskRef['kind']|Info;data:Data}
 type Props={card:Card;busy:boolean;review?:()=>void;select?:(row:Selection)=>void;edit:()=>void}
 
-function visible(data:Data):Data{
+export function visible(data:Data):Data{
  return Object.fromEntries(Object.entries(data).filter(([key])=>!/(^id$|_ids?$|hash|cursor|token|_key$)/.test(key))
   .map(([key,value])=>[key,Array.isArray(value)?value.map(item=>typeof item==='object'&&item?visible(item):item)
     :value&&typeof value==='object'?visible(value):value]))

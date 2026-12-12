@@ -45,6 +45,9 @@ def test_listing_and_bilateral_commit(monkeypatch):
 
     assert buyer.get(f"/api/v1/proposals/{publish['id']}").status_code==404
     listing=decide(seller,publish)["recorded_action_outcome"]["listing_id"]
+    history="/history/timeline?category=DECISION"
+    assert [r["id"] for r in invoke(seller,history)["items"]].count(publish["id"])==1
+    assert not invoke(buyer,history)["items"]
     assert invoke(buyer,f"/marketplace/listings?locality_id={locality}")["items"]
     submitted=invoke(buyer,"/offers/standalone-review",{"listing_id":listing,"independent":True,
         "qty_kg":30,"rate_paise_per_kg":1259,"pickup":ready.date().isoformat()})

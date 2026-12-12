@@ -326,6 +326,11 @@ def history(
     return wishu_history.list_history(u, p, query=q, cursor=cursor, limit=limit)
 
 
+@router.post("/wishu/history/{id}/resume")
+def resume_history(id: UUID, p: Principal = Depends(principal), u: Uow = Depends(database)):
+    return wishu_history.resume_history(u, p, id)
+
+
 @router.delete("/wishu/history/{id}", status_code=204)
 def clear_history(
     id: UUID,

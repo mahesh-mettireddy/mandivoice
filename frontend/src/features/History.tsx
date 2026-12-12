@@ -3,11 +3,16 @@ import {request,useAction,useQuery,type Page} from '../api'
 import {date,Dialog,ErrorBox,kg,Loading,money} from '../components/ui'
 import type {OpenReview} from './Goals'
 import {Fields,type Data,type Review} from './Review'
+import {visible,type Card,type TaskRef} from './WishuCard'
 import {useT} from '../i18n'
 
 type Category='ALL'|'CONVERSATION'|'OFFER'|'DECISION'|'AGREEMENT'
 type Details = {
  status:string
+ locale?:string
+ error_code?:string
+ proposal_action?:string
+ snapshot?:{cards?:Card[];task_ref?:TaskRef;outcome?:string}
  original_text?:string|null
  provider_transcript?:string|null
  corrected_text?:string|null
@@ -20,7 +25,7 @@ type Details = {
 }
 type Entry={id:string;created_at:string;category:Exclude<Category,'ALL'>;details:Details}
 
-export function DialogueHistory({review,done,epoch}:{review:OpenReview;done:(result:Data)=>void;epoch:number}){
+export function DialogueHistory({review,done,epoch,resumed}:{resumed:()=>void;review:OpenReview;done:(result:Data)=>void;epoch:number}){
  const t=useT(),task=useAction()
  const [search,setSearch]=useState(''),[query,setQuery]=useState(''),[cursor,setCursor]=useState('')
  const [category,setCategory]=useState<Category>('ALL'),[audio,setAudio]=useState<string>()
@@ -92,10 +97,19 @@ export function DialogueHistory({review,done,epoch}:{review:OpenReview;done:(res
    const r=entry.details
    return <article className="card" key={entry.id}>
     <div className="spread"><span>{date(entry.created_at)}</span><small>{r.status.replaceAll('_',' ')}</small></div>
+    {r.proposal_action&&<strong>{r.proposal_action.replaceAll('_',' ')}</strong>}
+    {(r.locale||r.error_code)&&<small>{r.locale} {r.error_code}</small>}
     {r.original_text&&<p>{r.original_text}</p>}
     {r.provider_transcript&&<p>{t('Recognized','पहचाना गया','గుర్తించిన వచనం')} · {r.provider_transcript}</p>}
     {r.corrected_text&&<p>{t('Corrected','सुधारा गया','సవరించిన వచనం')} · {r.corrected_text}</p>}
     {r.response_text&&<p>{r.response_text}</p>}
+    {!!r.snapshot?.cards?.length&&<details><summary>{t('Historical result','उस समय का परिणाम','అప్పటి ఫలితం')}</summary>
+     {r.snapshot.cards.map((card,i)=><Fields key={i} data={visible(card.kind==='REVIEW'?card.data.canonical_display:card.data)}/>)}
+    </details>}
+    {r.snapshot?.task_ref&&<button disabled={task.busy} onClick={()=>void task.run(async()=>{
+     await request('/wishu/history/'+entry.id+'/resume',{})
+     resumed()
+    })}>{t('Resume in Wishu','Wishu में जारी रखें','Wishuలో కొనసాగించండి')}</button>}
     {r.commodity&&<p>{r.commodity} · {kg(r.qty_kg)} · {money(r.total_paise)}</p>}
     {entry.category==='CONVERSATION'&&<button onClick={()=>{task.clear();setSelected(entry)}}>{t('Clear conversation entry','बातचीत हटाएँ','సంభాషణను తొలగించండి')}</button>}
     {r.evidence_id&&<button disabled={task.busy} onClick={()=>void task.run(()=>openEvidence(r.evidence_id!))}>{t('Open decision recording','निर्णय की रिकॉर्डिंग खोलें','నిర్ణయ రికార్డింగ్ తెరవండి')}</button>}

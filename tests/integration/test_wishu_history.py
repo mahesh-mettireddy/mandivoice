@@ -246,3 +246,42 @@ def test_conversation_goal_requires_explicit_activation_and_preserves_zero() -> 
         active = turn("activate goal any supplier")["cards"][0]["data"]
         assert active["status"] == "ACTIVE" and active["revision"] == goal["revision"] + 1
         assert turn("plan")["cards"][0]["kind"] == "PLAN"
+
+
+def test_history_snapshot_outlives_replay_without_becoming_authority():
+    from adapters.wishu_history import expire_history
+
+    with client() as owner, client() as other:
+        register(owner,"BUYER")
+        register(other,"BUYER")
+
+        def turn(text):
+            return owner.post("/api/v1/wishu/turn", json={
+                "client_turn_id":str(uuid4()), "modality":"TEXT", "text":text,
+            }).json()
+
+        reply = turn("Buy Tomato 51 kg budget ₹0 needed by 2032-12-17 buyer pickup any grade any location multiple sellers")
+        timeline = "/api/v1/history/timeline?category=CONVERSATION"
+        row = owner.get(timeline).json()["items"][0]
+        path = "/api/v1/wishu/history/"+row["id"]
+        assert other.post(path+"/resume").status_code==404
+        with engine.begin() as conn:
+            Sql(conn).run("UPDATE turns SET expires_at=clock_timestamp() WHERE id=:id",id=row["id"])
+        resumed=owner.post(path+"/resume")
+        assert resumed.json()["active_task"]==reply["task_ref"]
+        with engine.begin() as conn:
+            assert Sql(conn).one("SELECT safe_result FROM turns WHERE id=:id",id=row["id"])=={"safe_result":None}
+        after=owner.get(timeline).json()["items"][0]["details"]
+        assert after["snapshot"]["cards"]==reply["cards"] and after["locale"]=="en"
+        assert turn("activate goal any supplier")["cards"][0]["data"]["status"]=="ACTIVE"
+        assert owner.post(path+"/resume").status_code==409
+        assert owner.delete(path).status_code==204
+        assert owner.post(path+"/resume").status_code==404
+        second=owner.get(timeline).json()["items"][0]
+        with engine.begin() as conn:
+            u=Sql(conn)
+            u.run("UPDATE turns SET history_expires_at=clock_timestamp() WHERE id=:id",id=second["id"])
+            assert expire_history(u,500)>=1
+            assert u.one("SELECT context_ref,original_text FROM turns WHERE id=:id",id=second["id"])=={
+                "context_ref":None,"original_text":None}
+        assert owner.get(timeline).json()["items"]==[]
