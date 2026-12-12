@@ -1,5 +1,9 @@
 # V1 candidate · recovered implementation baseline
 
+## S8 · A20 catalog, transport and schema binding
+
+Parent b90beac. D74/R08. Independent runner preflight verified disposable HTTP revision and PG16.16, then failed to parse psycopg's decoded JSON and missed a validated positive_rate domain. Corrected client Origin, CSRF and OpenAPI path, JSON handling, service binding and explicit required head 007. The catalog now resolves the column's validated domain and requires the exact positive bounds. Added a non-PK actor/time lookup index in 007 without altering the actor/key replay identity or deleting records. Disposable 006 → 007 catalog valid for 26 logical tables. Removing domain evidence fails. Nine harness and concurrency assertion controls passed including wrong column, table and zero lower bound. Independent commercial case producers remain to be wired.
+
 ## S7 · A04/A08 selected listing lifecycle
 
 Parent 5572e45. D25/27/49/51/52, R02/03/30/39. Two previously withheld Wishu tools now dispatch to the existing seller-authorized lifecycle with explicit listing/version and human review. Date-only extension cannot modify terms. Replacement requires a complete fresh lot and displays cancellation impact. Self-review challenged partial replacements, price changes on renewal, no target, stale listing and side effects before decision. One local PG HTTP lifecycle and one role registry test passed, scoped mypy and Ruff passed. These were typed turns. Free-form provider coverage pending. Next bind independent runner to this candidate and keep missing evidence closed.

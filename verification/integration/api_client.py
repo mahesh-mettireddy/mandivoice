@@ -126,6 +126,9 @@ class UserSessionClient:
         req_headers: dict[str, str] = {"Accept": "application/json"}
         if headers:
             req_headers.update({str(k): str(v) for k, v in headers.items()})
+        if upper_method in MUTATING_HTTP_METHODS:
+            base = urlparse(self._base())
+            req_headers.setdefault("Origin", f"{base.scheme}://{base.netloc}")
         if include_csrf and upper_method in ("POST", "PATCH", "PUT", "DELETE") and self.csrf_token:
             req_headers.setdefault("X-CSRF-Token", self.csrf_token)
         if idempotency_key:
@@ -175,6 +178,8 @@ class UserSessionClient:
         parsed = self._try_parse_json(body_text)
         if isinstance(parsed, Mapping) and isinstance(parsed.get("csrf_token"), str):
             self.csrf_token = parsed["csrf_token"]
+        elif isinstance(parsed, Mapping) and isinstance(parsed.get("csrf"), str) and parsed.get("user_id"):
+            self.csrf_token = parsed["csrf"]
 
     @staticmethod
     def _try_parse_json(raw: str) -> Any | None:
@@ -279,7 +284,7 @@ class UserSessionClient:
         return self.request("GET", "/api/v1/capabilities")
 
     def openapi_schema(self) -> ApiResponse:
-        return self.request("GET", "/openapi.json")
+        return self.request("GET", "/api/openapi.json")
 
     def decide_proposal(
         self,

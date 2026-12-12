@@ -49,15 +49,17 @@ class Postgres16Harness:
             try:
                 import psycopg  # type: ignore[import-not-found]
 
-                with psycopg.connect(self.config.pg_dsn, connect_timeout=5) as conn:
+                with psycopg.connect(self.config.pg_dsn.replace("postgresql+psycopg://","postgresql://",1), connect_timeout=5) as conn:
                     with conn.cursor() as cur:
                         cur.execute(sql)
                         row = cur.fetchone()
+                        if row and isinstance(row[0], (dict, list)):
+                            return json.dumps(row[0], allow_nan=False)
                         return "" if row is None else str(row[0])
             except ImportError:
                 pass
             except Exception as exc:
-                raise BlockedExternalDependency("PG16_UNREACHABLE", f"psycopg connection failed: {exc}") from exc
+                raise BlockedExternalDependency("PG16_UNREACHABLE", f"psycopg failed ({type(exc).__name__})") from exc
 
         # 2. Try docker exec <container> psql -U postgres ...
         if self.config.pg_container_name:
@@ -143,7 +145,18 @@ class Postgres16Harness:
             ") ORDER BY r.relname, c.conname), '[]'::json) "
             "FROM pg_constraint c JOIN pg_class r ON c.conrelid = r.oid "
             "JOIN pg_namespace n ON n.oid = r.relnamespace "
-            "WHERE n.nspname = 'public' AND c.contype = 'c';"
+            "WHERE n.nspname = 'public' AND c.contype = 'c' AND c.convalidated;"
+        )
+        # A domain CHECK belongs to pg_type, not to the table. Resolve the
+        # actual column binding and validated predicate, never just the name.
+        domain_checks = self.json_query(
+            """SELECT coalesce(json_agg(json_build_object('table',r.relname,
+                     'column',a.attname,'definition',pg_get_constraintdef(c.oid,true))), '[]'::json)
+               FROM pg_attribute a JOIN pg_class r ON r.oid=a.attrelid
+               JOIN pg_namespace n ON n.oid=r.relnamespace
+               JOIN pg_constraint c ON c.contypid=a.atttypid
+               WHERE n.nspname='public' AND c.contype='c' AND c.convalidated
+                   AND a.attnum>0 AND NOT a.attisdropped AND a.attnotnull"""
         )
         uniq_rows = self.json_query(
             "SELECT coalesce(json_agg(json_build_object("
@@ -208,6 +221,7 @@ class Postgres16Harness:
             "tables": list(tables) if isinstance(tables, list) else [],
             "columns": columns_by_table,
             "checks": checks_by_table,
+            "domain_checks": domain_checks,
             "indexes": indexes_by_table,
             "foreign_keys": list(fk_rows) if isinstance(fk_rows, list) else [],
             "cascade_fks": cascade_fks,

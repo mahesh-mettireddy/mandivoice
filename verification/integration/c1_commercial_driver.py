@@ -190,9 +190,15 @@ def validate_c05_pg_catalog(
         defs = [_norm_sql(d) for d in checks_by_tbl.get(table, [])]
         return any(all(any(tok in d for tok in grp) for grp in token_groups) for d in defs)
 
+    domain_positive = any(
+        isinstance(row, Mapping) and row.get("table") == "listings"
+        and row.get("column") == "ask_rate_paise_per_kg"
+        and _norm_sql(row.get("definition", "")) == "check (value >= 1 and value <= 1000000)"
+        for row in catalog.get("domain_checks", [])
+    )
     check_semantics = {
         "listings_stock_bounds": _has_check_tokens("listings", ("remaining_qty_kg",), ("initial_qty_kg",), (">=", "<=")),
-        "listings_ask_positive": _has_check_tokens("listings", ("ask_rate_paise_per_kg",), ("> 0", ">0")),
+        "listings_ask_positive": domain_positive or _has_check_tokens("listings", ("ask_rate_paise_per_kg",), ("> 0", ">0")),
         "buyer_goals_budget_pairing": _has_check_tokens("buyer_goals", ("budget_mode",), ("budget_paise",), ("capped",)),
         "offer_terms_money_checks": _has_check_tokens("offer_terms", ("qty_kg",), ("rate_paise_per_kg",), ("total_paise",)),
         "agreements_money_checks": _has_check_tokens("agreements", ("qty_kg",), ("rate_paise_per_kg",), ("total_paise",)),
@@ -310,7 +316,8 @@ class C1CommercialDriver:
             expected_case_ids=COMP_CASE_IDS,
         )
         try:
-            self.verify_prerequisites()
+            identity = self.verify_prerequisites()["c1_identity"]
+            recorder.application_service = identity.get("service") or identity.get("app")
         except BlockedExternalDependency as exc:
             for cid in COMP_CASE_IDS:
                 recorder.record_case(cid, "NOT_RUN", error=f"{exc.dependency}: {exc.reason}")
@@ -321,7 +328,7 @@ class C1CommercialDriver:
         for cid in COMP_CASE_IDS:
             if cid == "DB-SCHEMA":
                 try:
-                    res = self.check_c05_schema_constraints(require_c1_api=True)
+                    res = self.check_c05_schema_constraints(require_c1_api=True, expected_alembic_revision="007")
                     if res["valid"]:
                         recorder.record_case(
                             cid,

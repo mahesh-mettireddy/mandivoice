@@ -43,7 +43,7 @@ Set MV_DB_PASSWORD_FILE to an absolute private file path following the [Compose 
 
 ## M01 schema and runtime notes
 
-The 26 C05 product tables are present. `auth_attempts` is a supporting security table for shared authentication throttling. It stores hashed scope/subject buckets, attempt counts and window timestamps. Authentication counts attempts before verifying passwords so failed authentication still consumes the limit. Successful login clears the username failure counter and retains the IP limit. The adapter opportunistically purges obsolete buckets. Alembic's own version table is separate. Neither table adds a product module or queue. Revision 003 was the M01 baseline. The current evidence migration is 006.
+The 26 C05 product tables are present. `auth_attempts` is a supporting security table for shared authentication throttling. It stores hashed scope/subject buckets, attempt counts and window timestamps. Authentication counts attempts before verifying passwords so failed authentication still consumes the limit. Successful login clears the username failure counter and retains the IP limit. The adapter opportunistically purges obsolete buckets. Alembic's own version table is separate. Neither table adds a product module or queue. Revision 003 was the M01 baseline. Migration 006 protects evidence and 007 adds the owner and time index on durable action records.
 
 The earlier container exited 255 because files transferred from the owner-only Cloud workspace retained their mode in the image. The non-root migration user could not read /srv/alembic.ini. The image now makes its application sources and config readable, and Compose passes Alembic the exact config path. Keep database secrets out of the build context.
 

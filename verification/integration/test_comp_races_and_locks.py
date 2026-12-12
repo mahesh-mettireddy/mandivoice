@@ -309,6 +309,17 @@ class CommercialConcurrencyAssertionTests(unittest.TestCase):
         cat_bad_chk["checks"]["listings"] = ["CHECK ((1 = 1))"]
         self.assertFalse(validate_c05_pg_catalog(cat_bad_chk)["valid"])
 
+        domain = copy.deepcopy(valid_catalog)
+        domain["checks"]["listings"] = [check for check in domain["checks"]["listings"] if "ask_rate" not in check]
+        self.assertFalse(validate_c05_pg_catalog(domain)["valid"])
+        rate = {"table":"listings","column":"ask_rate_paise_per_kg",
+                "definition":"CHECK (VALUE >= 1 AND VALUE <= 1000000)"}
+        domain["domain_checks"] = [rate]
+        self.assertTrue(validate_c05_pg_catalog(domain)["valid"])
+        for change in ({"column":"qty_kg"},{"table":"quote_rows"},{"definition":"CHECK (VALUE >= 0 AND VALUE <= 1000000)"}):
+            domain["domain_checks"] = [{**rate, **change}]
+            self.assertFalse(validate_c05_pg_catalog(domain)["valid"])
+
         # 2. Incorrect money column type (double precision instead of bigint) fails
         cat_float_col = copy.deepcopy(valid_catalog)
         cat_float_col["columns"]["listings"]["ask_rate_paise_per_kg"] = {"data_type": "double precision", "udt_name": "float8"}
