@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { AlertCircle, Leaf, X } from 'lucide-react'
 import { useT } from '../i18n'
 import { explain } from '../api'
@@ -14,7 +14,11 @@ export function ErrorBox({error,retry}:{error:unknown,retry?:()=>void}){
 }
 export function Dialog({title,close,children,locked=false}:{title:string,close:()=>void,children:ReactNode,locked?:boolean}){
  const ref=useRef<HTMLDialogElement>(null),t=useT()
- useEffect(()=>{const node=ref.current!;node.showModal();return ()=>node.close()},[])
+ useLayoutEffect(()=>{
+  const node=ref.current!,trigger=document.activeElement
+  node.showModal()
+  return ()=>{node.close();if(trigger instanceof HTMLElement&&trigger.isConnected)trigger.focus({preventScroll:true})}
+ },[])
  return <dialog ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();if(!locked)close()}}>
  <div className="dialog-top spread"><h2>{title}</h2><button type="button" className="plain" disabled={locked} aria-label={t('Close','बंद करें','మూసివేయి')} onClick={close}><X/></button></div>
  <div className="stack dialog-body">{children}</div></dialog>

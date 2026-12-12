@@ -48,6 +48,7 @@ test('cancel a delayed permission grant and discard oversized capture before upl
 })
 
 test('unconfigured Google voice leaves a working typed Wishu route', async ({page,baseURL}) => {
+ await page.setViewportSize({width:1100,height:820})
  const register=await page.request.post('/api/v1/auth/register',{
   headers:{Origin:new URL(baseURL!).origin},
   data:{username:'voice_'+randomUUID().replaceAll('-',''),password:randomUUID(),display_name:'Voice test fixture',

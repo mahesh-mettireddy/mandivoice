@@ -139,6 +139,14 @@ def get_draft(u: Uow, p: Principal, id: UUID) -> Record:
     )
 
 
+def draft_view(u: Uow, p: Principal, id: UUID) -> Record:
+    _seller(p)
+    row = get_draft(u, p, id)
+    require(row["state"] == "DRAFT", "STALE", 409)
+    labels = _resolve(u, DraftFields.model_validate(row["fields"]))
+    return {**labels, **row, "locality_state": labels.get("state")}
+
+
 def patch(u: Uow, p: Principal, id: UUID, fields: DraftPatch) -> Record:
     _seller(p)
     current = get_draft(u, p, id)

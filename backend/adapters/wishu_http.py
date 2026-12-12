@@ -34,7 +34,8 @@ from intelligence.contracts import (
     Task,
     TurnRequest,
 )
-from intelligence.dialogue import clarification, crops, tr
+from intelligence.dialogue import clarification, crops, tr, words
+from commerce import procurement, quotes, supply
 from intelligence.gateway import Gateway
 from intelligence.history import history_days, safe_visible
 from intelligence.numbers import mentions, normalize, validate_interpretation
@@ -71,7 +72,17 @@ def capabilities(p: Principal = Depends(principal)) -> dict[str, Any]:
 def tasks(
     cursor: UUID | None = None, p: Principal = Depends(principal), u: Uow = Depends(database)
 ) -> dict[str, Any]:
-    return store.tasks(u, p, cursor)
+    page = store.tasks(u, p, cursor)
+    task = page["active_task"]
+    if task:
+        if task.kind == "GOAL":
+            data = procurement.get_goal(u, p, task.id)
+        elif task.kind == "QUOTE_BATCH":
+            data = quotes.get(u, p, task.id)
+        else:
+            data = supply.draft_view(u, p, task.id)
+        page["active_card"] = {"kind": task.kind, "data": data}
+    return page
 
 
 @router.post("/wishu/tasks/{id}/resume")
@@ -191,7 +202,8 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
                 transcript_provider=recognized.provider,
             )
         elif gateway.models:
-            selected = r.ui_context or claim.task
+            new_task = words(normalize(r.text or ""), "new|new draft|नया|కొత్త")
+            selected = r.ui_context or (None if new_task else claim.task)
             target = Target(kind=selected.kind, id=selected.id) if selected else Target(kind="NONE")
             model_req = ModelRequest(
                 role="BUYER" if p.role == "BUYER" else "SELLER",

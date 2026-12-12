@@ -131,3 +131,21 @@ summary{cursor:pointer;font-weight:600;min-height:44px;line-height:44px}
 
 .wishu-mobile{min-width:56px;min-height:56px;background:var(--sage);color:var(--deep)}
 @media(max-width:767px){.wishu-desktop{display:none}}
+
+.wishu-workspace,.wishu-workspace>*{min-width:0}
+.wishu-workspace :is(select,textarea){width:100%;min-width:0}
+.wishu-workspace .facts>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px}
+.wishu-workspace .facts dd{font-weight:600}
+.wishu-result{background:var(--bg);box-shadow:none;padding:16px}
+.wishu-result>.stack{border-top:1px solid var(--strong);padding-top:12px}
+.wishu-workspace :focus-visible{outline:3px solid var(--brand);outline-offset:3px}
+@media(min-width:1280px){
+ .workspace-shell:has(.wishu-panel){grid-template-columns:224px minmax(0,1fr) 352px}
+ .wishu-panel{position:sticky;top:0;min-width:0;height:100dvh;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;background:white;border-left:1px solid var(--line);padding:16px}
+ .wishu-panel>h2{color:var(--deep);margin-bottom:16px}
+}
+@media(max-width:1023px){.wishu-desktop{display:none}}
+@media(max-width:767px){
+ dialog:has(.wishu-workspace){height:100dvh;max-height:100dvh;border-radius:0;padding-bottom:env(safe-area-inset-bottom)}
+ .workspace-shell nav.bottom .wishu-mobile{flex:0 0 64px;min-height:64px;border-radius:50%;background:var(--brand);color:white}
+}

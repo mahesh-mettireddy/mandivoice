@@ -1,5 +1,6 @@
 import {DialogueHistory} from '../features/History'
 import {Mic} from 'lucide-react'
+import type {Selection} from '../features/WishuCard'
 import {Voice} from '../features/Voice'
 import {useState,useEffect} from 'react'
 import {Sprout,House,ChartNoAxesCombined,Handshake,UserRound,ShoppingBasket,Target,Wallet,History,Store,NotebookText,Ellipsis,ArrowRight,RefreshCw} from 'lucide-react'
@@ -61,7 +62,7 @@ export default function Shell({me,onSession,logout}:ShellProps){
   setOutcome(result);review?.after?.(result.recorded_action_outcome)
   setReview(undefined);refresh(n=>n+1)
  }
- function go(next:string){setScreen(next);setOutcome(undefined);toggleMore(false);refresh(n=>n+1)}
+ function go(next:string){select(undefined);setVoice(false);setScreen(next);setOutcome(undefined);toggleMore(false);refresh(n=>n+1)}
  useEffect(()=>{window.scrollTo(0,0)},[screen])
  const seller=me.role==='SELLER',admin=me.role==='ADMIN'
  const routes=[{id:'home',label:t('Home','होम','హోమ్'),Icon:House},
@@ -80,14 +81,27 @@ export default function Shell({me,onSession,logout}:ShellProps){
  const moreLabel=t('More','और','మరిన్ని')
  function nav(r:typeof routes[number]){return <button key={r.id} aria-current={screen===r.id?'page':undefined} onClick={()=>go(r.id)}><r.Icon size={20}/>{r.label}</button>}
  const links=[...routes]; if(seller)[links[2],links[3]]=[links[3],links[2]]
- const [voice,setVoice]=useState(false)
+ const [voice,setVoice]=useState(false),[selection,select]=useState<Selection>()
+ const [wide,setWide]=useState(()=>matchMedia('(min-width: 1280px)').matches)
+ useEffect(()=>{
+  const media=matchMedia('(min-width: 1280px)')
+  const resize=()=>{setWide(media.matches);setVoice(false)}
+  media.addEventListener('change',resize)
+  return ()=>media.removeEventListener('change',resize)
+ },[])
+ function speak(target?:Selection){
+  if(target)select(target)
+  if(wide)document.querySelector<HTMLTextAreaElement>('.wishu-panel textarea')?.focus()
+  else setVoice(true)
+ }
+ const primary=admin?[routes[0]]:seller?[routes[0],routes[1],routes[2]]:[routes[0],routes[3],routes[1]]
  const voiceLabel=t('Speak to Wishu','Wishu से बोलें','Wishu తో మాట్లాడండి')
  const role=admin?'Admin':seller?t('Farmer','किसान','రైతు'):t('Buyer','खरीदार','కొనుగోలుదారు')
  return <div className="workspace-shell">
   <aside className="sidebar"><Brand/><nav aria-label="Workspace">{links.map(nav)}</nav><div className="self"><strong>{me.display_name}</strong><small>{role} · {me.locality?.office_name}</small></div></aside>
   <div className="workspace-main">
    <header className="spread"><div className="mobile-brand"><Brand/></div><div className="desktop-info"><strong>{role}</strong> · {me.locality?.district}</div>
-   <div className="row"><Languages lang={me.language} set={language}/>{!admin&&<button className="wishu-desktop primary" onClick={()=>setVoice(true)}><Mic size={18}/>{voiceLabel}</button>}<nav aria-label="Account"><button className="avatar" aria-label={routes.at(-1)!.label} onClick={()=>go('profile')}>{me.display_name.slice(0,2).toUpperCase()}</button></nav></div></header>
+   <div className="row"><Languages lang={me.language} set={language}/>{!admin&&<button className="wishu-desktop primary" onClick={()=>speak()}><Mic size={18}/>{voiceLabel}</button>}<nav aria-label="Account"><button className="avatar" aria-label={routes.at(-1)!.label} onClick={()=>go('profile')}>{me.display_name.slice(0,2).toUpperCase()}</button></nav></div></header>
    <main className="page stack">
     <ErrorBox error={task.error}/>
     {outcome&&<div role="status" data-testid="action-outcome" className={'notice '+(outcome.current_state_status==='UNKNOWN'||['EXPIRED','STALE'].includes(outcome.recorded_action_outcome.status)?'':'success')}>
@@ -95,9 +109,9 @@ export default function Shell({me,onSession,logout}:ShellProps){
     {screen==='home'&&(admin?<Admin/>:<Home me={me} epoch={epoch} go={go} review={show}/>)}
     {screen==='produce'&&<Produce me={me} epoch={epoch} review={show}/>}
     {screen==='market'&&<Market me={me}/>}
-    {screen==='supply'&&<SupplySearch epoch={epoch} review={show}/>}
+    {screen==='supply'&&<SupplySearch speak={speak} epoch={epoch} review={show}/>}
     {screen==='goals'&&<Goals me={me} epoch={epoch} review={show}/>}
-    {screen==='offers'&&<Offers epoch={epoch} review={show}/>}
+    {screen==='offers'&&<Offers speak={speak} epoch={epoch} review={show}/>}
     {screen==='profile'&&<Profile me={me} onSession={onSession} logout={logout}/>}
     {screen==='quotes'&&<Quotes epoch={epoch}/>}
     {screen==='demand'&&<Demand me={me} epoch={epoch} review={show}/>}
@@ -107,9 +121,11 @@ export default function Shell({me,onSession,logout}:ShellProps){
     {screen==='history'&&<DialogueHistory/>}
    </main>
   </div>
-  <nav className="bottom" aria-label="Workspace">{routes.slice(0,admin?1:3).map(nav)}{!admin&&<button aria-label={voiceLabel} className="wishu-mobile" onClick={()=>setVoice(true)}><Mic size={23}/>Wishu</button>}{!admin&&<button onClick={()=>toggleMore(true)}><Ellipsis size={20}/>{moreLabel}</button>}</nav>
-  {more&&<Dialog title={moreLabel} close={()=>toggleMore(false)}>{routes.slice(3).map(nav)}</Dialog>}
-  {voice&&!admin&&<Voice me={me} close={()=>setVoice(false)}/>}
+  <nav className="bottom" aria-label="Workspace">{primary.slice(0,2).map(nav)}{!admin&&<button aria-label={voiceLabel} className="wishu-mobile" onClick={()=>speak()}><Mic size={23}/>Wishu</button>}{primary.slice(2).map(nav)}{!admin&&<button onClick={()=>toggleMore(true)}><Ellipsis size={20}/>{moreLabel}</button>}</nav>
+  {more&&<Dialog title={moreLabel} close={()=>toggleMore(false)}>{routes.filter(route=>!primary.includes(route)).map(nav)}</Dialog>}
+  {(wide||voice)&&!admin&&<Voice key={[me.user_id,screen,me.language,selection?.id].join('/')} me={me}
+    docked={wide} epoch={epoch} changed={()=>refresh(n=>n+1)} review={show} selection={selection} select={select}
+    close={()=>setVoice(false)}/>}
   {review&&<ReviewDialog initial={review.view} close={()=>setReview(undefined)} done={done}/>}
  </div>
 }

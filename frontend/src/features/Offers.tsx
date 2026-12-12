@@ -2,6 +2,7 @@ import {useState,type FormEvent} from 'react'
 import {request,useAction,useQuery,type Page} from '../api'
 import {date,Dialog,ErrorBox,kg,Loading,money} from '../components/ui'
 import {Fields,type Data,type Review} from './Review'
+import type {Selection} from './WishuCard'
 import {useT} from '../i18n'
 
 export function TermsForm({label,initial,submit,busy}:{label:string;initial:Data;submit:(body:Data)=>void;busy:boolean}){
@@ -17,7 +18,7 @@ export function TermsForm({label,initial,submit,busy}:{label:string;initial:Data
   <button className="primary" disabled={busy}>{label}</button>
  </form>
 }
-export function Offers({epoch,review}:{epoch:number;review:(r:Review)=>void}){
+export function Offers({epoch,review,speak}:{epoch:number;review:(r:Review)=>void;speak:(s:Selection)=>void}){
  const offers=useQuery<Page<Data>>('/offers',epoch),task=useAction(),t=useT()
  const [counter,setCounter]=useState<Data>(),[receipt,setReceipt]=useState<Data>()
  function prepare(row:Data,action:string,fields:Data={}){
@@ -39,6 +40,7 @@ export function Offers({epoch,review}:{epoch:number;review:(r:Review)=>void}){
    <small>Collect {date(row.terms.pickup)} · Terms {row.terms.terms_version}</small>
    <p>Buyer {row.buyer_approved?'approved':'awaiting approval'} · Seller {row.seller_approved?'approved':'awaiting approval'}</p>
    <div className="row">
+    <button onClick={()=>speak({kind:'OFFER',id:row.id,version:row.version,label:row.commodity})}>{t('Ask Wishu','Wishu से पूछें','Wishu ను అడగండి')}</button>
     {row.can_approve&&<button className="primary" onClick={()=>prepare(row,'approval')}>Review terms</button>}
     {row.consent_required&&<button onClick={()=>prepare(row,'partial-consent')}>Review partial purchase</button>}
     {row.can_counter&&<button onClick={()=>setCounter(row)}>Counteroffer</button>}
@@ -52,13 +54,14 @@ export function Offers({epoch,review}:{epoch:number;review:(r:Review)=>void}){
   {receipt&&<Dialog title="Agreement receipt" close={()=>setReceipt(undefined)}><p>Agreement {receipt.id}</p><Fields data={receipt}/></Dialog>}
  </section>
 }
-export function SupplySearch({epoch,review}:{epoch:number;review:(r:Review)=>void}){
- const rows=useQuery<Page<Data>>('/marketplace/listings',epoch),task=useAction()
+export function SupplySearch({epoch,review,speak}:{epoch:number;review:(r:Review)=>void;speak:(s:Selection)=>void}){
+ const t=useT(),rows=useQuery<Page<Data>>('/marketplace/listings',epoch),task=useAction()
  const [chosen,setChosen]=useState<Data>()
  return <section className="stack"><h2>Available produce</h2><ErrorBox error={rows.error} retry={rows.refresh}/>
   {rows.data?.items.length===0&&<p>No produce is currently published.</p>}
   {rows.data?.items.map(row=><article className="card" key={row.id}><h3>{row.commodity}</h3><p>{row.seller_name} · {row.office_name}, {row.district}</p>
    <p>{kg(row.remaining_qty_kg)} · {money(row.ask_rate_paise_per_kg)} / kg</p>
+   <button onClick={()=>speak({kind:'LISTING',id:row.id,version:row.version,label:row.commodity})}>{t('Ask Wishu','Wishu से पूछें','Wishu ను అడగండి')}</button>
    <small>Ready {date(row.ready_on)} · available until {date(row.available_until)}</small>
    <button onClick={()=>setChosen(row)}>Prepare independent offer</button></article>)}
   {chosen&&<Dialog title={'Offer for '+chosen.commodity} close={()=>setChosen(undefined)}>
