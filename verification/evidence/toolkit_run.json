@@ -1,5 +1,5 @@
 {
-  "tested_revision": "6331416eb75c094a33494844ef666579fc5e2719",
+  "tested_revision": "45192d190ea7bda39432a2f380becc52ff0154ba",
   "execution_scope": "FULL_SUITE",
   "required_modules": [
     "oracle",
@@ -17,11 +17,11 @@
     "reporting",
     "responsive"
   ],
-  "total_tests": 64,
+  "total_tests": 66,
   "total_failures": 0,
   "total_errors": 0,
   "total_skipped": 0,
-  "total_duration_s": 5.015,
+  "total_duration_s": 6.953,
   "stale_status_detected": false,
   "stale_status_modules": [],
   "complete_toolkit_accepted": true,
@@ -38,7 +38,7 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "duration_s": 1.672,
+      "duration_s": 2.297,
       "command": "python -m unittest discover -s verification/oracle -p test_*.py -v",
       "implementation_status": "BUILT",
       "stale_status_detected": false
@@ -49,11 +49,11 @@
       "gate": "G02",
       "execution_status": "PASS",
       "exit_code": 0,
-      "tests_run": 13,
+      "tests_run": 14,
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "duration_s": 0.234,
+      "duration_s": 0.375,
       "command": "python -m unittest discover -s verification/voice -p test_*.py -v",
       "implementation_status": "BUILT",
       "stale_status_detected": false
@@ -68,7 +68,7 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "duration_s": 1.031,
+      "duration_s": 1.578,
       "command": "python -m unittest discover -s verification/challenges -p test_*.py -v",
       "implementation_status": "BUILT",
       "stale_status_detected": false
@@ -79,11 +79,11 @@
       "gate": "G03",
       "execution_status": "PASS",
       "exit_code": 0,
-      "tests_run": 8,
+      "tests_run": 9,
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "duration_s": 0.547,
+      "duration_s": 0.719,
       "command": "python -m unittest discover -s verification/market -p test_*.py -v",
       "implementation_status": "BUILT",
       "stale_status_detected": false
@@ -98,7 +98,7 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "duration_s": 0.219,
+      "duration_s": 0.312,
       "command": "python -m unittest discover -s verification/reporting -p test_*.py -v",
       "implementation_status": "BUILT",
       "stale_status_detected": false
@@ -113,7 +113,7 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "duration_s": 1.312,
+      "duration_s": 1.672,
       "command": "python -m unittest discover -s verification/responsive -p test_*.py -v",
       "implementation_status": "BUILT",
       "stale_status_detected": false

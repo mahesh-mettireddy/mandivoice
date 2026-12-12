@@ -24,7 +24,7 @@ class OpsResilienceAndLoadTests(unittest.TestCase):
     def test_offline_suite_fails_closed(self) -> None:
         summary, ec = run_ops_security_load_suite(TargetConfig())
         self.assertEqual(ec, EXIT_BLOCKED)
-        self.assertEqual(summary["counts"]["not_run"], 3)
+        self.assertEqual(summary["counts"]["not_run"], 5)
 
     def test_ops01_compose_dockerfile_and_dockerignore_audit_positive_and_negative(self) -> None:
         with tempfile.TemporaryDirectory() as td:

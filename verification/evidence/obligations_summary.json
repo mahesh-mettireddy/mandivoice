@@ -1,19 +1,19 @@
 {
   "disposition_total": 44,
   "disposition_confirmed_fixed": 44,
-  "total_obligations": 51,
+  "total_obligations": 70,
   "implementation_counts": {
-    "BLOCKED": 0,
     "PLANNED": 0,
-    "PARTIAL": 41,
-    "BUILT": 10
+    "BLOCKED": 0,
+    "BUILT": 10,
+    "PARTIAL": 60
   },
-  "test_asset_built_pct": 19.61,
+  "test_asset_built_pct": 14.29,
   "c1_execution_counts": {
+    "BLOCKED": 0,
     "FAIL": 0,
-    "NOT_RUN": 51,
-    "PASS": 0,
-    "BLOCKED": 0
+    "NOT_RUN": 70,
+    "PASS": 0
   },
   "c1_acceptance_pass_pct": 0.0,
   "gates_covered": [

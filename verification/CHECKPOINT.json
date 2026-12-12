@@ -1,15 +1,15 @@
 {
   "mission_id": "mandivoice-independent-verification-toolkit",
   "verification_branch": "test/v1-final-alignment",
+  "source_branch": "test/verification-toolkit",
   "baseline_main_sha": "64d387ed8b92116ce3fd2c3b07bd819183c66bf4",
   "original_round2_sha": "671cd4a123ef3f00619b7c7c76f0f1a387a3fd93",
   "docs_freeze_revision": "V1.0 Final Freeze R2 (2026-12-12)",
   "docs_zip_sha256": "cd6a22ff5406a505cd6cd1b90ceae18fa3830a44c48339ff329d9d78b3bcf4ab",
   "source_handoff_manifest_sha256_verified": true,
-  "current_module": "T18_r2_adversarial_mutants_and_challenges",
+  "current_module": "T19_final_codex_handover",
   "current_module_status": "VERIFIED",
-  "last_verified_remote_checkpoint": "b051b5d6d32e0f58cbd782cf781d1db0a99da445",
-  "last_verified_remote_checkpoint": "8e388cafce7794533234d95321ae0bb90112168d",
+  "last_verified_remote_checkpoint": "45192d190ea7bda39432a2f380becc52ff0154ba",
   "completed_modules": [
     "oracle",
     "voice",
@@ -27,14 +27,16 @@
     "B6_browser_e2e",
     "B7_ops_security_load",
     "B8_B9_reconcile_and_handoff",
-    "T01_T10_contract_alignment"
+    "T01_T10_contract_alignment",
+    "T11_T19_final_freeze_r2_alignment"
   ],
   "remaining_modules": [],
-  "latest_completed_slice": "Final Verification Tuning & Frozen Contract Alignment (T01-T10 across Slices 1-6): T01 separated verification/application revisions & run_id; T02 classified 6 unit obligation scopes explicitly without promoting standalone tests to C1 PASS; T03/T07/T10 hardened pagination DTO checks, positive service/disposable identity, and full-origin (scheme, host, port) redirect & HTTP method allowlist protections; T04/T06 enforced strict QuoteId subset membership, read_only recovery previews, and market provenance/freshness/grade checks; T05 enforced complete C09 ModelInterpretation discriminated union, TurnRequest bounds, and provider resilience; T08 validated semantic PG16 C05 column types, CHECK predicates, FK delete rules, unique column scopes, partial_consents partial-unique index predicate, and single alembic_version head; T09 required structured observed_assertions (and before/after states on COMP-*), suite count arithmetic reconciliation, manual procedure provenance, and 5 targeted T03/T04/T05/T08/T09 mutants.",
+  "latest_completed_slice": "Final V1 Freeze R2 Verification Alignment & Handover (T11-T19): T11 preserved 51 legacy obligations + added 19 H01-H04/V01-V07/U01-U05/P01-P03 obligations (70 total) with dynamic denominators and R2 docs hash provenance; T12 updated COMP-13 to allow explicit evidence-backed human voice authorization while rejecting model decisions, unchallenged assent & combined submit/consent shortcuts; T13 implemented V01-V07 voice phrase, negative phrase/noise, <=90s challenge, <=10s/1MiB PG BYTEA, SHA-256, MediaRecorder MIME & hardware lifecycle checks; T14 implemented H01-H04 restart history/isolation/retention + R2 deterministic reversible source grounding & negation/preview safety; T15 enforced Google-only P01-P03 runtime, capability pinning & broad AGMARKNET coverage; T16 implemented U01-U05 responsive multi-profile, My Plan, committed-only Orders, My History & truthful async states; T17 implemented loopback-only HTTP cookie exception & primary local PG16 demo deployment checks separate from optional Cloud Run/SQL; T18 added 4 R2 mentor challenges (30 total) and 14 R2 targeted adversarial mutants (35/35 total); T19 updated handover, Wave 1/2 delivery gates & regenerated sanitized evidence.",
   "actual_test_commands": [
     "python verification/run_all.py",
     "python verification/run_all.py --json",
     "python verification/run_all.py --with-mutations",
+    "python -m verification.mutation_suite",
     "python -m unittest discover -s verification -p \"test_runner_*.py\" -v",
     "python -m unittest discover -s verification/integration -p \"test_*.py\" -v",
     "python -m unittest discover -s verification/acceptance -p \"test_*.py\" -v",
@@ -43,18 +45,17 @@
   ],
   "actual_test_results": {
     "oracle_unittest": "PASS (19 tests, 0 failures)",
-    "voice_unittest": "PASS (13 tests, 0 failures)",
-    "challenges_unittest": "PASS (9 tests, 0 failures)",
-    "market_unittest": "PASS (8 tests, 0 failures)",
+    "voice_unittest": "PASS (14 tests, 0 failures)",
+    "challenges_unittest": "PASS (9 tests, 0 failures; 30 mentor scenarios validated)",
+    "market_unittest": "PASS (9 tests, 0 failures)",
     "reporting_unittest": "PASS (9 tests, 0 failures)",
     "responsive_unittest": "PASS (6 tests, 0 failures)",
     "runner_and_mutations_unittest": "PASS (6 tests, 0 failures)",
-    "integration_contract_unittest": "PASS (27 tests, 0 failures; hardened harness/contract controls + semantic PG16 catalog validation)",
-    "acceptance_matrix_unittest": "PASS (9 tests, 0 failures; AST test_ref + T01/T02/T09 revision-bound observed evidence reconciliation)",
-    "targeted_adversarial_mutants": "PASS (21/21 detected, 0 surviving)",
-    "full_c1_acceptance_runner": "NOT_RUN (exit=2; 51/51 obligations mapped, 0/50 App/Manual C1 PASS)"
+    "integration_contract_unittest": "PASS (35 tests, 0 failures; offline contract assertions + local HTTP test doubles)",
+    "acceptance_matrix_unittest": "PASS (9 tests, 0 failures; 70 obligations AST-verified + revision-bound reconciliation)",
+    "targeted_adversarial_mutants": "PASS (35/35 detected, 0 surviving; toolkit boundary mutants only)",
+    "full_c1_acceptance_runner": "NOT_RUN (exit=2; 70/70 obligations mapped, 0/69 App/Manual C1 PASS)"
   },
-  "last_verified_remote_checkpoint": "baa0ab235304350e2cc45150e68b0ffc5c7b98c3",
   "external_checks_status": {
     "production_allocator_comparison": "NOT_RUN",
     "native_speaker_review": "NOT_RUN",
@@ -62,12 +63,29 @@
     "postgresql_concurrency_tests": "NOT_RUN",
     "c1_browser_evaluation": "NOT_RUN",
     "live_deployment_verification": "NOT_RUN",
+    "cloud_run_cloud_sql_deployment": "NOT_RUN",
     "independent_egm": "NOT_RUN",
     "independent_ai_council": "NOT_RUN"
   },
   "outstanding_blockers": [
     "C1_APPLICATION_UNAVAILABLE: No Codex C1 implementation branch published remotely on GitHub."
   ],
-  "frozen_contract_references": ["C03", "C04", "C05", "C06", "C07", "C08", "C09", "C10", "C11", "C12", "C13", "C14", "C15", "B09", "B12", "B13", "B14", "B15", "B16", "Stitch_UI_UX", "G01-G11"],
-  "exact_next_action": "When Codex publishes the C1 branch on main/PR, inspect OpenAPI/tables/selectors read-only in an isolated worktree, bind C1 adapters against a disposable PG16 + local C1 target, and run python -m verification.acceptance.runner."
+  "frozen_contract_references": [
+    "D01-D08",
+    "C00-C19",
+    "C05.1",
+    "C06.1",
+    "C07.1",
+    "C09.1",
+    "C15.1",
+    "06_UI_UX",
+    "07_Delivery_Waves",
+    "08_QA_Traceability",
+    "G01-G11",
+    "H01-H04",
+    "V01-V07",
+    "U01-U05",
+    "P01-P03"
+  ],
+  "exact_next_action": "Codex executes S0 status reconciliation on main/candidate branch, implements Wave 1 (M01..M12-core -> Signature gate) and Wave 2 (M06..Final release), binds C1 API/PG16/DOM/Google adapters, and runs python -m verification.acceptance.runner against the disposable local PG16 same-origin target."
 }

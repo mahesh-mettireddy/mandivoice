@@ -1,7 +1,7 @@
 {
   "scope_note": "Targeted adversarial mutants against verification boundaries (not production code mutation coverage).",
-  "targeted_mutants": 21,
-  "detected_mutants": 21,
+  "targeted_mutants": 35,
+  "detected_mutants": 35,
   "surviving_mutants": 0,
   "surviving_ids": [],
   "passed": true,
@@ -60,7 +60,7 @@
       "module": "challenges",
       "description": "Single passing scenario does not pass full challenge suite",
       "detected": true,
-      "detail": "suite_accepted=False, partial=True, not_run=25"
+      "detail": "suite_accepted=False, partial=True, not_run=29"
     },
     {
       "mutant_id": "MUT_MK_01",
@@ -173,6 +173,118 @@
       "description": "Prose-only PASS without observed_assertions rejected",
       "detected": true,
       "detail": "rejected=C1: PASS requires non-empty structured observed_assertions (assertion_id, expected, observed, passed=True); generic assertion descriptions alone are rejected"
+    },
+    {
+      "mutant_id": "MUT_T18_01",
+      "issue_ref": "T18/H02",
+      "module": "integration",
+      "description": "Unauthorized cross-account history HTTP 200 rejected",
+      "detected": true,
+      "detail": "rejected=H02 cross-account history access leaked HTTP 200"
+    },
+    {
+      "mutant_id": "MUT_T18_02",
+      "issue_ref": "T18/V03",
+      "module": "integration",
+      "description": "Stale >90s voice confirmation challenge TTL rejected",
+      "detected": true,
+      "detail": "rejected=V03 challenge TTL 95.0s exceeds min(90s, proposal_ttl=120.0s)"
+    },
+    {
+      "mutant_id": "MUT_T18_03",
+      "issue_ref": "T18/V04",
+      "module": "integration",
+      "description": "Voice evidence without explicit recording consent rejected",
+      "detected": true,
+      "detail": "rejected=V04 explicit recording consent required"
+    },
+    {
+      "mutant_id": "MUT_T18_04",
+      "issue_ref": "T18/V04",
+      "module": "integration",
+      "description": "Voice evidence audio SHA-256 hash mismatch rejected",
+      "detected": true,
+      "detail": "rejected=V04 audio SHA-256 mismatch against original BYTEA"
+    },
+    {
+      "mutant_id": "MUT_T18_05",
+      "issue_ref": "T18/V04",
+      "module": "integration",
+      "description": "Voice evidence missing proposal_id binding rejected",
+      "detected": true,
+      "detail": "rejected=V04 missing required evidence binding field 'proposal_id'"
+    },
+    {
+      "mutant_id": "MUT_T18_06",
+      "issue_ref": "T18/G02",
+      "module": "voice",
+      "description": "Source quote stripping negation prefix rejected",
+      "detected": true,
+      "detail": "ok=False, reason=NEGATION_PREFIX_STRIPPED"
+    },
+    {
+      "mutant_id": "MUT_T18_07",
+      "issue_ref": "T18/V03",
+      "module": "integration",
+      "description": "Duplicate manual+voice simultaneous race winners rejected",
+      "detected": true,
+      "detail": "rejected=V03 manual vs voice race allowed 2 winners (>1)"
+    },
+    {
+      "mutant_id": "MUT_T18_08",
+      "issue_ref": "T18/COMP-13",
+      "module": "integration",
+      "description": "Model approval & combined submit+approve shortcut rejected",
+      "detected": true,
+      "detail": "rejected=COMP-13 model-generated approval must be rejected 401/403/404/422, got 200"
+    },
+    {
+      "mutant_id": "MUT_T18_09",
+      "issue_ref": "T18/H03",
+      "module": "integration",
+      "description": "Stale history treated as live commercial authority rejected",
+      "detected": true,
+      "detail": "rejected=H03 stale history acted as current commercial authority"
+    },
+    {
+      "mutant_id": "MUT_T18_10",
+      "issue_ref": "T18/P01",
+      "module": "integration",
+      "description": "Non-Google Bedrock dependency/adapter rejected",
+      "detected": true,
+      "detail": "rejected=P01 prohibited active dependency 'boto3' matched 'boto3'"
+    },
+    {
+      "mutant_id": "MUT_T18_11",
+      "issue_ref": "T18/V07",
+      "module": "integration",
+      "description": "Overlapping TTS and confirmation mic capture rejected",
+      "detected": true,
+      "detail": "rejected=V07 TTS overlapped with confirmation recording"
+    },
+    {
+      "mutant_id": "MUT_T18_12",
+      "issue_ref": "T18/AUTH-02",
+      "module": "integration",
+      "description": "Insecure non-Secure cookie on non-loopback LAN rejected",
+      "detected": true,
+      "detail": "rejected=AUTH-02 insecure non-Secure cookie forbidden outside explicit loopback mode (env='local', loopback=True, bind='0.0.0.0', host='192.168.1.50')"
+    },
+    {
+      "mutant_id": "MUT_T18_13",
+      "issue_ref": "T18/U03",
+      "module": "responsive",
+      "description": "Pending OPEN offer displayed in Orders rejected",
+      "detected": true,
+      "detail": "rejected=U03 Orders[0] included non-COMMITTED item state='OPEN'"
+    },
+    {
+      "mutant_id": "MUT_T18_14",
+      "issue_ref": "T18/EV",
+      "module": "acceptance",
+      "description": "Stale application revision in external evidence rejected",
+      "detected": true,
+      "detail": "rejected=External suite 's1' application revision mismatch: 'app_old' != 'app_new'"
     }
   ]
 }

@@ -272,7 +272,7 @@ def assert_p02_google_provider_capability(
 
 
 def run_wishu_provider_suite(config: TargetConfig) -> tuple[dict[str, Any], int]:
-    case_ids = ("OBL_WISHU_01", "OBL_WISHU_02", "OBL_WISHU_03")
+    case_ids = ("OBL_WISHU_01", "OBL_WISHU_02", "OBL_WISHU_03", "P02")
     recorder = SuiteRunRecorder(
         suite_name="c1_wishu_providers",
         scope="C1_WISHU_PROVIDERS",

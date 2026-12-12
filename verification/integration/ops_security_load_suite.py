@@ -271,7 +271,7 @@ def run_bounded_local_load(
 
 
 def run_ops_security_load_suite(config: TargetConfig, *, repo_root: Path | None = None) -> tuple[dict[str, Any], int]:
-    expected_ids = ("OBL_OPS_01", "OBL_OPS_02", "OBL_OPS_03")
+    expected_ids = ("OBL_OPS_01", "OBL_OPS_02", "OBL_OPS_03", "P01", "P03")
     recorder = SuiteRunRecorder(
         suite_name="c1_ops_security_load",
         scope="C1_OPS_SECURITY_LOAD",
@@ -311,8 +311,10 @@ def run_ops_security_load_suite(config: TargetConfig, *, repo_root: Path | None 
         config.require_mutation_allowed()
         recorder.record_case("OBL_OPS_02", "NOT_RUN", error="Awaiting disposable PG16 + C1 Alembic restore target.")
         recorder.record_case("OBL_OPS_03", "NOT_RUN", error="Awaiting running disposable C1 API target for bounded local load.")
+        recorder.record_case("P01", "NOT_RUN", error="Awaiting C1 checkout for Google-only dependency/adapter scan.")
+        recorder.record_case("P03", "NOT_RUN", error="Awaiting AI/network outage fault-injection seam on disposable C1.")
     except BlockedExternalDependency as exc:
-        for cid in ("OBL_OPS_02", "OBL_OPS_03"):
+        for cid in ("OBL_OPS_02", "OBL_OPS_03", "P01", "P03"):
             recorder.record_case(cid, "NOT_RUN", error=f"{exc.dependency}: {exc.reason}")
 
     return recorder.summarize()

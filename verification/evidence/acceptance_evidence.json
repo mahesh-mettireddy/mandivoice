@@ -1,9 +1,9 @@
 {
   "schema_version": "1.1",
-  "tested_revision": "6331416eb75c094a33494844ef666579fc5e2719",
-  "verification_revision": "6331416eb75c094a33494844ef666579fc5e2719",
+  "tested_revision": "45192d190ea7bda39432a2f380becc52ff0154ba",
+  "verification_revision": "45192d190ea7bda39432a2f380becc52ff0154ba",
   "application_revision": null,
-  "verification_branch": "test/verification-toolkit",
+  "verification_branch": "test/v1-final-alignment",
   "environment": {
     "python": "3.11.9",
     "platform": "win32"

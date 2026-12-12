@@ -22,7 +22,7 @@ class WishuAndProviderContractTests(unittest.TestCase):
         summary, ec = run_wishu_provider_suite(TargetConfig())
         self.assertEqual(ec, EXIT_BLOCKED)
         self.assertEqual(summary["overall_status"], "NOT_RUN")
-        self.assertEqual(summary["counts"]["not_run"], 3)
+        self.assertEqual(summary["counts"]["not_run"], 4)
 
     def test_wishu01_turn_request_xor_size_and_interpretation_union(self) -> None:
         validate_turn_request_contract({"modality": "TEXT", "text": "300 kg tomato"})
