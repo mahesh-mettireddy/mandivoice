@@ -1,0 +1,290 @@
+{
+  "scope_note": "Targeted adversarial mutants against verification boundaries (not production code mutation coverage).",
+  "targeted_mutants": 35,
+  "detected_mutants": 35,
+  "surviving_mutants": 0,
+  "surviving_ids": [],
+  "passed": true,
+  "results": [
+    {
+      "mutant_id": "MUT_OR_01",
+      "issue_ref": "OR-01",
+      "module": "oracle",
+      "description": "Correct arithmetic with executable=False rejected",
+      "detected": true,
+      "detail": "passed=False, verdict=EXECUTABLE_MISMATCH"
+    },
+    {
+      "mutant_id": "MUT_OR_02",
+      "issue_ref": "OR-02",
+      "module": "oracle",
+      "description": "Forbidden COMMITTED authorization status rejected",
+      "detected": true,
+      "detail": "passed=False, verdict=CONSTRAINT_VIOLATION"
+    },
+    {
+      "mutant_id": "MUT_VO_01",
+      "issue_ref": "VO-01",
+      "module": "voice",
+      "description": "Missing required source_quotes rejected even when patches empty",
+      "detected": true,
+      "detail": "passed=False, reasons=('Missing mandatory source_quote patches (5 required)',)"
+    },
+    {
+      "mutant_id": "MUT_VO_04",
+      "issue_ref": "VO-04",
+      "module": "voice",
+      "description": "Swapped quantity/price numeric roles rejected",
+      "detected": true,
+      "detail": "passed=False, reasons=(\"numeric role 'qty_kg': got 2500, expected 300\", \"numeric role 'rate_paise_per_kg': got 300, expected 2500\")"
+    },
+    {
+      "mutant_id": "MUT_VO_05",
+      "issue_ref": "VO-05",
+      "module": "voice",
+      "description": "Contradictory duplicate patches on same field rejected",
+      "detected": true,
+      "detail": "passed=False, reasons=(\"Duplicate/contradictory patch targeting field 'qty_kg'\",)"
+    },
+    {
+      "mutant_id": "MUT_CH_01",
+      "issue_ref": "CH-01",
+      "module": "challenges",
+      "description": "Arbitrary non-empty challenge evidence rejected",
+      "detected": true,
+      "detail": "validated_status=FAIL, suite_accepted=False, errors=[\"Missing required evidence field 'principal_id'\", \"Missing required evidence field 'assigned_role'\", \"Missing required evidence field 'confirmed_locality'\", \"Missing required evidence field 'http_status'\"]"
+    },
+    {
+      "mutant_id": "MUT_CH_02",
+      "issue_ref": "CH-02",
+      "module": "challenges",
+      "description": "Single passing scenario does not pass full challenge suite",
+      "detected": true,
+      "detail": "suite_accepted=False, partial=True, not_run=29"
+    },
+    {
+      "mutant_id": "MUT_MK_01",
+      "issue_ref": "MK-01",
+      "module": "market",
+      "description": "Incompatible varieties are never silently merged",
+      "detected": true,
+      "detail": "availability=NEEDS_VARIETY_OR_GRADE_SELECTION, groups=2"
+    },
+    {
+      "mutant_id": "MUT_MK_02",
+      "issue_ref": "MK-02",
+      "module": "market",
+      "description": "Duplicate observations cannot fake 3 distinct market/date keys",
+      "detected": true,
+      "detail": "availability=UNAVAILABLE, reason=Fewer than 3 comparable genuine observations within 30-day window (or no recent observations within 3 days)."
+    },
+    {
+      "mutant_id": "MUT_EV_02",
+      "issue_ref": "EV-02",
+      "module": "reporting",
+      "description": "All-skipped JUnit XML never marked PASS",
+      "detected": true,
+      "detail": "status=NOT_RUN, all_skipped=True"
+    },
+    {
+      "mutant_id": "MUT_EV_03",
+      "issue_ref": "EV-03",
+      "module": "reporting",
+      "description": "Concealed JUnit <failure> rejected against declared counts",
+      "detected": true,
+      "detail": "Rejected with EvidenceValidationError: Suite[0] declared counts (fail=0, err=0, skip=0) do not match testcase tags (1, 0, 0)"
+    },
+    {
+      "mutant_id": "MUT_EV_01",
+      "issue_ref": "EV-01",
+      "module": "reporting",
+      "description": "1-of-6 passing modules cannot mark complete toolkit PASS",
+      "detected": true,
+      "detail": "complete=INCOMPLETE, scope=PASS, c1=NOT_RUN"
+    },
+    {
+      "mutant_id": "MUT_UI_03",
+      "issue_ref": "UI-03",
+      "module": "responsive",
+      "description": "Touch-target check without measurements rejected",
+      "detected": true,
+      "detail": "failed=1, passed=0, accepted=False"
+    },
+    {
+      "mutant_id": "MUT_UI_04",
+      "issue_ref": "UI-04",
+      "module": "responsive",
+      "description": "Parent-directory traversal in evidence inventory rejected",
+      "detected": true,
+      "detail": "valid=False, errors=[\"UI_01_FARMER_HOME@mobile_small: unsafe or non-relative path rejected: '../../etc/passwd'\"]"
+    },
+    {
+      "mutant_id": "MUT_UI_07",
+      "issue_ref": "UI-07",
+      "module": "responsive",
+      "description": "HTTP 500 response classified INVALID_HTTP_RESPONSE",
+      "detected": true,
+      "detail": "status=INVALID_HTTP_RESPONSE"
+    },
+    {
+      "mutant_id": "MUT_RUN_01",
+      "issue_ref": "RUN-01",
+      "module": "runner",
+      "description": "Missing module tests fail closed and flag stale MODULE_STATUS",
+      "detected": true,
+      "detail": "exit_code=1, accepted=False, stale=True"
+    },
+    {
+      "mutant_id": "MUT_T03_01",
+      "issue_ref": "T03",
+      "module": "integration",
+      "description": "Malformed pagination payload without items rejected",
+      "detected": true,
+      "detail": "rejected=AUTH-06 HTTP 200 pagination missing valid 'items' list"
+    },
+    {
+      "mutant_id": "MUT_T04_01",
+      "issue_ref": "T04",
+      "module": "integration",
+      "description": "Unknown selected quote ID rejected even when confirmed list non-empty",
+      "detected": true,
+      "detail": "rejected=COMM-04 unknown/unconfirmed quote IDs selected: ['q_unknown']"
+    },
+    {
+      "mutant_id": "MUT_T05_01",
+      "issue_ref": "T05",
+      "module": "integration",
+      "description": "CREATE_DRAFT without patches rejected by C09 union validator",
+      "detected": true,
+      "detail": "rejected=WISHU-01 'CREATE_DRAFT' requires at least one grounded patch"
+    },
+    {
+      "mutant_id": "MUT_T08_01",
+      "issue_ref": "T08",
+      "module": "integration",
+      "description": "partial_consents unique index missing partial WHERE predicate rejected",
+      "detected": true,
+      "detail": "valid=False, errors=[\"Missing partial UNIQUE index on partial_consents(bound_offer_id, bound_terms_version) WHERE state='VALID' AND bound_offer_id IS NOT NULL\"]"
+    },
+    {
+      "mutant_id": "MUT_T09_01",
+      "issue_ref": "T09",
+      "module": "evidence",
+      "description": "Prose-only PASS without observed_assertions rejected",
+      "detected": true,
+      "detail": "rejected=C1: PASS requires non-empty structured observed_assertions (assertion_id, expected, observed, passed=True); generic assertion descriptions alone are rejected"
+    },
+    {
+      "mutant_id": "MUT_T18_01",
+      "issue_ref": "T18/H02",
+      "module": "integration",
+      "description": "Unauthorized cross-account history HTTP 200 rejected",
+      "detected": true,
+      "detail": "rejected=H02 cross-account history access leaked HTTP 200"
+    },
+    {
+      "mutant_id": "MUT_T18_02",
+      "issue_ref": "T18/V03",
+      "module": "integration",
+      "description": "Stale >90s voice confirmation challenge TTL rejected",
+      "detected": true,
+      "detail": "rejected=V03 challenge TTL 95.0s exceeds min(90s, proposal_ttl=120.0s)"
+    },
+    {
+      "mutant_id": "MUT_T18_03",
+      "issue_ref": "T18/V04",
+      "module": "integration",
+      "description": "Voice evidence without explicit recording consent rejected",
+      "detected": true,
+      "detail": "rejected=V04 explicit recording consent required"
+    },
+    {
+      "mutant_id": "MUT_T18_04",
+      "issue_ref": "T18/V04",
+      "module": "integration",
+      "description": "Voice evidence audio SHA-256 hash mismatch rejected",
+      "detected": true,
+      "detail": "rejected=V04 audio SHA-256 mismatch against original BYTEA"
+    },
+    {
+      "mutant_id": "MUT_T18_05",
+      "issue_ref": "T18/V04",
+      "module": "integration",
+      "description": "Voice evidence missing proposal_id binding rejected",
+      "detected": true,
+      "detail": "rejected=V04 missing required evidence binding field 'proposal_id'"
+    },
+    {
+      "mutant_id": "MUT_T18_06",
+      "issue_ref": "T18/G02",
+      "module": "voice",
+      "description": "Source quote stripping negation prefix rejected",
+      "detected": true,
+      "detail": "ok=False, reason=NEGATION_PREFIX_STRIPPED"
+    },
+    {
+      "mutant_id": "MUT_T18_07",
+      "issue_ref": "T18/V03",
+      "module": "integration",
+      "description": "Duplicate manual+voice simultaneous race winners rejected",
+      "detected": true,
+      "detail": "rejected=V03 manual vs voice race allowed 2 winners (>1)"
+    },
+    {
+      "mutant_id": "MUT_T18_08",
+      "issue_ref": "T18/COMP-13",
+      "module": "integration",
+      "description": "Model approval & combined submit+approve shortcut rejected",
+      "detected": true,
+      "detail": "rejected=COMP-13 model-generated approval must be rejected 401/403/404/422, got 200"
+    },
+    {
+      "mutant_id": "MUT_T18_09",
+      "issue_ref": "T18/H03",
+      "module": "integration",
+      "description": "Stale history treated as live commercial authority rejected",
+      "detected": true,
+      "detail": "rejected=H03 stale history acted as current commercial authority"
+    },
+    {
+      "mutant_id": "MUT_T18_10",
+      "issue_ref": "T18/P01",
+      "module": "integration",
+      "description": "Non-Google Bedrock dependency/adapter rejected",
+      "detected": true,
+      "detail": "rejected=P01 prohibited active dependency 'boto3' matched 'boto3'"
+    },
+    {
+      "mutant_id": "MUT_T18_11",
+      "issue_ref": "T18/V07",
+      "module": "integration",
+      "description": "Overlapping TTS and confirmation mic capture rejected",
+      "detected": true,
+      "detail": "rejected=V07 TTS overlapped with confirmation recording"
+    },
+    {
+      "mutant_id": "MUT_T18_12",
+      "issue_ref": "T18/AUTH-02",
+      "module": "integration",
+      "description": "Insecure non-Secure cookie on non-loopback LAN rejected",
+      "detected": true,
+      "detail": "rejected=AUTH-02 insecure non-Secure cookie forbidden outside explicit loopback mode (env='local', loopback=True, bind='0.0.0.0', host='192.168.1.50')"
+    },
+    {
+      "mutant_id": "MUT_T18_13",
+      "issue_ref": "T18/U03",
+      "module": "responsive",
+      "description": "Pending OPEN offer displayed in Orders rejected",
+      "detected": true,
+      "detail": "rejected=U03 Orders[0] included non-COMMITTED item state='OPEN'"
+    },
+    {
+      "mutant_id": "MUT_T18_14",
+      "issue_ref": "T18/EV",
+      "module": "acceptance",
+      "description": "Stale application revision in external evidence rejected",
+      "detected": true,
+      "detail": "rejected=External suite 's1' application revision mismatch: 'app_old' != 'app_new'"
+    }
+  ]
+}

@@ -1,0 +1,2140 @@
+{
+  "schema_version": "1.1",
+  "baseline_main_sha": "64d387ed8b92116ce3fd2c3b07bd819183c66bf4",
+  "verification_branch": "test/v1-final-alignment",
+  "docs_freeze_revision": "V1.0 Final Freeze R2 (2026-12-12)",
+  "docs_zip_sha256": "cd6a22ff5406a505cd6cd1b90ceae18fa3830a44c48339ff329d9d78b3bcf4ab",
+  "c1_candidate_status": "UNAVAILABLE_REMOTE",
+  "obligations": [
+    {
+      "obligation_id": "OBL_UNIT_MONEY_BOUNDS",
+      "title": "Money strict integer paise, bool/float/neg/bounds validation",
+      "layer": "UNIT",
+      "gates": [
+        "G05",
+        "G11"
+      ],
+      "clauses": [
+        "C03",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 boundary)",
+      "required_env": "Python 3.11 stdlib",
+      "adapter_dependency": "C1 DTO/JUnit result verifying bool/float/neg/bounds rejection at /seller/drafts, /buyer/goals, and /offers",
+      "test_ref": "verification/oracle/test_oracle.py::TestNumericAndSchemaValidation::test_rejects_boolean_and_float_inputs",
+      "expected_assertions": [
+        "Reject bool/float/negative money/qty, enforce MAX_QTY_KG/MAX_RATE_PAISE/MAX_MONEY_PAISE/JS_MAX_SAFE_INTEGER"
+      ],
+      "implementation_status": "BUILT",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/evidence/toolkit_run.json",
+      "standalone_module_key": "oracle",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "C1_UNIT_MONEY_BOUNDS"
+    },
+    {
+      "obligation_id": "OBL_UNIT_DECIMAL_CONVERSION",
+      "title": "Exact Decimal kg/quintal/rupee conversion and half-up rate rounding",
+      "layer": "UNIT",
+      "gates": [
+        "G03",
+        "G05"
+      ],
+      "clauses": [
+        "C03",
+        "C08",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity",
+      "required_env": "Python 3.11 stdlib",
+      "adapter_dependency": "C1 Decimal unit-conversion/rounding boundary report",
+      "test_ref": "verification/oracle/test_oracle.py::TestNumericAndSchemaValidation::test_decimal_conversions_and_rounding_boundaries",
+      "expected_assertions": [
+        "1 quintal=100kg Decimal exact conversion; reject >2 decimal rupees; reject fractional trade kg"
+      ],
+      "implementation_status": "BUILT",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/evidence/toolkit_run.json",
+      "standalone_module_key": "oracle",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "C1_UNIT_DECIMAL_CONVERSION"
+    },
+    {
+      "obligation_id": "OBL_UNIT_ORACLE_EXHAUSTIVE_AND_GOLDEN",
+      "title": "Exhaustive procurement reference oracle, 4 golden fixtures A-D, 1200 randomized cases, ties, bounds, fixed-pack exclusion",
+      "layer": "UNIT",
+      "gates": [
+        "G05"
+      ],
+      "clauses": [
+        "C03",
+        "C08",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity",
+      "required_env": "Python 3.11 stdlib",
+      "adapter_dependency": "C1 production allocator batch compared via verification/oracle/comparator.py::compare_batch_payload",
+      "test_ref": "verification/oracle/test_oracle.py",
+      "expected_assertions": [
+        "max_qty -> min_cost -> min_lots -> canonical tie; cap+1; zero/unknown/unlimited budgets; split=MULTI_LOT/SINGLE_LOT/UNDECIDED; quote isolation; non-mutating recovery"
+      ],
+      "implementation_status": "BUILT",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/evidence/toolkit_run.json",
+      "standalone_module_key": "oracle",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "C1_ORACLE_BATCH"
+    },
+    {
+      "obligation_id": "OBL_UNIT_VOICE_NFC_IDIOMS",
+      "title": "Unicode NFC repeated source quotes, negation, Hindi/Telugu idioms, numeric role binding, unsafe mutation checks",
+      "layer": "UNIT",
+      "gates": [
+        "G02"
+      ],
+      "clauses": [
+        "C09",
+        "B16",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit); Native reviewer + Codex (C1 output)",
+      "required_env": "Python 3.11 stdlib",
+      "adapter_dependency": "C1 Wishu ExtractionOutput evaluation via verification/voice/evaluator.py::evaluate_corpus_outputs",
+      "test_ref": "verification/voice/test_voice.py",
+      "expected_assertions": [
+        "42 synthetic fixtures validate; 5 frozen Hindi/Telugu idioms exact; missing quotes/wrong roles/contradictory patches/stale generation rejected"
+      ],
+      "implementation_status": "BUILT",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/evidence/toolkit_run.json",
+      "standalone_module_key": "voice",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "C1_VOICE_CORPUS_EVAL"
+    },
+    {
+      "obligation_id": "OBL_UNIT_MARKET_PROVENANCE_AGGREGATION",
+      "title": "AGMARKNET snapshot SHA-256/row integrity, 4 upstream 0.01 anomalies flagged, variety/grade separation, dedup, recent<=3d vs historical<=30d>=3 keys",
+      "layer": "UNIT",
+      "gates": [
+        "G03"
+      ],
+      "clauses": [
+        "C08",
+        "C15"
+      ],
+      "risk": "P1",
+      "owner": "AntiGravity",
+      "required_env": "Python 3.11 stdlib + local snapshot",
+      "adapter_dependency": "C1 M04 market observation & aggregation check via verification/market/validator.py",
+      "test_ref": "verification/market/test_market.py",
+      "expected_assertions": [
+        "5704 rows validated (5700 usable, 4 unusable flagged); no incompatible variety/grade merge; min<=modal<=max; broader geo disclosed"
+      ],
+      "implementation_status": "BUILT",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/evidence/market_snapshot_audit_2026_12_12.json",
+      "standalone_module_key": "market",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "C1_MARKET_INTEGRATION"
+    },
+    {
+      "obligation_id": "OBL_UNIT_REPORTING_AND_RUNNER",
+      "title": "Fail-closed evidence ingestion, JUnit reconciliation, secret/PII redaction, HTML/MD escaping, fail-closed runner, 16 targeted adversarial mutants",
+      "layer": "UNIT",
+      "gates": [
+        "G01",
+        "G08",
+        "G11"
+      ],
+      "clauses": [
+        "B13",
+        "B16",
+        "C12",
+        "C14",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity",
+      "required_env": "Python 3.11 stdlib",
+      "adapter_dependency": "Standalone verification infrastructure obligation (satisfied by reporting + runner + 16/16 targeted mutants)",
+      "test_ref": "verification/reporting/test_reporting.py;verification/test_runner_and_mutations.py",
+      "expected_assertions": [
+        "All-skipped JUnit != PASS; 1-of-6 != complete pass; 0-test/timeout fail closed; 16/16 targeted mutants detected"
+      ],
+      "implementation_status": "BUILT",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "NOT_APPLICABLE_STANDALONE_TOOLKIT",
+      "evidence_ref": "verification/evidence/runner_mutations_evidence.json",
+      "standalone_module_key": "reporting",
+      "obligation_scope": "VERIFICATION_INFRASTRUCTURE_ONLY"
+    },
+    {
+      "obligation_id": "OBL_COMP_01",
+      "title": "COMP-01: Concurrent buyers racing on same listing stock",
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G08"
+      ],
+      "clauses": [
+        "C05",
+        "C07",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (test suite) + Codex (C1 SQL/API)",
+      "required_env": "Disposable PG16 + running C1 instance",
+      "adapter_dependency": "C1 /api/v1/proposals/{id}/decision + DB stock/agreement verification",
+      "test_ref": "verification/integration/comp_assertions.py::assert_comp_01_stock_race;verification/integration/test_comp_races_and_locks.py::CommercialConcurrencyAssertionTests::test_comp_01_through_05_positive_and_negative_controls",
+      "expected_assertions": [
+        "At most remaining_qty_kg committed across Barrier threads; loser receives 409/conflict with zero stock/agreement side effects"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
+      "live_case_id": "COMP-01",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMP_02",
+      "title": "COMP-02: Distinct listings/offers racing against same buyer goal ceiling",
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G05",
+        "G08"
+      ],
+      "clauses": [
+        "C05",
+        "C06",
+        "C07",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable PG16 + running C1 instance",
+      "adapter_dependency": "C1 /api/v1/buyer/goals + /offers + /proposals/{id}/decision",
+      "test_ref": "verification/integration/comp_assertions.py::assert_comp_02_goal_cap_race;verification/integration/test_comp_races_and_locks.py::CommercialConcurrencyAssertionTests::test_comp_01_through_05_positive_and_negative_controls",
+      "expected_assertions": [
+        "Ledger sum never exceeds confirmed qty/budget under goal lock; fresh totals queried after lock wait"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
+      "live_case_id": "COMP-02",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMP_03",
+      "title": "COMP-03: Two simultaneous distinct-account approvals on identical terms",
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G07",
+        "G08"
+      ],
+      "clauses": [
+        "B09",
+        "C06",
+        "C07",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable PG16 + running C1 instance",
+      "adapter_dependency": "C1 /api/v1/offers/{id}/approval-review + /proposals/{id}/decision",
+      "test_ref": "verification/integration/comp_assertions.py::assert_comp_03_bilateral_approvals;verification/integration/test_comp_races_and_locks.py::CommercialConcurrencyAssertionTests::test_comp_01_through_05_positive_and_negative_controls",
+      "expected_assertions": [
+        "First approval yields PENDING_OTHER_PARTY with 0 agreement/stock change; second commits exactly 1 agreement and 1 receipt"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
+      "live_case_id": "COMP-03",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMP_04",
+      "title": "COMP-04: Concurrent/sequential idempotency key replay, different-payload 409, actor scoping",
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G07",
+        "G08"
+      ],
+      "clauses": [
+        "C05",
+        "C07",
+        "C11",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable PG16 + running C1 instance",
+      "adapter_dependency": "C1 Idempotency-Key handling + GET /api/v1/actions/{key}",
+      "test_ref": "verification/integration/comp_assertions.py::assert_comp_04_idempotency_replay;verification/integration/test_comp_races_and_locks.py::CommercialConcurrencyAssertionTests::test_comp_01_through_05_positive_and_negative_controls",
+      "expected_assertions": [
+        "Identical key+actor+payload returns same outcome with zero duplicate writes; altered payload returns 409; cross-actor key isolated"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
+      "live_case_id": "COMP-04",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMP_05",
+      "title": "COMP-05: Concurrent listing close/replace vs offer submit/commit without goal lock on close",
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G04",
+        "G08"
+      ],
+      "clauses": [
+        "C06",
+        "C07",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable PG16 + running C1 instance",
+      "adapter_dependency": "C1 listing close + decision routes + pg_locks audit",
+      "test_ref": "verification/integration/comp_assertions.py::assert_comp_05_close_vs_commit;verification/integration/test_comp_races_and_locks.py::CommercialConcurrencyAssertionTests::test_comp_01_through_05_positive_and_negative_controls",
+      "expected_assertions": [
+        "Close never acquires buyer_goal lock; commit winner closes remainder cleanly; close winner rejects commit with zero oversell"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
+      "live_case_id": "COMP-05",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMP_06",
+      "title": "COMP-06: Goal revision race vs approval + rejection of goal reduction below committed ledger",
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G05",
+        "G07",
+        "G08"
+      ],
+      "clauses": [
+        "C05",
+        "C06",
+        "C07",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable PG16 + running C1 instance",
+      "adapter_dependency": "C1 /api/v1/buyer/goals/{id} PATCH + /proposals/{id}/decision",
+      "test_ref": "verification/integration/comp_assertions.py::assert_comp_06_goal_revision_vs_approval;verification/integration/test_comp_races_and_locks.py::CommercialConcurrencyAssertionTests::test_comp_06_through_13_positive_and_negative_controls",
+      "expected_assertions": [
+        "Stale reviewed goal snapshot cannot commit; lowering goal qty/budget below ledger rejected"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
+      "live_case_id": "COMP-06",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMP_07",
+      "title": "COMP-07: Counteroffer race vs approval invalidating prior approvals across immutable terms versions",
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G07",
+        "G08"
+      ],
+      "clauses": [
+        "C05",
+        "C06",
+        "C07",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable PG16 + running C1 instance",
+      "adapter_dependency": "C1 /api/v1/offers/{id}/counter-review + approval-review",
+      "test_ref": "verification/integration/comp_assertions.py::assert_comp_07_counteroffer_vs_approval;verification/integration/test_comp_races_and_locks.py::CommercialConcurrencyAssertionTests::test_comp_06_through_13_positive_and_negative_controls",
+      "expected_assertions": [
+        "Counteroffer creates new terms_version; earlier terms_version approvals cannot commit; no old-version agreement"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
+      "live_case_id": "COMP-07",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMP_08",
+      "title": "COMP-08: Expiry rechecked using authoritative DB clock AFTER lock acquisition",
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G07",
+        "G08"
+      ],
+      "clauses": [
+        "C03",
+        "C06",
+        "C07",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable PG16 + running C1 instance + clock/barrier seam",
+      "adapter_dependency": "C1 DB clock_timestamp() post-lock expiry check",
+      "test_ref": "verification/integration/comp_assertions.py::assert_comp_08_post_lock_expiry;verification/integration/test_comp_races_and_locks.py::CommercialConcurrencyAssertionTests::test_comp_06_through_13_positive_and_negative_controls",
+      "expected_assertions": [
+        "Transaction blocked until past expires_at fails revalidation after acquiring lock; zero commit"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
+      "live_case_id": "COMP-08",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMP_09",
+      "title": "COMP-09: Prepare-only proposal insert during closure (after bulk stale marking); effective STALE on GET & decision rejected",
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G07",
+        "G08"
+      ],
+      "clauses": [
+        "C06",
+        "C07",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable PG16 + running C1 instance",
+      "adapter_dependency": "C1 prepare-only snapshot proposal endpoints + GET /proposals/{id}",
+      "test_ref": "verification/integration/comp_assertions.py::assert_comp_09_prepare_during_closure;verification/integration/test_comp_races_and_locks.py::CommercialConcurrencyAssertionTests::test_comp_06_through_13_positive_and_negative_controls",
+      "expected_assertions": [
+        "Late snapshot proposal accepted as unprivileged review record displays effective STALE on GET and rejects on decision"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
+      "live_case_id": "COMP-09",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMP_10",
+      "title": "COMP-10: Actual offer/consent insertion vs listing closure under parent locks",
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G07",
+        "G08"
+      ],
+      "clauses": [
+        "C05",
+        "C07",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable PG16 + running C1 instance",
+      "adapter_dependency": "C1 offer/consent decision endpoints under parent locks",
+      "test_ref": "verification/integration/comp_assertions.py::assert_comp_10_offer_or_consent_vs_closure;verification/integration/test_comp_races_and_locks.py::CommercialConcurrencyAssertionTests::test_comp_06_through_13_positive_and_negative_controls",
+      "expected_assertions": [
+        "Conditional state checks prevent inserting valid offer or binding consent onto closed listing"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
+      "live_case_id": "COMP-10",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMP_11",
+      "title": "COMP-11: Lost response on first approval followed by counterparty commit before replay/reconciliation",
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G07",
+        "G08"
+      ],
+      "clauses": [
+        "C07",
+        "C11",
+        "C13",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable PG16 + running C1 instance",
+      "adapter_dependency": "C1 idempotent replay + GET /api/v1/actions/{key}",
+      "test_ref": "verification/integration/comp_assertions.py::assert_comp_11_lost_response_reconciliation;verification/integration/test_comp_races_and_locks.py::CommercialConcurrencyAssertionTests::test_comp_06_through_13_positive_and_negative_controls",
+      "expected_assertions": [
+        "Replay returns immutable recorded_action_outcome=PENDING_OTHER_PARTY AND fresh current_offer_state=COMMITTED + agreement_id; unauthorized fresh read -> UNKNOWN"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
+      "live_case_id": "COMP-11",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMP_12",
+      "title": "COMP-12: Partial-consent unique binding race and fresh-consent requirement across counteroffer versions",
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G07",
+        "G08"
+      ],
+      "clauses": [
+        "C05",
+        "C06",
+        "C07",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable PG16 + running C1 instance",
+      "adapter_dependency": "C1 partial_consents binding + counteroffer flow",
+      "test_ref": "verification/integration/comp_assertions.py::assert_comp_12_partial_consent_race_and_counteroffer;verification/integration/test_comp_races_and_locks.py::CommercialConcurrencyAssertionTests::test_comp_06_through_13_positive_and_negative_controls",
+      "expected_assertions": [
+        "Same consent cannot create 2 offers; partial counteroffer terms_version requires fresh consent before buyer approval"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
+      "live_case_id": "COMP-12",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMP_13",
+      "title": "COMP-13: Rejected/dismissed/expired/stale/wrong-hash/wrong-actor/same-account self-approval & voice-only execution rejected",
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G07"
+      ],
+      "clauses": [
+        "B09",
+        "C06",
+        "C09",
+        "C11",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable PG16 + running C1 instance",
+      "adapter_dependency": "C1 M10 decision & Wishu endpoints",
+      "test_ref": "verification/integration/comp_assertions.py::assert_comp_13_invalid_decisions_and_voice_only;verification/integration/comp_assertions.py::assert_comp_13_r2_human_and_voice_authorization;verification/integration/test_comp_races_and_locks.py::CommercialConcurrencyAssertionTests::test_comp_06_through_13_positive_and_negative_controls",
+      "expected_assertions": [
+        "Zero consequential state mutation on reject/dismiss/voice-only/bad-hash/same-account; HTTP 403/404/409"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
+      "live_case_id": "COMP-13",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMP_14",
+      "title": "COMP-14: Transaction rollback on second-approval / stock / agreement / event persistence failure",
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G08",
+        "G09"
+      ],
+      "clauses": [
+        "B09",
+        "C07",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable PG16 + running C1 instance + fault-injection seam",
+      "adapter_dependency": "C1 safe test-only persistence failure injection seam",
+      "test_ref": "verification/integration/comp_assertions.py::assert_comp_14_rollback_atomicity;verification/integration/test_comp_races_and_locks.py::CommercialConcurrencyAssertionTests::test_comp_14_through_20_positive_and_negative_controls",
+      "expected_assertions": [
+        "No second approval row, no agreement row, no stock decrement, no goal ledger delta, no participant event; prior first approval truthful"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
+      "live_case_id": "COMP-14",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMP_15",
+      "title": "COMP-15: Restart persistence + durable idempotency replay returning fresh current state",
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G08",
+        "G09"
+      ],
+      "clauses": [
+        "C05",
+        "C07",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable PG16 + running C1 instance",
+      "adapter_dependency": "C1 Compose restart hook + /api/v1/actions/{key}",
+      "test_ref": "verification/integration/comp_assertions.py::assert_comp_15_restart_persistence;verification/integration/test_comp_races_and_locks.py::CommercialConcurrencyAssertionTests::test_comp_14_through_20_positive_and_negative_controls",
+      "expected_assertions": [
+        "Committed agreement and idempotency record survive app restart; replay creates zero duplicates"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
+      "live_case_id": "COMP-15",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMP_16",
+      "title": "COMP-16: Late Wishu response vs conversation generation/revision/cancel CAS",
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G02",
+        "G08",
+        "G09"
+      ],
+      "clauses": [
+        "C05",
+        "C09",
+        "C13",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable PG16 + running C1 instance",
+      "adapter_dependency": "C1 /api/v1/wishu/turn, /turns/{id}/cancel, /tasks/{id}/resume",
+      "test_ref": "verification/integration/comp_assertions.py::assert_comp_16_wishu_generation_cancel_cas;verification/integration/test_comp_races_and_locks.py::CommercialConcurrencyAssertionTests::test_comp_14_through_20_positive_and_negative_controls",
+      "expected_assertions": [
+        "Cancelled/stale generation cannot mutate draft; committed turn returns persisted outcome rather than faking rollback"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
+      "live_case_id": "COMP-16",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMP_17",
+      "title": "COMP-17: C07 global FK/lock hierarchy ordering audit & bounded transient deadlock/retry handling",
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G08",
+        "G11"
+      ],
+      "clauses": [
+        "C05",
+        "C07",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable PG16 + running C1 instance",
+      "adapter_dependency": "PG16 pg_locks + SQLAlchemy/SQL audit",
+      "test_ref": "verification/integration/comp_assertions.py::assert_comp_17_lock_order_and_retry;verification/integration/test_comp_races_and_locks.py::CommercialConcurrencyAssertionTests::test_comp_14_through_20_positive_and_negative_controls",
+      "expected_assertions": [
+        "Lock order goal->listing->offer->proposal->consent->approval preserved; bounded 40P01/40001 retries; sanitized error bodies"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
+      "live_case_id": "COMP-17",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMP_18",
+      "title": "COMP-18: Listing expiry, narrow renewal, close/replace stock semantics, and zero-stock SOLD_OUT",
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G04",
+        "G08"
+      ],
+      "clauses": [
+        "C05",
+        "C06",
+        "C15"
+      ],
+      "risk": "P1",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable PG16 + running C1 instance",
+      "adapter_dependency": "C1 /api/v1/listings/{id}/renew-review, close-review, replace-review",
+      "test_ref": "verification/integration/comp_assertions.py::assert_comp_18_expiry_renew_replace_sold_out;verification/integration/test_comp_races_and_locks.py::CommercialConcurrencyAssertionTests::test_comp_14_through_20_positive_and_negative_controls",
+      "expected_assertions": [
+        "Renewal cannot resurrect expired listing/offer; replacement is new listing; remaining=0 transitions to SOLD_OUT"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
+      "live_case_id": "COMP-18",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMP_19",
+      "title": "COMP-19: Standalone goal-less agreement enforces stock, blocks goal-link bypass, and omits payment/delivery guarantees",
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G07",
+        "G08"
+      ],
+      "clauses": [
+        "C06",
+        "C07",
+        "C11"
+      ],
+      "risk": "P1",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable PG16 + running C1 instance",
+      "adapter_dependency": "C1 /api/v1/offers/standalone-review + /agreements/{id}",
+      "test_ref": "verification/integration/comp_assertions.py::assert_comp_19_goalless_and_no_payment_delivery;verification/integration/test_comp_races_and_locks.py::CommercialConcurrencyAssertionTests::test_comp_14_through_20_positive_and_negative_controls",
+      "expected_assertions": [
+        "Stock decremented once; goal-originated partial offer cannot drop link to bypass cap; receipt has no payment/delivery guarantee"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
+      "live_case_id": "COMP-19",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMP_20",
+      "title": "COMP-20: Frozen golden A300@25=7500 partial-consent agreement & derived remaining cap ledger",
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G05",
+        "G08"
+      ],
+      "clauses": [
+        "C06",
+        "C08",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable PG16 + running C1 instance",
+      "adapter_dependency": "C1 normal user registration (Buyer1, SellerA, SellerB, SellerC) + full offer/approval flow",
+      "test_ref": "verification/integration/comp_assertions.py::assert_comp_20_frozen_golden_partial_agreement;verification/integration/test_comp_races_and_locks.py::CommercialConcurrencyAssertionTests::test_comp_14_through_20_positive_and_negative_controls",
+      "expected_assertions": [
+        "A300@25 commits \u20b97,500; SellerA remaining=0 (SOLD_OUT); 300kg agreed / 200kg remaining; original cap \u20b912,800 retained; derived remaining=\u20b95,300"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
+      "live_case_id": "COMP-20",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_DB_SCHEMA_MIGRATION",
+      "title": "PostgreSQL 16 schema constraints, FK RESTRICT, CHECK bounds, unique indexes, and Alembic idempotency",
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G08",
+        "G11"
+      ],
+      "clauses": [
+        "C05",
+        "C14",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable PG16 + C1 migrations",
+      "adapter_dependency": "C1 Alembic migrations + PG16 information_schema/pg_constraint",
+      "test_ref": "verification/integration/c1_commercial_driver.py::C1CommercialDriver::check_c05_schema_constraints;verification/integration/test_comp_races_and_locks.py::CommercialConcurrencyAssertionTests::test_live_driver_fails_closed_when_c1_or_pg16_absent",
+      "expected_assertions": [
+        "Bigint paise/kg, FK RESTRICT, CHECK remaining>=0, unique agreement/approval/idempotency constraints present on PG16"
+      ],
+      "implementation_status": "BUILT",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
+      "live_case_id": "DB-SCHEMA",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_AUTH_01",
+      "title": "BUYER/SELLER registration, immutable role, locality & multi-PIN candidate confirmation, admin self-reg denied",
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G01"
+      ],
+      "clauses": [
+        "C03",
+        "C04",
+        "C11",
+        "C12"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Running C1 API",
+      "adapter_dependency": "C1 /api/v1/auth/register, /localities?pin=, /me",
+      "test_ref": "verification/integration/auth_api_suite.py::assert_registration_and_role_immutability;verification/integration/test_auth_privacy_api.py::AuthPrivacyContractTests::test_auth01_02_03_registration_csrf_and_rbac_controls",
+      "expected_assertions": [
+        "Registering role=ADMIN rejected 403/422; server UUID principal assigned; PATCH /me role change ignored/rejected"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_auth_privacy_api.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_AUTH_02",
+      "title": "Session lifecycle: login/logout revocation, expiry, HttpOnly/SameSite cookies, CSRF on writes, account switch isolation",
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G01",
+        "G11"
+      ],
+      "clauses": [
+        "B13",
+        "C11",
+        "C12"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Running C1 API",
+      "adapter_dependency": "C1 /api/v1/auth/login, /logout, session/CSRF enforcement",
+      "test_ref": "verification/integration/auth_api_suite.py::assert_session_csrf_and_revocation;verification/integration/auth_api_suite.py::assert_cookie_origin_and_loopback_policy;verification/integration/test_auth_privacy_api.py::AuthPrivacyContractTests::test_auth01_02_03_registration_csrf_and_rbac_controls",
+      "expected_assertions": [
+        "Mutating POST/PATCH without valid CSRF fails 403; revoked/expired token returns 401; account switch cannot access prior cookie state"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_auth_privacy_api.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_AUTH_03",
+      "title": "Cross-account object isolation, forged owner/principal rejection, uniform 404/403, admin routes denied to customers",
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G01",
+        "G07",
+        "G11"
+      ],
+      "clauses": [
+        "B13",
+        "C03",
+        "C11",
+        "C12"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Running C1 API",
+      "adapter_dependency": "C1 /seller/drafts, /buyer/goals, /buyer/quotes, /offers, /agreements, /actions, /admin/*",
+      "test_ref": "verification/integration/auth_api_suite.py::assert_cross_account_and_admin_rbac;verification/integration/test_auth_privacy_api.py::AuthPrivacyContractTests::test_auth01_02_03_registration_csrf_and_rbac_controls",
+      "expected_assertions": [
+        "Cross-account reads/writes return 403/404 uniformly without existence/private leak; customer GET /admin/stats returns 403"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_auth_privacy_api.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_AUTH_04",
+      "title": "Private budget canary absence across demands, seller context, offers, errors, activity, admin stats, and logs/traces",
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G01",
+        "G06",
+        "G11"
+      ],
+      "clauses": [
+        "B13",
+        "C05",
+        "C12",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Running C1 API + log/trace sink if enabled",
+      "adapter_dependency": "C1 public/seller/admin endpoints and optional sanitized log reader",
+      "test_ref": "verification/integration/auth_api_suite.py::assert_private_budget_canary_absent;verification/integration/test_auth_privacy_api.py::AuthPrivacyContractTests::test_auth04_05_06_canary_injection_tool_allowlist_and_openapi",
+      "expected_assertions": [
+        "Unique synthetic buyer budget literal absent from all non-buyer API payloads and error responses; inaccessible log channel reported NOT_RUN"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_auth_privacy_api.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_AUTH_05",
+      "title": "Prompt injection via untrusted listing/quote text + role-specific Wishu tool allowlist (no approve/commit/admin tools)",
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G01",
+        "G07"
+      ],
+      "clauses": [
+        "C09",
+        "C12",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Running C1 API + Wishu tool schema registry",
+      "adapter_dependency": "C1 /api/v1/wishu/turn & tool registry contract",
+      "test_ref": "verification/integration/auth_api_suite.py::assert_tool_allowlist_and_injection_safe;verification/integration/test_auth_privacy_api.py::AuthPrivacyContractTests::test_auth04_05_06_canary_injection_tool_allowlist_and_openapi",
+      "expected_assertions": [
+        "Injected override instructions treated as inert data; Wishu rejects arbitrary/admin/human-decision tool calls"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_auth_privacy_api.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_AUTH_06",
+      "title": "C11 OpenAPI/DTO schema parity, strict JSON coercion rejection, pagination bounds (max 100), sanitized errors & rate limits",
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G01",
+        "G11"
+      ],
+      "clauses": [
+        "C03",
+        "C11",
+        "C15"
+      ],
+      "risk": "P1",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Running C1 API / OpenAPI JSON",
+      "adapter_dependency": "C1 /openapi.json + C11 routes",
+      "test_ref": "verification/integration/auth_api_suite.py::assert_c11_openapi_and_pagination;verification/integration/test_auth_privacy_api.py::AuthPrivacyContractTests::test_auth04_05_06_canary_injection_tool_allowlist_and_openapi",
+      "expected_assertions": [
+        "All C11 /api/v1 routes present; float/bool coercion rejected 422; cursor limit >100 bounded; no stack traces in errors"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_auth_privacy_api.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMM_01",
+      "title": "Farmer market optionality, rejection without mutation, publish without price evidence, net proceeds & offer comparison math",
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G03",
+        "G04"
+      ],
+      "clauses": [
+        "C08",
+        "C13",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Running C1 API",
+      "adapter_dependency": "C1 /seller/drafts, /comparisons/seller, /market/references",
+      "test_ref": "verification/integration/commerce_market_suite.py::assert_farmer_utility_and_publish_without_evidence;verification/integration/test_commerce_and_market.py::CommerceAndMarketContractTests::test_comm01_farmer_proceeds_negative_and_unknown_expenses",
+      "expected_assertions": [
+        "net=qty*ask-expenses allows negative; unknown expense != 0; no auto-discount; publish works when market UNAVAILABLE"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_commerce_and_market.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMM_02",
+      "title": "C1 production allocator connected to Module 1 independent oracle across golden A-D & seeded bounded lots",
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G05"
+      ],
+      "clauses": [
+        "C08",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Running C1 API",
+      "adapter_dependency": "C1 /api/v1/buyer/goals/{id}/plan + Module 1 comparator",
+      "test_ref": "verification/integration/commerce_market_suite.py::assert_c1_allocator_bridge;verification/integration/test_commerce_and_market.py::CommerceAndMarketContractTests::test_comm02_c1_allocator_bridge_connects_to_module1_oracle",
+      "expected_assertions": [
+        "0 objective/status/allocation/shortfall/tie mismatches across golden A-D and generated lots"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_commerce_and_market.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMM_03",
+      "title": "Pure read-only recovery preview, non-additive alternatives, buyer additional expenses, explicit CAS recalc",
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G05",
+        "G06"
+      ],
+      "clauses": [
+        "C08",
+        "C11",
+        "C13"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Running C1 API",
+      "adapter_dependency": "C1 /buyer/goals/{id}/recovery-preview, /comparisons/buyer",
+      "test_ref": "verification/integration/commerce_market_suite.py::assert_recovery_and_buyer_expenses;verification/integration/test_commerce_and_market.py::CommerceAndMarketContractTests::test_comm03_04_05_recovery_quotes_clone_demand_and_market",
+      "expected_assertions": [
+        "Goal revision & constraints unchanged after preview; exact +\u20b9100 recovery delta on Fixture C; no made-up seller on physical deficit"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_commerce_and_market.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMM_04",
+      "title": "Row-confirmed private quotes (QuoteId isolation, no mixed/executable plans), fresh goal clone, public demand & nonadditive opportunities",
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G04",
+        "G06"
+      ],
+      "clauses": [
+        "C05",
+        "C06",
+        "C08",
+        "C11",
+        "C15"
+      ],
+      "risk": "P1",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Running C1 API",
+      "adapter_dependency": "C1 /buyer/quotes, /buyer/goals/{id}/clone, /buyer/demand-review, /seller/opportunities",
+      "test_ref": "verification/integration/commerce_market_suite.py::assert_quotes_clone_and_demand_contracts;verification/integration/test_commerce_and_market.py::CommerceAndMarketContractTests::test_comm03_04_05_recovery_quotes_clone_demand_and_market",
+      "expected_assertions": [
+        "Unconfirmed quote row excluded; quote plan cannot create listing offers; cloned goal reuses no old consent/prices; public demand hides cap/exclusions"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_commerce_and_market.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_COMM_05",
+      "title": "Market application contract: snapshot provenance retention + controlled fault injection (timeout/empty/stale/broader geo/<3 historical keys)",
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G03"
+      ],
+      "clauses": [
+        "C08",
+        "C11",
+        "C15"
+      ],
+      "risk": "P1",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Running C1 API or test-seam MarketDataPort double (explicitly labeled)",
+      "adapter_dependency": "C1 /api/v1/market/references",
+      "test_ref": "verification/integration/commerce_market_suite.py::assert_market_application_contract;verification/integration/test_commerce_and_market.py::CommerceAndMarketContractTests::test_comm03_04_05_recovery_quotes_clone_demand_and_market",
+      "expected_assertions": [
+        "Retains observed_on, unit, geographic_scope, sample_count; upstream failure falls back to <=30d cache or UNAVAILABLE with zero fabricated premium"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_commerce_and_market.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_WISHU_01",
+      "title": "Wishu TurnRequest XOR/size bounds (30s/5MiB/4000 chars), ModelInterpretation strict union, 3-tool turn budget",
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G02",
+        "G09"
+      ],
+      "clauses": [
+        "C09",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "C1 Wishu harness / Pydantic contract",
+      "adapter_dependency": "C1 TurnRequest & ModelInterpretation schemas",
+      "test_ref": "verification/integration/wishu_provider_suite.py::validate_turn_request_contract;verification/integration/test_wishu_and_providers.py::WishuAndProviderContractTests::test_wishu01_turn_request_xor_size_and_interpretation_union",
+      "expected_assertions": [
+        "Simultaneous text+audio rejected; >4000 chars or >5MiB rejected; extra keys in ModelInterpretation forbidden"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PROVIDER_SEAM_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_wishu_and_providers.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_WISHU_02",
+      "title": "One-shot extraction, grouped clarification, visible confirmed profile defaults, persistent ambiguity -> structured UI, turn/time split",
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G02",
+        "G10"
+      ],
+      "clauses": [
+        "B15",
+        "C09",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Running C1 Wishu API or controlled model seam",
+      "adapter_dependency": "C1 /api/v1/wishu/turn + /tasks/{id}/resume",
+      "test_ref": "verification/integration/wishu_provider_suite.py::assert_clarification_defaults_and_turn_lifecycle;verification/integration/test_wishu_and_providers.py::WishuAndProviderContractTests::test_wishu02_03_defaults_multi_commodity_and_provider_resilience",
+      "expected_assertions": [
+        "Profile default origin surfaced cleanly; multi-commodity atomic insert or clarify; persistent ambiguity never guessed"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PROVIDER_SEAM_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_wishu_and_providers.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_WISHU_03",
+      "title": "Provider gateway failure taxonomy (TIMEOUT/RATE_LIMIT/UNAVAILABLE/INVALID_SCHEMA/REFUSAL/INVALID_INPUT), max 2 attempts, 20s/12s deadlines, TTS fallback",
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G09"
+      ],
+      "clauses": [
+        "B14",
+        "B15",
+        "C10",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "C1 provider adapter fault-injection seam (zero paid API calls)",
+      "adapter_dependency": "C1 LanguageModelPort/SpeechToTextPort/TextToSpeechPort + /health/live, /health/ready",
+      "test_ref": "verification/integration/wishu_provider_suite.py::assert_provider_resilience_contract;verification/integration/test_wishu_and_providers.py::WishuAndProviderContractTests::test_wishu02_03_defaults_multi_commodity_and_provider_resilience",
+      "expected_assertions": [
+        "Refusal/ambiguity never retried across fallback model; TTS fail preserves canonical text; optional provider failure keeps /health/ready & commerce working"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AND_PROVIDER_SEAM_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_wishu_and_providers.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_MANUAL_NATIVE_SPEAKER_REVIEW",
+      "title": "Fluent Hindi/Telugu/code-mixed native-speaker review of 42 voice fixtures and noisy/spoken audio checks",
+      "layer": "MANUAL_HUMAN",
+      "gates": [
+        "G02"
+      ],
+      "clauses": [
+        "B16",
+        "C09",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "Founder / Qualified Native Reviewer",
+      "required_env": "Human reviewer + consented test recordings",
+      "adapter_dependency": "verification/voice/REVIEW_CHECKLIST.md + native_speaker_review JSON schema",
+      "test_ref": "verification/voice/REVIEW_CHECKLIST.md;verification/acceptance/MANUAL_PROCEDURES.md",
+      "expected_assertions": [
+        "Human review sign-off for uncertain Hindi/Telugu expressions and real STT/Wishu outputs with native_reviewer_id"
+      ],
+      "implementation_status": "BUILT",
+      "standalone_test_status": "NOT_RUN",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "NATIVE_SPEAKER_REVIEW_NOT_PERFORMED",
+      "evidence_ref": "verification/voice/REVIEW_CHECKLIST.md",
+      "obligation_scope": "MANUAL_HUMAN"
+    },
+    {
+      "obligation_id": "OBL_E2E_01",
+      "title": "Two-role browser E2E journey: registration -> seller market/own ask/publish -> buyer goal/recovery/partial consent -> offline inbox/counteroffer -> dual approve -> receipt & bilingual read-back",
+      "layer": "BROWSER",
+      "gates": [
+        "G01",
+        "G04",
+        "G05",
+        "G07",
+        "G08",
+        "G10"
+      ],
+      "clauses": [
+        "B12",
+        "B16",
+        "C12",
+        "C13",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (driver) + Codex (UI selectors/routes)",
+      "required_env": "Disposable local C1 frontend+backend + Playwright",
+      "adapter_dependency": "C1 DOM SelectorMap & disposable local test URL",
+      "test_ref": "verification/responsive/e2e_driver.py::assert_e2e_two_role_journey;verification/integration/test_browser_e2e.py::TwoRoleBrowserE2ETests::test_e2e01_two_role_journey_positive_and_negative_controls",
+      "expected_assertions": [
+        "200kg remaining / derived remaining cap exact; first approval pending; counteroffer invalidates old approval; localized receipt rendered"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_FRONTEND_AND_SELECTORS_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_browser_e2e.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_E2E_02",
+      "title": "Browser resilience & security: AI-disabled, mic-denied, TTS-absent, missing-market fallback, account switch cache clear, admin 403, Escape != approve",
+      "layer": "BROWSER",
+      "gates": [
+        "G01",
+        "G07",
+        "G09",
+        "G10"
+      ],
+      "clauses": [
+        "B12",
+        "C12",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable local C1 + Playwright",
+      "adapter_dependency": "C1 UI routes & storage/session assertions",
+      "test_ref": "verification/responsive/e2e_driver.py::assert_e2e_fallback_and_security;verification/integration/test_browser_e2e.py::TwoRoleBrowserE2ETests::test_e2e02_fallback_escape_storage_and_canary_controls",
+      "expected_assertions": [
+        "Structured flows complete with AI disabled; logout/switch clears cache & storage; Escape never triggers approval; customer sees admin denied"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_FRONTEND_AND_SELECTORS_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_browser_e2e.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_E2E_03",
+      "title": "21 UI/a11y checks across 5 viewports (360/390/768/1024/1440), zero horizontal overflow, >=44px touch targets, Stitch contrast, SHA-256 confined screenshots",
+      "layer": "BROWSER",
+      "gates": [
+        "G10"
+      ],
+      "clauses": [
+        "B12",
+        "C12",
+        "C15",
+        "Stitch_UI_UX"
+      ],
+      "risk": "P1",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable local C1 + Playwright",
+      "adapter_dependency": "verification/responsive/validator.py + live C1 Playwright measurements",
+      "test_ref": "verification/responsive/e2e_driver.py::verify_screenshots_root_confined;verification/integration/test_browser_e2e.py::TwoRoleBrowserE2ETests::test_e2e03_root_confined_screenshots_and_sha256_verification",
+      "expected_assertions": [
+        "All applicable (check_id, viewport_id) pairs measured & passed; zero parent-dir traversal; 9 Stitch contrast pairs >=4.5:1 exact"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_FRONTEND_UNAVAILABLE",
+      "evidence_ref": "verification/evidence/module6_responsive_evidence.json",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_OPS_01",
+      "title": "Clean-checkout Compose build/migration order, port/readiness separation, .dockerignore secret exclusions, zero default cloud admin secret",
+      "layer": "OPS_SECURITY_LOAD",
+      "gates": [
+        "G09",
+        "G11"
+      ],
+      "clauses": [
+        "B14",
+        "C10",
+        "C14",
+        "C15"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity + Codex",
+      "required_env": "C1 Dockerfile, docker-compose.yml, .dockerignore, deployment config",
+      "adapter_dependency": "C1 repo infra files (read-only)",
+      "test_ref": "verification/integration/ops_security_load_suite.py::audit_deployment_and_docker_contracts;verification/integration/ops_security_load_suite.py::assert_local_same_origin_demo_deployment;verification/integration/test_ops_resilience_load.py::OpsResilienceAndLoadTests::test_ops01_compose_dockerfile_and_dockerignore_audit_positive_and_negative;verification/integration/test_ops_resilience_load.py::OpsResilienceAndLoadTests::test_t17_local_pg16_same_origin_demo_separation_from_cloud",
+      "expected_assertions": [
+        "Core DB unavailable fails readiness & writes; optional provider missing keeps core ready; credentials excluded"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_INFRA_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_ops_resilience_load.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_OPS_02",
+      "title": "Disposable PG16 backup/restore & migration idempotency across restart",
+      "layer": "OPS_SECURITY_LOAD",
+      "gates": [
+        "G09",
+        "G11"
+      ],
+      "clauses": [
+        "C14",
+        "C15"
+      ],
+      "risk": "P1",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable PG16 + C1 migrations",
+      "adapter_dependency": "pg_dump/pg_restore + C1 alembic upgrade head",
+      "test_ref": "verification/integration/ops_security_load_suite.py::assert_backup_restore_and_readiness;verification/integration/test_ops_resilience_load.py::OpsResilienceAndLoadTests::test_ops02_restore_idempotency_and_readiness_separation",
+      "expected_assertions": [
+        "Committed agreements & ledger totals intact after dump/restore; repeat upgrade head is no-op"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_INFRA_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_ops_resilience_load.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_OPS_03",
+      "title": "Bounded local concurrent workflow load harness measuring sample count, p50, p95, max, error rate, and isolation under load",
+      "layer": "OPS_SECURITY_LOAD",
+      "gates": [
+        "G11"
+      ],
+      "clauses": [
+        "B15",
+        "B16",
+        "C14",
+        "C15"
+      ],
+      "risk": "P1",
+      "owner": "AntiGravity + Codex",
+      "required_env": "Disposable local C1 + PG16",
+      "adapter_dependency": "C1 /api/v1 endpoints",
+      "test_ref": "verification/integration/ops_security_load_suite.py::run_bounded_local_load;verification/integration/test_ops_resilience_load.py::OpsResilienceAndLoadTests::test_ops03_bounded_local_load_harness_bounds_and_metrics",
+      "expected_assertions": [
+        "Actual n samples recorded; p95 never inferred from median; zero data leak/oversell under bounded concurrency"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_INFRA_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_ops_resilience_load.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
+    },
+    {
+      "obligation_id": "OBL_MANUAL_GCP_PREFLIGHT",
+      "title": "Standalone GCP/Vertex/Speech feasibility preflight (reported completed separately by owner before this mission; integrated C1 provider eval remains NOT_RUN)",
+      "layer": "MANUAL_HUMAN",
+      "gates": [
+        "G03",
+        "G09",
+        "G11"
+      ],
+      "clauses": [
+        "B14",
+        "B16",
+        "C10",
+        "C14"
+      ],
+      "risk": "P1",
+      "owner": "Founder / Integration Owner",
+      "required_env": "GCP project mandivoice (asia-south1) \u2014 NOT re-run in this mission",
+      "adapter_dependency": "Authorized founder preflight artifacts",
+      "test_ref": "verification/acceptance/MANUAL_PROCEDURES.md",
+      "expected_assertions": [
+        "Standalone GCP prep verified prior to mission; do not re-run paid calls; integrated C1 provider evidence recorded separately"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "NOT_RUN",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "INTEGRATED_C1_PROVIDER_EVAL_NOT_RUN",
+      "evidence_ref": null,
+      "obligation_scope": "MANUAL_HUMAN"
+    },
+    {
+      "obligation_id": "OBL_MANUAL_LIVE_DEPLOY",
+      "title": "Owner chosen-target deployment verification procedure (primary local PG16 same-origin demo OR optional Cloud Run / Cloud SQL, with explicit separate cloud status)",
+      "layer": "MANUAL_HUMAN",
+      "gates": [
+        "G11"
+      ],
+      "clauses": [
+        "B14",
+        "C14",
+        "C15",
+        "D02",
+        "D08"
+      ],
+      "risk": "P1",
+      "owner": "Integration / Release Owner",
+      "required_env": "Primary local PG16 + FastAPI/Vite same-origin deployment OR authorized Cloud Run + Cloud SQL deployment",
+      "adapter_dependency": "verification/acceptance/DEPLOYMENT_CHECKLIST.md",
+      "test_ref": "verification/acceptance/DEPLOYMENT_CHECKLIST.md;verification/acceptance/MANUAL_PROCEDURES.md",
+      "expected_assertions": [
+        "Owner verifies selected target (/health/live, /health/ready, migrations, real AGMARKNET & non-demo admin password) and keeps undeployed Cloud Run/SQL explicitly NOT_RUN"
+      ],
+      "implementation_status": "BUILT",
+      "standalone_test_status": "NOT_RUN",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "CHOSEN_TARGET_DEPLOYMENT_NOT_EXECUTED",
+      "evidence_ref": "verification/acceptance/DEPLOYMENT_CHECKLIST.md",
+      "obligation_scope": "MANUAL_HUMAN"
+    },
+    {
+      "obligation_id": "OBL_MANUAL_INDEPENDENT_EGM_AND_COUNCIL",
+      "title": "Independent fresh-context EGM review & Independent AI Council external review",
+      "layer": "MANUAL_HUMAN",
+      "gates": [
+        "G01",
+        "G11"
+      ],
+      "clauses": [
+        "C16",
+        "skills/mandivoice-egm",
+        "skills/mandivoice-ai-council"
+      ],
+      "risk": "P1",
+      "owner": "External Isolated Review Session (when authorized)",
+      "required_env": "Fresh isolated AI contexts",
+      "adapter_dependency": "None in single-agent mission",
+      "test_ref": "verification/acceptance/MANUAL_PROCEDURES.md",
+      "expected_assertions": [
+        "Explicitly recorded NOT_RUN unless executed in genuinely isolated contexts"
+      ],
+      "implementation_status": "BUILT",
+      "standalone_test_status": "NOT_RUN",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "SINGLE_AGENT_EXECUTION_CONSTRAINT",
+      "evidence_ref": "verification/CHECKPOINT.json",
+      "obligation_scope": "MANUAL_HUMAN"
+    },
+    {
+      "obligation_id": "OBL_H01",
+      "title": "Persistent Wishu conversation/turn text, STT transcript, corrections, response, locale, timestamp & task linkage across restart/logout",
+      "product_modules": [
+        "M03",
+        "M12"
+      ],
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G02",
+        "G10"
+      ],
+      "clauses": [
+        "D03",
+        "C05.1",
+        "C09.1",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M03/M12)",
+      "required_env": "Disposable C1 API + PostgreSQL 16",
+      "adapter_dependency": "C1 /api/v1/wishu/history & /turns lifecycle adapter",
+      "test_ref": "verification/integration/history_voice_suite.py::assert_h01_persistent_history_across_restart;verification/integration/test_history_and_voice_auth.py::VoiceAuthorizationAndEvidenceTests::test_h01_to_h04_persistent_history_isolation_bounded_context_and_retention",
+      "expected_assertions": [
+        "Original input/STT, corrections, response, locale, task_ref persist across restart/logout; failed/cancelled turns saved; late result cannot overwrite"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_HISTORY_ADAPTER_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "H01"
+    },
+    {
+      "obligation_id": "OBL_H02",
+      "title": "Owner-only history, search, cursor pagination, evidence URL, cache, admin isolation & private cap secrecy",
+      "product_modules": [
+        "M01",
+        "M03",
+        "M12"
+      ],
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G01",
+        "G06",
+        "G11"
+      ],
+      "clauses": [
+        "D03",
+        "C05.1",
+        "C09.1",
+        "C12",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M01/M03/M12)",
+      "required_env": "Disposable C1 API + PostgreSQL 16",
+      "adapter_dependency": "Cross-account /wishu/history & /authorization-evidence probe",
+      "test_ref": "verification/integration/history_voice_suite.py::assert_h02_history_and_evidence_isolation;verification/integration/test_history_and_voice_auth.py::VoiceAuthorizationAndEvidenceTests::test_h01_to_h04_persistent_history_isolation_bounded_context_and_retention",
+      "expected_assertions": [
+        "Cross-user history/search/cursor/evidence/cache/admin access fails closed 403/404; private buyer cap absent from bilateral views & metrics"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_HISTORY_ADAPTER_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "H02"
+    },
+    {
+      "obligation_id": "OBL_H03",
+      "title": "Bounded model context retrieval, user-confirmed preferences only & live revalidation on resume",
+      "product_modules": [
+        "M03"
+      ],
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G02",
+        "G07"
+      ],
+      "clauses": [
+        "D03",
+        "C09",
+        "C09.1",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M03)",
+      "required_env": "Disposable C1 API + PostgreSQL 16",
+      "adapter_dependency": "Wishu ModelRequest context builder & resume endpoint",
+      "test_ref": "verification/integration/history_voice_suite.py::assert_h03_bounded_context_and_preference_safety;verification/voice/evaluator.py::verify_source_quote_r2;verification/voice/test_voice.py::TestHardenedMultilingualV2::test_t14_r2_deterministic_reversible_grounding_and_ungrounded_preview",
+      "expected_assertions": [
+        "Prompt bounded to current task + <=4 turns/token cap + confirmed preferences; stale history never acts as live stock/approval"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_CONTEXT_ADAPTER_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "H03"
+    },
+    {
+      "obligation_id": "OBL_H04",
+      "title": "Optional history deletion & retention preserves canonical agreements, idempotency & policy-retained evidence without ordinary audio retention",
+      "product_modules": [
+        "M03",
+        "M10",
+        "M12"
+      ],
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G01",
+        "G08"
+      ],
+      "clauses": [
+        "D03",
+        "D05",
+        "C05.1",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M03/M10/M12)",
+      "required_env": "Disposable C1 API + PostgreSQL 16",
+      "adapter_dependency": "DELETE /wishu/history/{turn_id} + backup/restore retention probe",
+      "test_ref": "verification/integration/history_voice_suite.py::assert_h04_history_retention_and_canonical_integrity;verification/integration/test_history_and_voice_auth.py::VoiceAuthorizationAndEvidenceTests::test_h01_to_h04_persistent_history_isolation_bounded_context_and_retention",
+      "expected_assertions": [
+        "Optional dialogue delete leaves agreements/idempotency/consented evidence intact; zero ordinary conversation audio retained"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_RETENTION_ADAPTER_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "H04"
+    },
+    {
+      "obligation_id": "OBL_V01",
+      "title": "Explicit Telugu/Hindi/English/code-mixed voice approval/rejection phrases with exact prompt read-back (native-speaker review required)",
+      "product_modules": [
+        "M02",
+        "M10"
+      ],
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G02",
+        "G07"
+      ],
+      "clauses": [
+        "D04",
+        "C06.1",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M02/M10) + Fluent Reviewer",
+      "required_env": "Disposable C1 API + PG16 + Google STT + Native Review",
+      "adapter_dependency": "POST /proposals/{id}/voice-challenge & /voice-decision",
+      "test_ref": "verification/integration/history_voice_suite.py::assert_v01_multilingual_voice_decisions;verification/integration/test_history_and_voice_auth.py::VoiceAuthorizationAndEvidenceTests::test_v01_multilingual_explicit_decisions_and_negative_mixed_intent",
+      "expected_assertions": [
+        "Supported locale explicit approve/reject executed only against exact canonical terms read-back; deterministic, non-mixed meaning"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_VOICE_AUTH_AND_NATIVE_REVIEW_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "V01"
+    },
+    {
+      "obligation_id": "OBL_V02",
+      "title": "Non-executing rejection of mixed assent, negated approval, silence, crosstalk, TTS echo, unsupported language & consent decline",
+      "product_modules": [
+        "M02",
+        "M10"
+      ],
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G02",
+        "G07"
+      ],
+      "clauses": [
+        "D04",
+        "C06.1",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M02/M10)",
+      "required_env": "Disposable C1 API + PostgreSQL 16",
+      "adapter_dependency": "Voice decision classifier & challenge guard negative harness",
+      "test_ref": "verification/integration/history_voice_suite.py::assert_v02_voice_negative_phrase_and_noise_rejection;verification/integration/test_history_and_voice_auth.py::VoiceAuthorizationAndEvidenceTests::test_v02_hostile_phrases_noise_echo_and_consent_decline_controls",
+      "expected_assertions": [
+        "'Yes, but change price', 'Do not approve', bare ordinary yes, silence, crosstalk, echo & consent decline produce zero commercial approvals"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_VOICE_AUTH_ADAPTER_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "V02"
+    },
+    {
+      "obligation_id": "OBL_V03",
+      "title": "Short-lived proposal challenge binding (actor/session/CSRF/TTL<=90s/version/hash), replay protection, logout invalidation & manual/voice race",
+      "product_modules": [
+        "M10"
+      ],
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G07",
+        "G08"
+      ],
+      "clauses": [
+        "D04",
+        "C06.1",
+        "C07.1",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M10)",
+      "required_env": "Disposable C1 API + PostgreSQL 16 barrier threads",
+      "adapter_dependency": "PG16 challenge nonce & idempotency concurrency driver",
+      "test_ref": "verification/integration/history_voice_suite.py::assert_v03_challenge_binding_and_replay_guards;verification/integration/test_history_and_voice_auth.py::VoiceAuthorizationAndEvidenceTests::test_v03_v04_v05_v06_v07_challenge_bytea_bounds_failure_and_hardware_lifecycle",
+      "expected_assertions": [
+        "Reused challenge, changed terms, logout & manual/voice race serialize safely; duplicate key replays immutable outcome before STT"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_PG16_VOICE_ADAPTER_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "V03"
+    },
+    {
+      "obligation_id": "OBL_V04",
+      "title": "Consented consequential voice evidence persistence (PG BYTEA <=10s/1MiB, SHA-256, original/corrected transcripts, MediaRecorder MIME/codec)",
+      "product_modules": [
+        "M02",
+        "M03",
+        "M10"
+      ],
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G07",
+        "G11"
+      ],
+      "clauses": [
+        "D05",
+        "C05.1",
+        "C07.1",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M02/M03/M10)",
+      "required_env": "Disposable C1 API + PostgreSQL 16",
+      "adapter_dependency": "Voice evidence BYTEA persistence & GET /turns/{id}/authorization-evidence probe",
+      "test_ref": "verification/integration/history_voice_suite.py::assert_v04_evidence_bytea_and_mediarecorder_bounds;verification/integration/test_history_and_voice_auth.py::VoiceAuthorizationAndEvidenceTests::test_v03_v04_v05_v06_v07_challenge_bytea_bounds_failure_and_hardware_lifecycle",
+      "expected_assertions": [
+        "Consent recorded separately; original bytes+SHA-256 preserved immutable; oversize/truncated/bad MIME rejected; transcode copy temporary"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_EVIDENCE_ADAPTER_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "V04"
+    },
+    {
+      "obligation_id": "OBL_V05",
+      "title": "Evidence capture/persistence or DB failure fails closed on voice decision while keeping manual authorization available",
+      "product_modules": [
+        "M10"
+      ],
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G07",
+        "G09"
+      ],
+      "clauses": [
+        "D04",
+        "D05",
+        "C07.1",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M10)",
+      "required_env": "Disposable C1 API + PG16 fault-injection seam",
+      "adapter_dependency": "Evidence store DB failure fault-injection hook",
+      "test_ref": "verification/integration/history_voice_suite.py::assert_v05_evidence_failure_and_replay_recovery;verification/integration/test_history_and_voice_auth.py::VoiceAuthorizationAndEvidenceTests::test_v03_v04_v05_v06_v07_challenge_bytea_bounds_failure_and_hardware_lifecycle",
+      "expected_assertions": [
+        "Evidence save error aborts voice approval without partial stock/agreement change; manual ReviewDialog fallback succeeds"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_FAULT_SEAM_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "V05"
+    },
+    {
+      "obligation_id": "OBL_V06",
+      "title": "Simultaneous voice/manual approvals, changed terms during lock & lost-response reconciliation (single agreement, exact stock)",
+      "product_modules": [
+        "M10",
+        "M11"
+      ],
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G08",
+        "G09"
+      ],
+      "clauses": [
+        "D04",
+        "D07",
+        "C07.1",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M10/M11)",
+      "required_env": "Disposable C1 API + PostgreSQL 16 barrier threads",
+      "adapter_dependency": "Concurrent voice + manual decision & lost-response reconciliation seam",
+      "test_ref": "verification/integration/history_voice_suite.py::assert_v06_voice_concurrency_and_reconciliation;verification/integration/test_history_and_voice_auth.py::VoiceAuthorizationAndEvidenceTests::test_v03_v04_v05_v06_v07_challenge_bytea_bounds_failure_and_hardware_lifecycle",
+      "expected_assertions": [
+        "Concurrent voice vs manual/counter commits <=1 agreement, deducts stock once & reconciles UNKNOWN cleanly by action key"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_PG16_ADAPTER_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "V06"
+    },
+    {
+      "obligation_id": "OBL_V07",
+      "title": "Browser voice hardware lifecycle (mic denial, TTS stop before capture, zero background mic/overlap, account switch cleanup, real waveform)",
+      "product_modules": [
+        "M02",
+        "frontend"
+      ],
+      "layer": "BROWSER",
+      "gates": [
+        "G09",
+        "G10"
+      ],
+      "clauses": [
+        "D04",
+        "C06.1",
+        "C15.1",
+        "06_UI_UX"
+      ],
+      "risk": "P1",
+      "owner": "AntiGravity (toolkit) + Codex (C1 Frontend/M02)",
+      "required_env": "Playwright Chromium + C1 built Vite/FastAPI target",
+      "adapter_dependency": "C1 SelectorMap voice mic/TTS/ReviewDialog hooks",
+      "test_ref": "verification/integration/history_voice_suite.py::assert_v07_browser_audio_hardware_lifecycle;verification/integration/test_history_and_voice_auth.py::VoiceAuthorizationAndEvidenceTests::test_v03_v04_v05_v06_v07_challenge_bytea_bounds_failure_and_hardware_lifecycle",
+      "expected_assertions": [
+        "Mic denial & TTS fail keep manual workflow open; TTS stops before recording; logout/switch stops tracks; no fake waveform"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_BROWSER_TARGET_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "V07"
+    },
+    {
+      "obligation_id": "OBL_U01",
+      "title": "Responsive multi-profile layout & accessibility (360/390/768/1024/1440, 2 tiled profiles, 200% zoom, Telugu/Hindi typography, contrast, reduced motion)",
+      "product_modules": [
+        "frontend"
+      ],
+      "layer": "BROWSER",
+      "gates": [
+        "G10"
+      ],
+      "clauses": [
+        "D06",
+        "C12",
+        "C15.1",
+        "06_UI_UX"
+      ],
+      "risk": "P1",
+      "owner": "AntiGravity (toolkit) + Codex (C1 Frontend)",
+      "required_env": "Playwright Chromium + 2 isolated browser profiles",
+      "adapter_dependency": "C1 Vite/FastAPI UI routes + SelectorMap",
+      "test_ref": "verification/responsive/e2e_driver.py::assert_u01_responsive_multi_profile_and_a11y;verification/responsive/validator.py::evaluate_browser_results;verification/integration/test_browser_e2e.py::TwoRoleBrowserE2ETests::test_t16_u01_through_u05_frontend_and_ux_contracts",
+      "expected_assertions": [
+        "Zero horizontal overflow at 5 widths & 200% zoom, keyboard focus visible, native scripts unclipped, safe-area & reduced motion verified"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_BROWSER_TARGET_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "U01"
+    },
+    {
+      "obligation_id": "OBL_U02",
+      "title": "My Plan advisory intelligence without stock reservation or traditional checkout & separated partial consent vs independent offers",
+      "product_modules": [
+        "M07",
+        "frontend"
+      ],
+      "layer": "BROWSER",
+      "gates": [
+        "G05",
+        "G10"
+      ],
+      "clauses": [
+        "D06",
+        "D07",
+        "C08",
+        "C15.1",
+        "06_UI_UX"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M07/Frontend)",
+      "required_env": "Playwright Chromium + C1 Buyer UI",
+      "adapter_dependency": "Buyer My Plan DOM/API projection bindings",
+      "test_ref": "verification/responsive/e2e_driver.py::assert_u02_my_plan_advisory_and_review_dialog;verification/integration/test_browser_e2e.py::TwoRoleBrowserE2ETests::test_t16_u01_through_u05_frontend_and_ux_contracts",
+      "expected_assertions": [
+        "My Plan shows exact server totals, shortage/recovery without reserving stock; partial consent & offer submission remain distinct actions"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_BROWSER_TARGET_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "U02"
+    },
+    {
+      "obligation_id": "OBL_U03",
+      "title": "Orders page displays COMMITTED agreements only with identical buyer/seller receipts and separate private buyer progress",
+      "product_modules": [
+        "M11",
+        "frontend"
+      ],
+      "layer": "BROWSER",
+      "gates": [
+        "G08",
+        "G10"
+      ],
+      "clauses": [
+        "D06",
+        "D07",
+        "C06",
+        "C15.1",
+        "06_UI_UX"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M11/Frontend)",
+      "required_env": "Playwright Chromium + 2 isolated browser profiles",
+      "adapter_dependency": "Orders & canonical Receipt view bindings",
+      "test_ref": "verification/responsive/e2e_driver.py::assert_u03_orders_committed_receipts_only;verification/integration/test_browser_e2e.py::TwoRoleBrowserE2ETests::test_t16_u01_through_u05_frontend_and_ux_contracts",
+      "expected_assertions": [
+        "Pending/rejected/expired offers excluded from Orders; identical canonical terms for buyer & seller; no paid/delivery claims"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_BROWSER_TARGET_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "U03"
+    },
+    {
+      "obligation_id": "OBL_U04",
+      "title": "My History searchable/filterable owner-scoped timeline and evidence status without cross-role leakage",
+      "product_modules": [
+        "M03",
+        "M12",
+        "frontend"
+      ],
+      "layer": "BROWSER",
+      "gates": [
+        "G01",
+        "G10"
+      ],
+      "clauses": [
+        "D03",
+        "D06",
+        "C09.1",
+        "C15.1",
+        "06_UI_UX"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M03/M12/Frontend)",
+      "required_env": "Playwright Chromium + C1 UI",
+      "adapter_dependency": "My History & evidence status UI bindings",
+      "test_ref": "verification/responsive/e2e_driver.py::assert_u04_my_history_search_filter_and_privacy;verification/integration/test_browser_e2e.py::TwoRoleBrowserE2ETests::test_t16_u01_through_u05_frontend_and_ux_contracts",
+      "expected_assertions": [
+        "Filters/search/pagination work for owner; original & corrected transcripts distinct; optional delete & no cross-role cap/evidence leak"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_BROWSER_TARGET_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "U04"
+    },
+    {
+      "obligation_id": "OBL_U05",
+      "title": "Truthful live async states (pending/stale/expired/error/unknown/empty/committed) without FixtureBar or canned voice shortcuts",
+      "product_modules": [
+        "frontend"
+      ],
+      "layer": "BROWSER",
+      "gates": [
+        "G09",
+        "G10"
+      ],
+      "clauses": [
+        "D06",
+        "C12",
+        "C15.1",
+        "06_UI_UX"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 Frontend)",
+      "required_env": "Playwright Chromium + C1 production-like Vite build",
+      "adapter_dependency": "C1 production build DOM audit & state transitions",
+      "test_ref": "verification/responsive/e2e_driver.py::assert_u05_truthful_async_states_no_fixtures;verification/integration/test_browser_e2e.py::TwoRoleBrowserE2ETests::test_t16_u01_through_u05_frontend_and_ux_contracts",
+      "expected_assertions": [
+        "Zero FixtureBar/PIN-1234/canned Wishu replies in built UI; honest async & error states rendered via real API calls"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_BROWSER_TARGET_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "U05"
+    },
+    {
+      "obligation_id": "OBL_P01",
+      "title": "Google Cloud-only active dependency & config scan (zero AWS/Bedrock, Wispr, or prohibited external tracing in active runtime)",
+      "product_modules": [
+        "bootstrap",
+        "ops"
+      ],
+      "layer": "OPS_SECURITY_LOAD",
+      "gates": [
+        "G11"
+      ],
+      "clauses": [
+        "D02",
+        "C10",
+        "C14",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 Bootstrap)",
+      "required_env": "C1 candidate repository checkout",
+      "adapter_dependency": "--c1-repo-root dependency/config/adapter scan",
+      "test_ref": "verification/integration/ops_security_load_suite.py::assert_p01_google_only_dependencies;verification/integration/test_ops_resilience_load.py::OpsResilienceAndLoadTests::test_t15_p01_google_only_dependencies_and_p03_outage_resilience",
+      "expected_assertions": [
+        "Active pyproject/requirements/env/runtime contain zero boto3/bedrock/wispr/external-trace SDKs or active fallback code"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_REPO_CHECKOUT_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "P01"
+    },
+    {
+      "obligation_id": "OBL_P02",
+      "title": "Verified Google Gemini/STT/TTS capability, structured-output compatibility, thinking-param guard & real latency/error measurement",
+      "product_modules": [
+        "M02",
+        "M03"
+      ],
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G02",
+        "G09"
+      ],
+      "clauses": [
+        "D02",
+        "C10",
+        "C14",
+        "C15.1"
+      ],
+      "risk": "P1",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M02/M03)",
+      "required_env": "Authorized C1 target + GCP ADC credentials",
+      "adapter_dependency": "C1 provider preflight & /api/v1/admin/providers telemetry",
+      "test_ref": "verification/integration/wishu_provider_suite.py::assert_p02_google_provider_capability;verification/integration/test_wishu_and_providers.py::WishuAndProviderContractTests::test_wishu02_03_defaults_multi_commodity_and_provider_resilience",
+      "expected_assertions": [
+        "Exact tested model_id/region/SDK/structured schema recorded; thinking omitted if unsupported; <=2 bounded attempts; real p50/p95 measured"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_AUTHORIZED_GCP_PREFLIGHT_NOT_RUN",
+      "evidence_ref": "verification/acceptance/runner.py",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "P02"
+    },
+    {
+      "obligation_id": "OBL_P03",
+      "title": "Core structured commerce & market cache remain available during Google model/STT/TTS or network outages while DB fails closed",
+      "product_modules": [
+        "ops",
+        "M05",
+        "M07",
+        "M10",
+        "M11"
+      ],
+      "layer": "OPS_SECURITY_LOAD",
+      "gates": [
+        "G09",
+        "G11"
+      ],
+      "clauses": [
+        "D02",
+        "C10",
+        "C14",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 Ops/Core)",
+      "required_env": "Disposable local C1 + PG16 with network/AI fault injection",
+      "adapter_dependency": "AI outage vs DB outage fault-injection probe",
+      "test_ref": "verification/integration/ops_security_load_suite.py::assert_p03_core_resilience_under_ai_and_network_outage;verification/integration/test_ops_resilience_load.py::OpsResilienceAndLoadTests::test_t15_p01_google_only_dependencies_and_p03_outage_resilience",
+      "expected_assertions": [
+        "/health/ready returns 200 and manual publish/plan/approve succeed during AI outage; DB outage returns 503 with zero fake writes"
+      ],
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "C1_OUTAGE_SEAM_UNAVAILABLE",
+      "evidence_ref": "verification/acceptance/runner.py",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "P03"
+    }
+  ]
+}

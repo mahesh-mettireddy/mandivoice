@@ -1,0 +1,212 @@
+[
+  {
+    "check_id": "UI_01_FARMER_HOME",
+    "category": "farmer_home",
+    "title": "Farmer home screen renders produce, ask, opportunities, and primary Wishu trigger",
+    "viewports": ["mobile_small", "mobile_standard", "tablet", "desktop_compact", "desktop_wide"],
+    "acceptance_condition": "Light-mode Stitch baseline (#F2F5F3 bg, #FFFFFF cards, #0B6B4B primary), farmer-centric terms (Produce, Ask), no fabricated prices or client role switcher.",
+    "clauses": ["B12", "C12", "Stitch_UI_UX"],
+    "gate": "G10",
+    "execution_status": "NOT_RUN"
+  },
+  {
+    "check_id": "UI_02_BUYER_HOME",
+    "category": "buyer_home",
+    "title": "Buyer home screen renders goals, supply search, quotes, demand, and Wishu",
+    "viewports": ["mobile_small", "mobile_standard", "tablet", "desktop_compact", "desktop_wide"],
+    "acceptance_condition": "Buyer goals, private cap summary, and search/recovery controls render cleanly across mobile stacked cards and desktop workspace.",
+    "clauses": ["B12", "C12", "Stitch_UI_UX"],
+    "gate": "G10",
+    "execution_status": "NOT_RUN"
+  },
+  {
+    "check_id": "UI_03_WISHU_CONVERSATION",
+    "category": "wishu_conversation",
+    "title": "Wishu conversation panel/drawer preserves active task and streams truthful status",
+    "viewports": ["mobile_small", "mobile_standard", "tablet", "desktop_compact", "desktop_wide"],
+    "acceptance_condition": "Mobile bottom-sheet/full-width vs desktop collapsible side panel (344-360px); active task preserved on viewport resize; visible processing and Cancel control.",
+    "clauses": ["B12", "C09", "C12"],
+    "gate": "G10",
+    "execution_status": "NOT_RUN"
+  },
+  {
+    "check_id": "UI_04_LISTING_CREATE_REVIEW",
+    "category": "listing_creation_review",
+    "title": "Listing creation form and publication review card show exact chosen price and proceeds",
+    "viewports": ["mobile_small", "mobile_standard", "desktop_wide"],
+    "acceptance_condition": "Seller enters/edits ask price without forced market override; publication ReviewDialog displays exact qty, ask, total, and consequences.",
+    "clauses": ["C06", "C12", "G04"],
+    "gate": "G10",
+    "execution_status": "NOT_RUN"
+  },
+  {
+    "check_id": "UI_05_PROCUREMENT_RECOVERY",
+    "category": "procurement_recovery_cards",
+    "title": "Procurement plan and non-mutating recovery cards separate physical vs budget shortfall",
+    "viewports": ["mobile_standard", "tablet", "desktop_wide"],
+    "acceptance_condition": "Recovery alternatives are clearly non-additive, require explicit user choice, and use tabular numerals with explicit INR and kg units.",
+    "clauses": ["C08", "C12", "G05"],
+    "gate": "G10",
+    "execution_status": "NOT_RUN"
+  },
+  {
+    "check_id": "UI_06_APPROVAL_INTERFACE",
+    "category": "independent_approval_interface",
+    "title": "Common ReviewDialog enforces explicit Approve/Reject with disabled pending state",
+    "viewports": ["mobile_small", "mobile_standard", "desktop_wide"],
+    "acceptance_condition": "Displays action, qty, price, total, expiry, consequences, and shared info; Approve disables during flight; STALE/EXPIRED blocks action; Reject and Escape close never approve.",
+    "clauses": ["C06", "C12", "G07"],
+    "gate": "G10",
+    "execution_status": "NOT_RUN"
+  },
+  {
+    "check_id": "UI_07_LOCALIZED_RECEIPT",
+    "category": "localized_canonical_receipt",
+    "title": "Localized canonical receipt matches committed agreement for both parties",
+    "viewports": ["mobile_standard", "desktop_wide"],
+    "acceptance_condition": "Receipt renders only from authoritative COMMITTED agreement projection; identical terms for buyer and seller; zero invented delivery/payment claims.",
+    "clauses": ["C06", "C07", "C12", "G08"],
+    "gate": "G10",
+    "execution_status": "NOT_RUN"
+  },
+  {
+    "check_id": "UI_08_ACCOUNT_ISOLATION_SWITCH",
+    "category": "account_isolation_and_switch",
+    "title": "Sign-out and account switch purge client cache, drafts, audio, and pending state",
+    "viewports": ["mobile_standard", "desktop_wide"],
+    "acceptance_condition": "Switching accounts clears ephemeral state, query cache, audio buffers, and aborts active Wishu turns; zero private data in localStorage/sessionStorage.",
+    "clauses": ["C09", "C12", "G01"],
+    "gate": "G10",
+    "execution_status": "NOT_RUN"
+  },
+  {
+    "check_id": "UI_09_STRUCTURED_FALLBACK",
+    "category": "structured_fallback_voice_unavailable",
+    "title": "All commercial workflows work via typed/structured UI when voice or AI is disabled",
+    "viewports": ["mobile_small", "desktop_wide"],
+    "acceptance_condition": "Mic-only flows forbidden; typed input and normal structured forms call identical backend use cases when AI/STT/TTS providers fail.",
+    "clauses": ["B12", "C10", "C12", "G09"],
+    "gate": "G10",
+    "execution_status": "NOT_RUN"
+  },
+  {
+    "check_id": "UI_10_STATES_LOADING_EMPTY_STALE_ERROR",
+    "category": "loading_empty_stale_error_states",
+    "title": "Loading, empty marketplace, stale/expired proposal, and error states render honestly",
+    "viewports": ["mobile_standard", "desktop_wide"],
+    "acceptance_condition": "Empty marketplace states so without mock items; attention/stale states pair amber color with explicit text; errors redact private/stack details.",
+    "clauses": ["C03", "C12", "Stitch_UI_UX"],
+    "gate": "G10",
+    "execution_status": "NOT_RUN"
+  },
+  {
+    "check_id": "UI_11_NAVIGATION",
+    "category": "navigation",
+    "title": "Role-aware navigation adapts cleanly between mobile bottom nav and desktop sidebar",
+    "viewports": ["mobile_small", "mobile_standard", "tablet", "desktop_compact", "desktop_wide"],
+    "acceptance_condition": "Customer views never expose admin links; desktop sidebar (224px) and mobile bottom bar expose all role workflows without overlapping content.",
+    "clauses": ["B12", "C12", "Stitch_UI_UX"],
+    "gate": "G10",
+    "execution_status": "NOT_RUN"
+  },
+  {
+    "check_id": "UI_12_TEXT_OVERFLOW",
+    "category": "text_overflow",
+    "title": "Long commodity names, amounts, and localized labels wrap without clipping",
+    "viewports": ["mobile_small", "mobile_standard", "desktop_compact"],
+    "acceptance_condition": "No text truncation hides consequential numbers, prices, units, or approval consequences.",
+    "clauses": ["B12", "C12"],
+    "gate": "G10",
+    "execution_status": "NOT_RUN"
+  },
+  {
+    "check_id": "UI_13_HORIZONTAL_OVERFLOW",
+    "category": "horizontal_page_overflow",
+    "title": "Zero horizontal page overflow across all 5 viewport widths",
+    "viewports": ["mobile_small", "mobile_standard", "tablet", "desktop_compact", "desktop_wide"],
+    "acceptance_condition": "document.documentElement.scrollWidth <= window.innerWidth at 360, 390, 768, 1024, and 1440 px.",
+    "clauses": ["B12", "C12", "G10"],
+    "gate": "G10",
+    "execution_status": "NOT_RUN"
+  },
+  {
+    "check_id": "UI_14_TOUCH_TARGETS",
+    "category": "touch_targets",
+    "title": "Interactive controls meet >=44x44px and Wishu primary trigger >=56x56px",
+    "viewports": ["mobile_small", "mobile_standard", "tablet"],
+    "acceptance_condition": "All buttons, nav items, chips, and review actions have bounding box >=44x44px; primary Wishu voice trigger >=56x56px.",
+    "clauses": ["C12", "Stitch_UI_UX"],
+    "gate": "G10",
+    "execution_status": "NOT_RUN"
+  },
+  {
+    "check_id": "UI_15_KEYBOARD_INTERACTION",
+    "category": "keyboard_interaction",
+    "title": "Full keyboard navigation, modal focus trap, and Escape dismissal",
+    "viewports": ["desktop_compact", "desktop_wide"],
+    "acceptance_condition": "All controls reachable via Tab/Shift+Tab and activated via Enter/Space; ReviewDialog traps focus and Escape dismisses without approving.",
+    "clauses": ["C12"],
+    "gate": "G10",
+    "execution_status": "NOT_RUN"
+  },
+  {
+    "check_id": "UI_16_VISIBLE_FOCUS",
+    "category": "visible_focus",
+    "title": "Visible focus indicator on every interactive element",
+    "viewports": ["mobile_standard", "desktop_wide"],
+    "acceptance_condition": "Keyboard focus renders clear visible outline/ring (#0B6B4B focus token or high-contrast equivalent).",
+    "clauses": ["C12", "Stitch_UI_UX"],
+    "gate": "G10",
+    "execution_status": "NOT_RUN"
+  },
+  {
+    "check_id": "UI_17_READABLE_CONTRAST",
+    "category": "readable_contrast",
+    "title": "Text and controls meet WCAG AA contrast requirements on Stitch light-mode surfaces",
+    "viewports": ["mobile_small", "desktop_wide"],
+    "acceptance_condition": "Normal text >= 4.5:1 and large text/UI icons >= 3.0:1 across bg/surface/brand/sage/attention/error token pairs.",
+    "clauses": ["B12", "Stitch_UI_UX"],
+    "gate": "G10",
+    "execution_status": "NOT_RUN"
+  },
+  {
+    "check_id": "UI_18_SEMANTIC_LABELS",
+    "category": "semantic_labels",
+    "title": "Semantic landmarks, ARIA roles/labels, and plain non-jargon button copy",
+    "viewports": ["mobile_standard", "desktop_wide"],
+    "acceptance_condition": "Icon-only buttons have accessible names; landmarks (<main>, <nav>) present; buttons use outcome-specific labels rather than generic OK/Submit.",
+    "clauses": ["B12", "C12", "Stitch_UI_UX"],
+    "gate": "G10",
+    "execution_status": "NOT_RUN"
+  },
+  {
+    "check_id": "UI_19_MIC_PERMISSION_FEEDBACK",
+    "category": "microphone_permission_feedback",
+    "title": "Explicit microphone permission feedback and tap-to-record semantics",
+    "viewports": ["mobile_standard", "desktop_wide"],
+    "acceptance_condition": "No automatic background listening; denied/unavailable microphone displays clear status and keeps typed input immediately usable.",
+    "clauses": ["C10", "C12"],
+    "gate": "G10",
+    "execution_status": "NOT_RUN"
+  },
+  {
+    "check_id": "UI_20_LONG_LOCALIZED_TEXT",
+    "category": "long_localized_text",
+    "title": "Hindi Devanagari and Telugu native-script strings render without vertical glyph clipping",
+    "viewports": ["mobile_small", "mobile_standard", "desktop_wide"],
+    "acceptance_condition": "Telugu/Hindi native scripts use >=1.5-1.6 line-height, remain legible without overlapping controls, and render Indian digit grouping.",
+    "clauses": ["B12", "C12", "Stitch_UI_UX"],
+    "gate": "G10",
+    "execution_status": "NOT_RUN"
+  },
+  {
+    "check_id": "UI_21_FUNCTIONAL_TRANSITIONS",
+    "category": "functional_transitions",
+    "title": "Restrained functional transitions (100-200ms) honoring prefers-reduced-motion",
+    "viewports": ["mobile_standard", "desktop_wide"],
+    "acceptance_condition": "No decorative infinite loops or heavy backdrop-blur; reduced-motion preference disables non-essential animation.",
+    "clauses": ["Stitch_UI_UX"],
+    "gate": "G10",
+    "execution_status": "NOT_RUN"
+  }
+]

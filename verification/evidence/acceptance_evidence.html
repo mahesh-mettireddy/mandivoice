@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>MandiVoice Acceptance Evidence Report</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 2rem auto; max-width: 960px; color: #1b1f23; line-height: 1.5; padding: 0 1rem; }
+    h1, h2 { border-bottom: 1px solid #d0d7de; padding-bottom: 0.3rem; }
+    table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+    th, td { border: 1px solid #d0d7de; padding: 0.45rem 0.65rem; text-align: left; font-size: 0.92rem; }
+    th { background: #f6f8fa; }
+    code { background: #f6f8fa; padding: 0.1rem 0.3rem; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <h1>MandiVoice Acceptance Evidence Report</h1>
+  <p><strong>Tested revision:</strong> <code>45192d190ea7bda39432a2f380becc52ff0154ba</code> |
+     <strong>Branch:</strong> <code>test/v1-final-alignment</code> |
+     <strong>Complete Toolkit:</strong> <code>PASS</code> |
+     <strong>Declared Scope:</strong> <code>PASS</code> |
+     <strong>Overall C1 Acceptance:</strong> <code>NOT_RUN</code></p>
+
+  <h2>Evidence Domains</h2>
+  <table><thead><tr><th>Domain</th><th>Status</th></tr></thead><tbody><tr><td>standalone_verification_toolkit</td><td><strong>PASS</strong></td></tr>
+<tr><td>production_allocator_comparison</td><td><strong>NOT_RUN</strong></td></tr>
+<tr><td>integrated_postgresql_tests</td><td><strong>NOT_RUN</strong></td></tr>
+<tr><td>provider_feasibility_testing</td><td><strong>NOT_RUN</strong></td></tr>
+<tr><td>native_speaker_review</td><td><strong>NOT_RUN</strong></td></tr>
+<tr><td>real_browser_verification</td><td><strong>NOT_RUN</strong></td></tr>
+<tr><td>actual_deployment_verification</td><td><strong>NOT_RUN</strong></td></tr></tbody></table>
+
+  <h2>Modules (Implementation vs. Execution)</h2>
+  <table><thead><tr><th>Module</th><th>Implementation</th><th>Standalone Tests</th><th>External Integration</th></tr></thead><tbody><tr><td>oracle</td><td>BUILT</td><td>PASS</td><td>NOT_RUN</td></tr>
+<tr><td>voice</td><td>BUILT</td><td>PASS</td><td>NOT_RUN</td></tr>
+<tr><td>challenges</td><td>BUILT</td><td>PASS</td><td>NOT_RUN</td></tr>
+<tr><td>market</td><td>BUILT</td><td>PASS</td><td>NOT_RUN</td></tr>
+<tr><td>reporting</td><td>BUILT</td><td>PASS</td><td>NOT_RUN</td></tr>
+<tr><td>responsive</td><td>BUILT</td><td>PASS</td><td>NOT_RUN</td></tr></tbody></table>
+
+  <h2>Gate Traceability (G01–G11)</h2>
+  <table><thead><tr><th>Gate</th><th>Toolkit Modules</th><th>Standalone Status</th><th>C1 App Status</th></tr></thead><tbody><tr><td>G01</td><td>challenges, reporting</td><td>PASS</td><td>NOT_RUN</td></tr>
+<tr><td>G02</td><td>voice, challenges, reporting</td><td>PASS</td><td>NOT_RUN</td></tr>
+<tr><td>G03</td><td>challenges, market, reporting</td><td>PASS</td><td>NOT_RUN</td></tr>
+<tr><td>G04</td><td>challenges, reporting</td><td>PASS</td><td>NOT_RUN</td></tr>
+<tr><td>G05</td><td>oracle, challenges, reporting</td><td>PASS</td><td>NOT_RUN</td></tr>
+<tr><td>G06</td><td>challenges, reporting</td><td>PASS</td><td>NOT_RUN</td></tr>
+<tr><td>G07</td><td>challenges, reporting</td><td>PASS</td><td>NOT_RUN</td></tr>
+<tr><td>G08</td><td>challenges, reporting</td><td>PASS</td><td>NOT_RUN</td></tr>
+<tr><td>G09</td><td>challenges, reporting</td><td>PASS</td><td>NOT_RUN</td></tr>
+<tr><td>G10</td><td>challenges, reporting, responsive</td><td>PASS</td><td>NOT_RUN</td></tr>
+<tr><td>G11</td><td>challenges, reporting</td><td>PASS</td><td>NOT_RUN</td></tr></tbody></table>
+
+  <h2>Executed Commands</h2>
+  <table><thead><tr><th>Command</th><th>Exit Code</th></tr></thead><tbody><tr><td><code>python -m unittest discover -s verification/oracle -p test_*.py -v</code></td><td>0</td></tr>
+<tr><td><code>python -m unittest discover -s verification/voice -p test_*.py -v</code></td><td>0</td></tr>
+<tr><td><code>python -m unittest discover -s verification/challenges -p test_*.py -v</code></td><td>0</td></tr>
+<tr><td><code>python -m unittest discover -s verification/market -p test_*.py -v</code></td><td>0</td></tr>
+<tr><td><code>python -m unittest discover -s verification/reporting -p test_*.py -v</code></td><td>0</td></tr>
+<tr><td><code>python -m unittest discover -s verification/responsive -p test_*.py -v</code></td><td>0</td></tr></tbody></table>
+
+  <h2>Known Limitations</h2>
+  <ul><li>Standalone verification toolkit checks do NOT establish C1 application acceptance across G01-G11.</li>
+<li>Voice corpus fixtures are synthetic until fluent Hindi/Telugu native-speaker review is recorded.</li></ul>
+
+  <h2>Outstanding Blockers</h2>
+  <ul><li>None recorded</li></ul>
+</body>
+</html>

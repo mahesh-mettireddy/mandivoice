@@ -1,0 +1,80 @@
+{
+  "schema_version": "1.0",
+  "baseline_main_sha": "64d387ed8b92116ce3fd2c3b07bd819183c66bf4",
+  "original_round2_sha": "671cd4a123ef3f00619b7c7c76f0f1a387a3fd93",
+  "branch": "test/verification-toolkit",
+  "modules": {
+    "oracle": {
+      "module_id": "M1_ORACLE",
+      "name": "Independent Procurement Reference Oracle",
+      "priority": "P0",
+      "gates": ["G05"],
+      "clauses": ["C03", "C08", "C15"],
+      "implementation_status": "BUILT",
+      "standalone_test_status": "PASS",
+      "external_integration_status": "NOT_RUN",
+      "external_note": "Codex C1 production allocator comparison NOT RUN until C1 implementation is integrated.",
+      "module_status": "VERIFIED"
+    },
+    "voice": {
+      "module_id": "M2_VOICE",
+      "name": "Multilingual Extraction Verification",
+      "priority": "P0",
+      "gates": ["G02"],
+      "clauses": ["B16", "C09", "C15"],
+      "implementation_status": "BUILT",
+      "standalone_test_status": "PASS",
+      "external_integration_status": "NOT_RUN",
+      "external_note": "Google STT/TTS, Gemini Wishu extraction, and fluent native-speaker review remain NOT RUN.",
+      "module_status": "VERIFIED"
+    },
+    "challenges": {
+      "module_id": "M3_CHALLENGES",
+      "name": "Off-Script Mentor Challenge Suite",
+      "priority": "P0",
+      "gates": ["G01", "G02", "G03", "G04", "G05", "G06", "G07", "G08", "G09", "G10", "G11"],
+      "clauses": ["C03", "C06", "C07", "C08", "C09", "C10", "C11", "C13", "C15"],
+      "implementation_status": "BUILT",
+      "standalone_test_status": "PASS",
+      "external_integration_status": "NOT_RUN",
+      "external_note": "Live C1 application challenge execution and PostgreSQL 16 concurrency barrier tests remain NOT RUN.",
+      "module_status": "VERIFIED"
+    },
+    "market": {
+      "module_id": "M4_MARKET",
+      "name": "Market-Data Integrity Checker",
+      "priority": "P1",
+      "gates": ["G03"],
+      "clauses": ["C08"],
+      "implementation_status": "BUILT",
+      "standalone_test_status": "PASS",
+      "external_integration_status": "NOT_RUN",
+      "external_note": "Live AGMARKNET/api.dharun.dev network fetch and C1 M04 provider evaluation remain NOT RUN.",
+      "module_status": "VERIFIED"
+    },
+    "reporting": {
+      "module_id": "M5_REPORTING",
+      "name": "Acceptance Evidence & Reporting",
+      "priority": "P1",
+      "gates": ["G01", "G02", "G03", "G04", "G05", "G06", "G07", "G08", "G09", "G10", "G11"],
+      "clauses": ["B16", "C15"],
+      "implementation_status": "BUILT",
+      "standalone_test_status": "PASS",
+      "external_integration_status": "NOT_RUN",
+      "external_note": "Consolidation of live C1 PostgreSQL JUnit XML, Google provider benchmarks, and browser E2E remains NOT RUN.",
+      "module_status": "VERIFIED"
+    },
+    "responsive": {
+      "module_id": "M6_RESPONSIVE",
+      "name": "Responsive UI & Accessibility Verification",
+      "priority": "P2",
+      "gates": ["G10"],
+      "clauses": ["C13", "C15", "Stitch_UI_UX"],
+      "implementation_status": "BUILT",
+      "standalone_test_status": "PASS",
+      "external_integration_status": "NOT_RUN",
+      "external_note": "Live C1 browser verification remains NOT RUN until the integrated C1 frontend is available.",
+      "module_status": "VERIFIED"
+    }
+  }
+}
