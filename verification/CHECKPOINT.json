@@ -6,8 +6,9 @@
   "docs_freeze_revision": "V1.0 Final Freeze R2 (2026-12-12)",
   "docs_zip_sha256": "cd6a22ff5406a505cd6cd1b90ceae18fa3830a44c48339ff329d9d78b3bcf4ab",
   "source_handoff_manifest_sha256_verified": true,
-  "current_module": "T12_comp13_voice_authorization_boundaries",
+  "current_module": "T13_voice_authorization_and_evidence_v01_v07",
   "current_module_status": "VERIFIED",
+  "last_verified_remote_checkpoint": "1493a816220c8029ce1f1da498e934ec3c897529",
   "last_verified_remote_checkpoint": "8e388cafce7794533234d95321ae0bb90112168d",
   "completed_modules": [
     "oracle",

@@ -22,6 +22,7 @@ from verification.integration.c1_commercial_driver import C1CommercialDriver
 from verification.integration.commerce_market_suite import run_commerce_market_suite
 from verification.integration.config import TargetConfig, load_target_config_from_env
 from verification.integration.evidence import EXIT_BLOCKED, EXIT_FAIL, EXIT_PASS
+from verification.integration.history_voice_suite import run_history_voice_suite
 from verification.integration.ops_security_load_suite import run_ops_security_load_suite
 from verification.integration.pg_harness import Postgres16Harness
 from verification.integration.wishu_provider_suite import run_wishu_provider_suite
@@ -55,6 +56,7 @@ def run_full_acceptance(
         "c1_auth_privacy_api": run_auth_privacy_suite(cfg),
         "c1_commerce_and_market": run_commerce_market_suite(cfg),
         "c1_wishu_providers": run_wishu_provider_suite(cfg),
+        "c1_history_and_voice_auth": run_history_voice_suite(cfg),
         "c1_browser_e2e": run_two_role_browser_suite(cfg),
         "c1_ops_security_load": run_ops_security_load_suite(cfg, repo_root=c1_repo_root),
     }
