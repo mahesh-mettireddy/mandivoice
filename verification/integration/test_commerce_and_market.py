@@ -96,34 +96,69 @@ class CommerceAndMarketContractTests(unittest.TestCase):
         assert_recovery_and_buyer_expenses(
             goal_revision_before_preview=3,
             goal_revision_after_preview=3,
-            preview_payload={"extra_budget_for_full_paise": 10_000, "read_only": True},
+            preview_payload={"extra_budget_for_full_paise": 10_000, "read_only": True, "additional_budget_completes_goal": True},
             buyer_expense_comparison={"goods_cost_paise": 1_270_000, "total_with_additional_paise": None},
             goods_cost_paise=1_270_000,
             additional_costs_paise=None,
+            expected_extra_budget_for_full_paise=10_000,
         )
+        # Missing positive read_only=True, wrong ₹108 Fixture C delta, or claiming budget completes physical deficit MUST fail
         with self.assertRaises(CommerceContractViolation):
             assert_recovery_and_buyer_expenses(
                 goal_revision_before_preview=3,
-                goal_revision_after_preview=4,
-                preview_payload={"read_only": True},
-                buyer_expense_comparison={"goods_cost_paise": 1_270_000, "total_with_additional_paise": 1_270_000},
+                goal_revision_after_preview=3,
+                preview_payload={"extra_budget_for_full_paise": 10_000},  # omitted read_only!
+                buyer_expense_comparison={"goods_cost_paise": 1_270_000, "total_with_additional_paise": None},
                 goods_cost_paise=1_270_000,
                 additional_costs_paise=None,
+            )
+        with self.assertRaises(CommerceContractViolation):
+            assert_recovery_and_buyer_expenses(
+                goal_revision_before_preview=3,
+                goal_revision_after_preview=3,
+                preview_payload={"extra_budget_for_full_paise": 10_800, "read_only": True},
+                buyer_expense_comparison={"goods_cost_paise": 1_270_000, "total_with_additional_paise": None},
+                goods_cost_paise=1_270_000,
+                additional_costs_paise=None,
+                expected_extra_budget_for_full_paise=10_000,
+            )
+        with self.assertRaises(CommerceContractViolation):
+            assert_recovery_and_buyer_expenses(
+                goal_revision_before_preview=3,
+                goal_revision_after_preview=3,
+                preview_payload={"extra_budget_for_full_paise": 10_000, "read_only": True, "additional_budget_completes_goal": True},
+                buyer_expense_comparison={"goods_cost_paise": 898_500, "total_with_additional_paise": None},
+                goods_cost_paise=898_500,
+                additional_costs_paise=None,
+                physical_shortfall_kg=100,
+            )
+        with self.assertRaises(CommerceContractViolation):
+            assert_farmer_utility_and_publish_without_evidence(
+                qty_kg=100,
+                ask_rate_paise_per_kg=1000,
+                entered_expenses_paise=0,
+                comparison_response={"gross_paise": 100_000, "net_proceeds_paise": 100_000},
+                draft_version_before_reject=1,
+                draft_version_after_reject=1,
+                publish_status_when_market_unavailable=201,
+                listing_grade_info={"declared_grade": "A", "grade_verified": True},  # unverified claim!
             )
 
         assert_quotes_clone_and_demand_contracts(
             quote_plan_response={"selected_quote_ids": ["Q1"], "executable": False, "listing_ids": []},
             confirmed_quote_ids=["Q1"],
             unconfirmed_quote_ids=["Q2"],
-            cloned_goal_payload={"id": "G2", "cloned_from_id": "G1", "reused_consent_ids": []},
+            cloned_goal_payload={"id": "G2", "cloned_from_id": "G1", "reused_consent_ids": [], "committed_qty_kg": 0, "committed_paise": 0},
             original_goal_id="G1",
             public_demand_payload={"id": "D1", "qty_kg": 500, "status": "PUBLISHED"},
             private_canary="13999111",
             farmer_opportunities_payload=[{"id": "D1", "status": "PUBLISHED"}],
+            published_listing_ids=["L1"],
         )
+        # T04: Unknown quote ID even when confirmed_quote_ids is nonempty, duplicate quote IDs, or stale price inheritance in clone MUST fail!
         with self.assertRaises(CommerceContractViolation):
             assert_quotes_clone_and_demand_contracts(
-                quote_plan_response={"selected_quote_ids": ["Q2"], "executable": False},
+                quote_plan_response={"selected_quote_ids": ["UNKNOWN_Q99"], "executable": False},
                 confirmed_quote_ids=["Q1"],
                 unconfirmed_quote_ids=["Q2"],
                 cloned_goal_payload={"id": "G2", "cloned_from_id": "G1"},
@@ -132,9 +167,31 @@ class CommerceAndMarketContractTests(unittest.TestCase):
                 private_canary="13999111",
                 farmer_opportunities_payload=[],
             )
+        with self.assertRaises(CommerceContractViolation):
+            assert_quotes_clone_and_demand_contracts(
+                quote_plan_response={"selected_quote_ids": ["Q1", "Q1"], "executable": False},
+                confirmed_quote_ids=["Q1"],
+                unconfirmed_quote_ids=[],
+                cloned_goal_payload={"id": "G2", "cloned_from_id": "G1"},
+                original_goal_id="G1",
+                public_demand_payload={"id": "D1"},
+                private_canary="13999111",
+                farmer_opportunities_payload=[],
+            )
+        with self.assertRaises(CommerceContractViolation):
+            assert_quotes_clone_and_demand_contracts(
+                quote_plan_response={"selected_quote_ids": ["Q1"], "executable": False},
+                confirmed_quote_ids=["Q1"],
+                unconfirmed_quote_ids=[],
+                cloned_goal_payload={"id": "G2", "cloned_from_id": "G1", "stale_price_inherited": True},
+                original_goal_id="G1",
+                public_demand_payload={"id": "D1"},
+                private_canary="13999111",
+                farmer_opportunities_payload=[],
+            )
 
-        # Market < 3 historical observations -> must be UNAVAILABLE
-        sparse_rows = [
+        # T06: Valid single recent observation (<=3d) with full provenance + exact paise/kg check passes!
+        recent_rows = [
             {
                 "commodity": "Tomato",
                 "variety": "Local",
@@ -142,7 +199,7 @@ class CommerceAndMarketContractTests(unittest.TestCase):
                 "market": "Madanapalle",
                 "district": "Chittoor",
                 "state": "AP",
-                "date": "2026-11-25",
+                "date": "2026-12-10",
                 "min_price": 2400,
                 "modal_price": 2500,
                 "max_price": 2600,
@@ -151,14 +208,59 @@ class CommerceAndMarketContractTests(unittest.TestCase):
             }
         ]
         assert_market_application_contract(
-            market_ref_payload={"kind": "UNAVAILABLE"},
-            rows_for_reference_check=sparse_rows,
+            market_ref_payload={
+                "kind": "RECENT_CACHED",
+                "source": "AGMARKNET",
+                "source_ref": "snap_2026_12_10",
+                "commodity": "Tomato",
+                "geographic_scope": "LOCAL",
+                "unit": "INR_PER_QUINTAL",
+                "observed_on": "2026-12-10",
+                "retrieval_date": "2026-12-10",
+                "min_paise_per_kg": 2400,
+                "modal_paise_per_kg": 2500,
+                "max_paise_per_kg": 2600,
+                "median_modal_paise_per_kg": 2500,
+            },
+            rows_for_reference_check=recent_rows,
             commodity="Tomato",
+            variety="Local",
+            grade="A",
             reference_date=date(2026, 12, 12),
         )
+        # Future-dated, stale RECENT_CACHED (>3d), wrong median, or <3 historical observations MUST fail!
         with self.assertRaises(CommerceContractViolation):
             assert_market_application_contract(
-                market_ref_payload={"kind": "HISTORICAL", "source": "AGMARKNET", "geographic_scope": "DISTRICT", "unit": "INR_PER_QUINTAL", "sample_count": 2},
+                market_ref_payload={
+                    "kind": "RECENT_CACHED",
+                    "source": "AGMARKNET",
+                    "source_ref": "s1",
+                    "commodity": "Tomato",
+                    "geographic_scope": "LOCAL",
+                    "unit": "INR_PER_QUINTAL",
+                    "observed_on": "2026-12-15",  # future date!
+                    "retrieval_date": "2026-12-12",
+                },
+                reference_date=date(2026, 12, 12),
+            )
+        with self.assertRaises(CommerceContractViolation):
+            assert_market_application_contract(
+                market_ref_payload={
+                    "kind": "RECENT_CACHED",
+                    "source": "AGMARKNET",
+                    "source_ref": "s1",
+                    "commodity": "Tomato",
+                    "geographic_scope": "LOCAL",
+                    "unit": "INR_PER_QUINTAL",
+                    "observed_on": "2026-12-01",  # > 3d old!
+                    "retrieval_date": "2026-12-12",
+                },
+                reference_date=date(2026, 12, 12),
+            )
+        with self.assertRaises(CommerceContractViolation):
+            assert_market_application_contract(
+                market_ref_payload={"kind": "HISTORICAL", "source": "AGMARKNET", "source_ref": "s1", "commodity": "Tomato", "geographic_scope": "DISTRICT", "unit": "INR_PER_QUINTAL", "observed_on": "2026-11-25", "retrieval_date": "2026-11-26", "sample_count": 2},
+                reference_date=date(2026, 12, 12),
             )
 
 
