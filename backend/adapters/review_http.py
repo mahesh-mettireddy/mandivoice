@@ -34,7 +34,7 @@ def reconcile(p:Principal,result:review.Row,replay:bool) -> review.Row:
     return envelope
 
 @router.get("/proposals/{id}")
-def proposal(id:UUID,p:Principal=Depends(principal),u:Uow=Depends(snapshot)):
+def proposal(id:UUID,p:Principal=Depends(principal),u:Uow=Depends(snapshot, scope="function")):
     row = review.lookup(u,p,id)
     return review.view(row,review.effective(u,p,row,handlers))
 
@@ -65,7 +65,7 @@ def action(key:str,p:Principal=Depends(principal)):
 
 
 @router.get("/reviews/recent")
-def recent_reviews(p: Principal = Depends(principal), u: Uow = Depends(snapshot)) -> review.Row:
+def recent_reviews(p: Principal = Depends(principal), u: Uow = Depends(snapshot, scope="function")) -> review.Row:
     """Reload recovery references without exposing keys, challenges or recorded bytes."""
     rows = u.all(
         """SELECT id,action_kind AS action,updated_at,execution_outcome->>'status' AS outcome

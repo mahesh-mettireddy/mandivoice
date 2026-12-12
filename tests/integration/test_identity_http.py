@@ -337,3 +337,21 @@ def test_admin_operations_private_paging_and_provider_counts(context: Context) -
     assert set(first["items"][0])=={"id","request_id","route_kind","created_at","status","duration_ms"}
     assert c.get("seller/earnings").status_code==403
     assert c.get("history/timeline").status_code==403
+
+
+def test_commit_failure_precedes_success_response(context: Context, monkeypatch: pytest.MonkeyPatch) -> None:
+    from sqlalchemy.exc import SQLAlchemyError
+
+    c,u=context
+    who=c.post("auth/register",json=account(role="SELLER")).json()
+    def failing_commit():
+        with u.savepoint():
+            yield u
+            raise SQLAlchemyError("private transaction failure fixture")
+
+    monkeypatch.setitem(bootstrap.app.dependency_overrides,access.database,failing_commit)
+    response=c.post("seller/drafts",json={"qty_kg":33},headers={
+        "X-CSRF-Token":who["csrf"],"Idempotency-Key":uuid4().hex})
+    assert response.status_code==503
+    assert "private transaction" not in response.text
+    assert u.one("SELECT count(*) n FROM produce_drafts WHERE seller_id=:uid",uid=who["user_id"])=={"n":0}

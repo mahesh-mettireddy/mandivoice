@@ -30,7 +30,7 @@ def commodities(
     cursor: int = Query(0, ge=0, le=10000),
     limit: int = Query(100, ge=1, le=100),
     p: Principal = Depends(principal),
-    u: Uow = Depends(database),
+    u: Uow = Depends(database, scope="function"),
 ) -> reference.Record:
     return reference.catalogue(u, query, cursor, limit)
 
@@ -107,7 +107,7 @@ def draft(
     data: supply.DraftFields,
     key: str = Header(alias="Idempotency-Key"),
     p: Principal = Depends(principal),
-    u: Uow = Depends(database),
+    u: Uow = Depends(database, scope="function"),
 ) -> reference.Record:
     return once(u, p, key, "CREATE_DRAFT", data.model_dump(mode="json"), lambda: supply.draft(u, p, data))
 
@@ -117,21 +117,21 @@ def drafts(
     cursor: UUID | None = None,
     limit: int = Query(50, ge=1, le=100),
     p: Principal = Depends(principal),
-    u: Uow = Depends(database),
+    u: Uow = Depends(database, scope="function"),
 ) -> reference.Record:
     return supply.drafts(u, p, cursor, limit)
 
 
 @router.patch("/seller/drafts/{id}")
 def patch(
-    id: UUID, data: supply.DraftPatch, p: Principal = Depends(principal), u: Uow = Depends(database)
+    id: UUID, data: supply.DraftPatch, p: Principal = Depends(principal), u: Uow = Depends(database, scope="function")
 ) -> reference.Record:
     return supply.patch(u, p, id, data)
 
 
 @router.post("/seller/drafts/{id}/publication-review")
 def publish(
-    id: UUID, data: supply.Review, p: Principal = Depends(principal), u: Uow = Depends(snapshot)
+    id: UUID, data: supply.Review, p: Principal = Depends(principal), u: Uow = Depends(snapshot, scope="function")
 ) -> reference.Record:
     return supply.publish(u, p, id, data)
 
@@ -141,7 +141,7 @@ def owned(
     cursor: UUID | None = None,
     limit: int = Query(50, ge=1, le=100),
     p: Principal = Depends(principal),
-    u: Uow = Depends(database),
+    u: Uow = Depends(database, scope="function"),
 ) -> reference.Record:
     return supply.listings(u, p, True, cursor=cursor, limit=limit)
 
@@ -155,27 +155,27 @@ def search(
     cursor: UUID | None = None,
     limit: int = Query(50, ge=1, le=100),
     p: Principal = Depends(principal),
-    u: Uow = Depends(database),
+    u: Uow = Depends(database, scope="function"),
 ) -> reference.Record:
     return supply.listings(u, p, False, commodity_id, locality_id, variety_id, seller_id, cursor, limit)
 
 
 @router.post("/listings/{id}/close-review")
 def close(
-    id: UUID, data: supply.Review, p: Principal = Depends(principal), u: Uow = Depends(snapshot)
+    id: UUID, data: supply.Review, p: Principal = Depends(principal), u: Uow = Depends(snapshot, scope="function")
 ) -> reference.Record:
     return supply.change(u, p, id, data)
 
 
 @router.post("/listings/{id}/renew-review")
 def renew(
-    id: UUID, data: supply.Renew, p: Principal = Depends(principal), u: Uow = Depends(snapshot)
+    id: UUID, data: supply.Renew, p: Principal = Depends(principal), u: Uow = Depends(snapshot, scope="function")
 ) -> reference.Record:
     return supply.change(u, p, id, data, "RENEW_LISTING")
 
 
 @router.post("/listings/{id}/replace-review")
 def replace(
-    id: UUID, data: supply.Replace, p: Principal = Depends(principal), u: Uow = Depends(snapshot)
+    id: UUID, data: supply.Replace, p: Principal = Depends(principal), u: Uow = Depends(snapshot, scope="function")
 ) -> reference.Record:
     return supply.change(u, p, id, data, "REPLACE_LISTING")

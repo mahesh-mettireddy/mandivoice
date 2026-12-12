@@ -1,5 +1,9 @@
 # V1 candidate · recovered implementation baseline
 
+## S8 · A20 live transaction boundary counterexample
+
+Parent 87cbc3f. The first seven new independent commercial scenarios ran as uncommitted verification work against the clean 87cbc3f app and disposable PG16.16/007. COMP-04 failed on HTTP 404 creating the review immediately after its draft. The other six and schema passed on that diagnostic run. FastAPI request-scoped yield dependencies can acknowledge a write before transaction commit. A forced commit error reproduced “response already started”. Moved database and snapshot dependencies in all seven route modules to function scope. Regression tests now observe a sanitized 503 and no draft. Four PG HTTP checks passed and scoped mypy/Ruff passed. Elephant/Goldfish review covered adjacent write-then-read paths and rollback. Verification bindings remain local pending retest against this correction.
+
 ## S8 · A20 catalog, transport and schema binding
 
 Parent b90beac. D74/R08. Independent runner preflight verified disposable HTTP revision and PG16.16, then failed to parse psycopg's decoded JSON and missed a validated positive_rate domain. Corrected client Origin, CSRF and OpenAPI path, JSON handling, service binding and explicit required head 007. The catalog now resolves the column's validated domain and requires the exact positive bounds. Added a non-PK actor/time lookup index in 007 without altering the actor/key replay identity or deleting records. Disposable 006 → 007 catalog valid for 26 logical tables. Removing domain evidence fails. Nine harness and concurrency assertion controls passed including wrong column, table and zero lower bound. Independent commercial case producers remain to be wired.

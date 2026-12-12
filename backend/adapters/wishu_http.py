@@ -70,7 +70,7 @@ def capabilities(p: Principal = Depends(principal)) -> dict[str, Any]:
 
 @router.get("/wishu/tasks")
 def tasks(
-    cursor: UUID | None = None, p: Principal = Depends(principal), u: Uow = Depends(database)
+    cursor: UUID | None = None, p: Principal = Depends(principal), u: Uow = Depends(database, scope="function")
 ) -> dict[str, Any]:
     page = store.tasks(u, p, cursor)
     task = page["active_task"]
@@ -87,19 +87,19 @@ def tasks(
 
 @router.post("/wishu/tasks/{id}/resume")
 def resume(
-    id: UUID, task: Task, p: Principal = Depends(principal), u: Uow = Depends(database)
+    id: UUID, task: Task, p: Principal = Depends(principal), u: Uow = Depends(database, scope="function")
 ) -> dict[str, Any]:
     require(task.id == id, "NOT_FOUND", 404)
     return store.resume(u, p, task)
 
 
 @router.get("/wishu/turns/{id}")
-def get_turn(id: UUID, p: Principal = Depends(principal), u: Uow = Depends(database)) -> AgentTurnResult:
+def get_turn(id: UUID, p: Principal = Depends(principal), u: Uow = Depends(database, scope="function")) -> AgentTurnResult:
     return store.status(u, p, id)
 
 
 @router.post("/wishu/turns/{id}/cancel")
-def cancel(id: UUID, p: Principal = Depends(principal), u: Uow = Depends(database)) -> AgentTurnResult:
+def cancel(id: UUID, p: Principal = Depends(principal), u: Uow = Depends(database, scope="function")) -> AgentTurnResult:
     return store.status(u, p, id, True)
 
 
@@ -329,7 +329,7 @@ def history(
 
 
 @router.post("/wishu/history/{id}/resume")
-def resume_history(id: UUID, p: Principal = Depends(principal), u: Uow = Depends(database)):
+def resume_history(id: UUID, p: Principal = Depends(principal), u: Uow = Depends(database, scope="function")):
     return wishu_history.resume_history(u, p, id)
 
 

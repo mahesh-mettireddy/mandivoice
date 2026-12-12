@@ -85,7 +85,7 @@ def login(data: Credentials, request: Request, response: Response) -> Me:
 
 @router.post("/auth/logout")
 def logout(
-    request: Request, response: Response, p: Principal = Depends(principal), u: Uow = Depends(database)
+    request: Request, response: Response, p: Principal = Depends(principal), u: Uow = Depends(database, scope="function")
 ) -> dict[str, bool]:
     service.logout(Sessions(u), request.cookies[_COOKIE])
     response.delete_cookie(_COOKIE, httponly=True, secure=_secure(request), samesite="lax")
@@ -94,7 +94,7 @@ def logout(
 
 @router.get("/me", response_model_exclude_none=True)
 def me(
-    request: Request, response: Response, p: Principal = Depends(principal), u: Uow = Depends(database)
+    request: Request, response: Response, p: Principal = Depends(principal), u: Uow = Depends(database, scope="function")
 ) -> Me:
     response.headers["Cache-Control"] = "no-store"
     return _identity(u).profile(p, request.cookies[_COOKIE])
@@ -106,7 +106,7 @@ def edit(
     request: Request,
     response: Response,
     p: Principal = Depends(principal),
-    u: Uow = Depends(database),
+    u: Uow = Depends(database, scope="function"),
 ) -> Me:
     response.headers["Cache-Control"] = "no-store"
     return _identity(u).update_preferences(p, data, request.cookies[_COOKIE])
@@ -114,6 +114,6 @@ def edit(
 
 @router.get("/localities")
 def localities(
-    pin: Pin, cursor: UUID | None = None, p: Principal = Depends(principal), u: Uow = Depends(database)
+    pin: Pin, cursor: UUID | None = None, p: Principal = Depends(principal), u: Uow = Depends(database, scope="function")
 ) -> Localities:
     return Directory(u).lookup(pin, cursor)
