@@ -8,6 +8,7 @@ import re
 
 from pydantic import BaseModel
 
+from authorization.spoken import assert_challenge
 from shared.core import Fault, Principal, Uow, canonical, digest, require
 
 Row = dict[str, Any]
@@ -102,8 +103,13 @@ def once(u: Uow,p: Principal,key: str,action: str,request: Row,fn: Callable[[],A
     _record(u,p,key,result)
     return dict(result)
 
-def decide(u: Uow,p: Principal,id: UUID,key: str,decision: str,h: str,handlers: HandlerMap) -> tuple[Row,bool]:
-    prior=_claim(u,p,key,"DECIDE",{"proposal":id,"decision":decision,"expected_hash":h})
+def decide(u: Uow,p: Principal,id: UUID,key: str,decision: str,h: str,handlers: HandlerMap,
+           *, voice_attempt: UUID | None = None) -> tuple[Row,bool]:
+    require(decision in ("APPROVE", "REJECT"), "INVALID_DECISION")
+    request = {"proposal":id,"decision":decision,"expected_hash":h}
+    if voice_attempt is not None:
+        request.update(voice_attempt=voice_attempt, session=p.session_id)
+    prior=_claim(u,p,key,"DECIDE",request)
     if prior is not None:
         return prior,True
     row=lookup(u,p,id)
@@ -115,6 +121,11 @@ def decide(u: Uow,p: Principal,id: UUID,key: str,decision: str,h: str,handlers: 
             if row["state"]=="PENDING" and decision=="APPROVE" and handler is not None:
                 handler.lock(u,p,row)
             row=lookup(u,p,id,locked=True)
+            if voice_attempt is not None:
+                binding = row["voice_review"] or {}
+                assert_challenge(binding, p, "CAPTURED", u.now(), h)
+                require(binding.get("attempt")==str(voice_attempt) and row["state"]=="PENDING",
+                        "VOICE_CHALLENGE_INACTIVE", 409)
             if row["execution_outcome"] is not None:
                 outcome=dict(row["execution_outcome"])
                 _record(u,p,key,outcome)
@@ -125,20 +136,21 @@ def decide(u: Uow,p: Principal,id: UUID,key: str,decision: str,h: str,handlers: 
             elif row["expires_at"]<=u.now():
                 outcome={"status":"EXPIRED"}
                 state="EXPIRED"
-            elif decision=="REJECT":
-                outcome={"status":"REJECTED"}
-                state="REJECTED"
             else:
-                require(handler is not None and effective(u,p,row,handlers)=="PENDING","STALE",409)
-                assert handler is not None
                 require(u.one("""SELECT s.id FROM sessions s JOIN users a ON a.id=s.user_id
                             WHERE s.id=:id AND s.user_id=:actor AND s.revoked_at IS NULL
                             AND s.expires_at>clock_timestamp() AND a.enabled AND a.role=:role""",
                             id=p.session_id,actor=p.user_id,role=p.role),"UNAUTHORIZED",401)
-                outcome=handler.execute(u,p,row)
-                state="EXECUTED"
+                if decision=="REJECT":
+                    outcome={"status":"REJECTED"}
+                    state="REJECTED"
+                else:
+                    require(handler is not None and effective(u,p,row,handlers)=="PENDING","STALE",409)
+                    assert handler is not None
+                    outcome=handler.execute(u,p,row)
+                    state="EXECUTED"
     except Fault as problem:
-        if problem.status not in (404,409,422):
+        if problem.code == "VOICE_CHALLENGE_INACTIVE" or problem.status not in (404,409,422):
             raise
         row=lookup(u,p,id,locked=True)
         if row["execution_outcome"] is not None:
@@ -149,7 +161,8 @@ def decide(u: Uow,p: Principal,id: UUID,key: str,decision: str,h: str,handlers: 
         state="STALE"
     if row["offer_id"] is not None:
         outcome.setdefault("offer_id",row["offer_id"])
-    u.run("""UPDATE proposals SET state=:state,execution_outcome=CAST(:body AS jsonb),updated_at=clock_timestamp()
+    u.run("""UPDATE proposals SET state=:state,execution_outcome=CAST(:body AS jsonb),voice_review=NULL,
+             updated_at=clock_timestamp()
              WHERE id=:id""",id=id,state=state,body=canonical(outcome))
     _record(u,p,key,outcome)
     return outcome,False

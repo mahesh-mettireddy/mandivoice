@@ -77,11 +77,14 @@ export function Voice({me,close}:{me:Me;close:()=>void}){
  }
  useEffect(()=>{
   active.current=true
-  function hidden(){if(document.hidden){recorder.discard();stopSpeech()}}
+  function stopAudio(){recorder.discard();stopSpeech()}
+  function hidden(){if(document.hidden)stopAudio()}
   document.addEventListener('visibilitychange',hidden)
+  window.addEventListener('review-voice-active',stopAudio)
   return ()=>{
    active.current=false
    document.removeEventListener('visibilitychange',hidden)
+   window.removeEventListener('review-voice-active',stopAudio)
    cancelTurn()
    stopSpeech()
   }

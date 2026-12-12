@@ -2,6 +2,7 @@ import {useT} from '../i18n'
 import {useRef,useState} from 'react'
 import {Failure,key,request,useAction,useQuery} from '../api'
 import {date,Dialog,ErrorBox,kg,Loading,money} from '../components/ui'
+import {RecordedReview} from './RecordedReview'
 
 export type Data = Record<string, any>
 export type Review = {id:string;action:string;canonical_display:Data;hash:string;expires_at:string;state:string;consequences:string}
@@ -56,6 +57,7 @@ export function ReviewDialog({initial,close,done}:{initial:Review;close:()=>void
    {view.action==='APPROVE_OFFER'&&<p>Both parties must approve the current terms before an agreement is recorded.</p>}</>}
   <ErrorBox error={task.error}/>
   {uncertain&&<button disabled={task.busy} onClick={()=>void task.run(reconcile)}>Check recorded outcome</button>}
+  {view?.state==='PENDING'&&!expired&&<RecordedReview key={view.hash} view={view} done={done} manualBusy={task.busy}/>}
   {view?.state==='PENDING'&&!expired&&<div className="row"><button className="primary" disabled={task.busy||attempt.current?.decision==='REJECT'} onClick={()=>decide('APPROVE')}>{partial?t('Allow independent offer','स्वतंत्र प्रस्ताव की अनुमति दें','వేరే ఆఫర్‌కు అనుమతించు'):t('Approve reviewed terms','जाँची गई शर्तें स्वीकार करें','పరిశీలించిన షరతులు ఆమోదించండి')}</button>
    <button disabled={task.busy||attempt.current?.decision==='APPROVE'} onClick={()=>decide('REJECT')}>{partial?t('Decline — keep plan','अस्वीकार करें, योजना रखें','తిరస్కరించి ప్రణాళిక ఉంచండి'):t('Reject','अस्वीकार करें','తిరస్కరించు')}</button></div>}
  </Dialog>

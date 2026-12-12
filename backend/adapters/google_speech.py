@@ -5,6 +5,7 @@ import base64
 import importlib.util
 import json
 import logging
+import math
 import os
 import re
 from dataclasses import dataclass
@@ -105,10 +106,15 @@ class GoogleSTT:
         )
         try:
             chunks = []
+            confidences = []
+            languages = []
             for item in result.get("results", []):
                 alternatives = item.get("alternatives", [])
                 if alternatives:
-                    chunks.append(alternatives[0]["transcript"])
+                    top = alternatives[0]
+                    chunks.append(top["transcript"])
+                    confidences.append(top.get("confidence"))
+                    languages.append(item.get("languageCode"))
             raw = " ".join(chunks)
         except (AttributeError, TypeError, KeyError) as exc:
             raise ProviderError("INVALID_SCHEMA") from exc
@@ -117,10 +123,15 @@ class GoogleSTT:
         return TranscriptResult(
             text=raw.strip(),
             raw_text=raw,
-            locale=LOCALES[locale],
+            locale=languages[0] if len(languages) == 1 and languages[0] == LOCALES[locale] else None,
             provider="GOOGLE_STT_V2",
             model=self.model,
             mode="RECOGNIZED",
+            confidence=(
+                float(confidences[0])
+                if len(confidences) == 1 and type(confidences[0]) in (float, int)
+                and math.isfinite(confidences[0]) and 0 <= confidences[0] <= 1 else None
+            ),
         )
 
 

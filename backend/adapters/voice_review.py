@@ -1,0 +1,300 @@
+"""Consent, short-lived challenges and private decision evidence for the review dialog."""
+
+import os
+from datetime import timedelta
+from hashlib import sha256
+from hmac import compare_digest
+from secrets import token_urlsafe
+from time import monotonic
+from typing import Annotated
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, Header, Request, Response
+from pydantic import Field, StrictBool
+from starlette.concurrency import run_in_threadpool
+
+from adapters.access import Sql, engine, principal
+from adapters.audio_codec import CONFIRMATION_BYTES, recognition_wav
+from adapters.google_speech import LOCALES
+from adapters.review_http import handlers, reconcile
+from adapters.wishu_http import gateway
+from adapters.wishu_store import session
+from authorization import review
+from authorization.spoken import PHRASES, assert_challenge, classify
+from intelligence.contracts import AudioInput, CanonicalSpeech, ProviderError, TranscriptResult
+from shared.core import Body, Fault, Principal, Uow, canonical, digest, require
+
+router = APIRouter(tags=["Recorded review"])
+SHASum = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
+class Readback(Body):
+    expected_hash: SHASum
+
+
+class Consent(Readback):
+    consent_to_record: StrictBool
+
+
+def available(u: Uow, p: Principal) -> bool:
+    # English read-back is gated until confidence, recording, and actual locale support are verified.
+    profile = u.one("SELECT language FROM profiles WHERE user_id=:actor", actor=p.user_id)
+    return bool(
+        p.role in {"BUYER", "SELLER"} and profile and profile["language"] == "en"
+        and "en" in os.getenv("REVIEW_VOICE_VERIFIED_LOCALES", "").split(",")
+        and "en" in getattr(gateway.speaker, "voices", {})
+        and any("en" in getattr(listener, "locales", ()) for listener in gateway.listeners)
+    )
+
+
+def pending(u: Uow, p: Principal, id: UUID, expected: str, *, locked: bool = False) -> review.Row:
+    session(u, p)
+    row = review.lookup(u, p, id, locked=locked)
+    require(row["payload_hash"] == expected and review.effective(u, p, row, handlers) == "PENDING",
+            "REVIEW_CHANGED", 409)
+    return row
+
+
+def write_binding(u: Uow, id: UUID, value: review.Row) -> None:
+    u.run("UPDATE proposals SET voice_review=CAST(:value AS jsonb) WHERE id=:id", id=id, value=canonical(value))
+
+
+@router.get("/proposals/{id}/voice")
+def capabilities(id: UUID, p: Principal = Depends(principal)) -> dict[str, bool]:
+    with engine.begin() as conn:
+        u = Sql(conn)
+        review.lookup(u, p, id)
+        return {"available": available(u, p)}
+
+
+def speech_text(row: review.Row) -> str:
+    def speak(label: str, value: object) -> str:
+        key = label.replace("_", " ")
+        if isinstance(value, dict):
+            return f"{key}. " + ". ".join(speak(k, v) for k, v in value.items() if not k.endswith(("_id", "_hash")))
+        if isinstance(value, int) and not isinstance(value, bool) and "paise" in label:
+            unit = " per kilogram" if label.endswith("_kg") else ""
+            return f"{key} {value // 100} rupees and {value % 100} paise{unit}"
+        return f"{key} {value}"
+
+    terms = ". ".join(
+        speak(k, v) for k, v in row["canonical_payload"].items() if v is not None and not k.endswith(("_id", "_hash"))
+    )
+    action = row["action_kind"].lower().replace("_", " ")
+    if row["action_kind"] == "PARTIAL_CONSENT":
+        consequence = "Consent allows this independent purchase. The offer and any agreement need separate approval."
+    elif row["action_kind"] == "APPROVE_OFFER":
+        consequence = "An agreement is recorded when both parties approve the current terms and stock is available."
+    elif row["action_kind"] in {"SUBMIT_OFFER", "COUNTER_OFFER"}:
+        consequence = "The other party sees the proposed terms. Both parties still need to approve."
+    else:
+        consequence = f"Approval lets MandiVoice {action} using these exact terms."
+    return f"Review {action}. {terms}. {consequence} After consenting to recording, say yes I approve or no I reject."
+
+
+def readback_state(p: Principal, id: UUID, h: str, *, read: bool) -> str:
+    with engine.begin() as conn:
+        u = Sql(conn)
+        require(available(u, p), "VOICE_UNAVAILABLE", 503)
+        row = pending(u, p, id, h, locked=not read)
+        binding = row["voice_review"] or {}
+        # A new readback may supersede an unsubmitted challenge. A recording already being interpreted must finish or expire.
+        now = u.now()
+        require(binding.get("phase") != "CAPTURED" or binding["expires"] <= now.isoformat(), "VOICE_CAPTURE_PENDING", 409)
+        if read:
+            return speech_text(row)
+        write_binding(u, id, {"phase": "READBACK", "hash": h, "session": p.session_id,
+                              "expires": min(row["expires_at"], now + timedelta(minutes=3))})
+        return ""
+
+
+@router.post("/proposals/{id}/voice/readback")
+async def readback(id: UUID, data: Readback, p: Principal = Depends(principal)) -> Response:
+    text = await run_in_threadpool(readback_state, p, id, data.expected_hash, read=True)
+    require(len(text) <= 2000, "VOICE_READBACK_TOO_LONG", 422)
+    speaker = gateway.speaker
+    require(speaker is not None, "VOICE_UNAVAILABLE", 503)
+    assert speaker is not None
+    o = monotonic() + 10
+    try:
+        content = await gateway.call((speaker,), lambda provider: provider.synthesize(CanonicalSpeech(text=text), "en", o), o)
+    except ProviderError as problem:
+        raise Fault("VOICE_UNAVAILABLE", 503) from problem
+    await run_in_threadpool(readback_state, p, id, data.expected_hash, read=False)
+    return Response(content=content, media_type="audio/mpeg")
+
+
+@router.post("/proposals/{id}/voice/challenge")
+def challenge(id: UUID, data: Consent, p: Principal = Depends(principal)) -> review.Row:
+    require(data.consent_to_record, "VOICE_CONSENT_REQUIRED")
+    nonce = token_urlsafe(32)
+    with engine.begin() as conn:
+        u = Sql(conn)
+        require(available(u, p), "VOICE_UNAVAILABLE", 503)
+        row = pending(u, p, id, data.expected_hash, locked=True)
+        now = u.now()
+        assert_challenge(row["voice_review"] or {}, p, "READBACK", now, data.expected_hash)
+        expiry = min(row["expires_at"], now + timedelta(seconds=90))
+        write_binding(u, id, {"phase": "ISSUED", "hash": row["payload_hash"], "session": p.session_id,
+                              "expires": expiry, "consent_at": now, "nonce": digest(nonce)})
+    return {"nonce": nonce, "expires_at": expiry, "phrases": PHRASES["en"]}
+
+
+def capture(p: Principal, id: UUID, key: str, nonce: str, audio: AudioInput) -> tuple[UUID, bool, review.Row | None]:
+    fingerprint = sha256(audio.data).hexdigest()
+    request_hash = recording_hash(id, nonce, audio.mime, fingerprint)
+    # Create the owner conversation independently of the proposal lock.
+    with engine.begin() as conn:
+        u = Sql(conn)
+        session(u, p)
+        require(available(u, p), "VOICE_UNAVAILABLE", 503)
+        review.lookup(u, p, id)
+        u.run("INSERT INTO conversations(user_id) VALUES(:owner) ON CONFLICT DO NOTHING", owner=p.user_id)
+    with engine.begin() as conn:
+        u = Sql(conn)
+        session(u, p)
+        row = review.lookup(u, p, id, locked=True)
+        prior = exact_replay(u, p, key, request_hash)
+        if prior:
+            return prior["id"], False, prior["safe_result"]
+        now = u.now()
+        binding = row["voice_review"] or {}
+        assert_challenge(binding, p, "ISSUED", now, row["payload_hash"])
+        require(compare_digest(binding["nonce"], digest(nonce)), "VOICE_CHALLENGE_INACTIVE", 409)
+        require(review.effective(u, p, row, handlers) == "PENDING", "REVIEW_CHANGED", 409)
+        attempt = uuid4()
+        duplicate = u.one("""SELECT 1 FROM turns WHERE actor_id=:actor AND voice_sha256=:sha LIMIT 1""",
+                          actor=p.user_id, sha=fingerprint)
+        metadata = {"locale": "en", "proposal_id": id, "review": review.view(row, "PENDING"),
+                    "consent_at": binding["consent_at"], "challenge_sha256": binding["nonce"],
+                    "captured_at": now, "length": len(audio.data), "duplicate_audio": duplicate is not None}
+        written = u.run(
+            """INSERT INTO turns(id,conversation_id,actor_id,client_turn_id,generation,request_hash,target_kind,
+               target_id,status,expires_at,prompt_version,modality,locale,voice_audio,voice_sha256,voice_mime,
+               voice_session_id,voice_action_key,voice_metadata,voice_expires_at)
+               SELECT :id,id,:actor,:id,generation,:request,'PROPOSAL',:proposal,'RUNNING',:expires,
+                      'recorded-review-v1','VOICE_DECISION','en',:audio,:sha,:mime,:session,:key,CAST(:metadata AS jsonb),
+                      :retention FROM conversations WHERE user_id=:actor""",
+            id=attempt, actor=p.user_id, request=request_hash, proposal=id, expires=now + timedelta(days=30),
+            audio=audio.data, sha=fingerprint, mime=audio.mime, session=p.session_id, key=key,
+            metadata=canonical(metadata), retention=now + timedelta(days=30),
+        )
+        require(written == 1, "VOICE_EVIDENCE_UNAVAILABLE", 503)
+        write_binding(u, id, {**binding, "phase": "CAPTURED", "attempt": attempt})
+    return attempt, True, {"duplicate": True} if duplicate else None
+
+
+def recording_hash(id: UUID, nonce: str, mime: str, fingerprint: str) -> str:
+    return digest({"id": id, "audio": fingerprint, "nonce": nonce, "mime": mime})
+
+
+def exact_replay(u: Uow, p: Principal, key: str, request_hash: str) -> review.Row | None:
+    prior = u.one("""SELECT id,request_hash,status,safe_result,voice_session_id FROM turns
+                    WHERE actor_id=:actor AND voice_action_key=:key""", actor=p.user_id, key=key)
+    if prior is not None:
+        require(prior["voice_session_id"] == p.session_id and prior["request_hash"] == request_hash,
+                "IDEMPOTENCY_MISMATCH", 409)
+    return prior
+
+
+def check_recording(p: Principal, id: UUID, key: str, nonce: str, audio: AudioInput) -> review.Row | None:
+    with engine.begin() as conn:
+        u = Sql(conn)
+        session(u, p)
+        proposal = review.lookup(u, p, id)
+        prior = exact_replay(u, p, key, recording_hash(id, nonce, audio.mime, sha256(audio.data).hexdigest()))
+        if prior is not None:
+            return prior["safe_result"] or {"status": "VOICE_CAPTURE_PENDING"}
+        require(available(u, p), "VOICE_UNAVAILABLE", 503)
+        binding = proposal["voice_review"] or {}
+        assert_challenge(binding, p, "ISSUED", u.now(), proposal["payload_hash"])
+        require(compare_digest(binding["nonce"], digest(nonce)), "VOICE_CHALLENGE_INACTIVE", 409)
+    return None
+
+
+def finalize(p: Principal, id: UUID, attempt: UUID, key: str, recognized: TranscriptResult | None,
+             reason: str | None) -> review.Row:
+    decision = None
+    normalized = None
+    recorded: review.Row = {"status": "VOICE_UNCLEAR"}
+    with engine.begin() as conn:
+        u = Sql(conn)
+        proposal = review.lookup(u, p, id)
+        if recognized is not None:
+            decision, normalized = classify(recognized.raw_text or "", "en", recognized.confidence)
+        if decision is not None and reason is None:
+            try:
+                with u.savepoint():
+                    recorded, _ = review.decide(u, p, id, key, decision, proposal["payload_hash"], handlers,
+                                                voice_attempt=attempt)
+            except Fault as problem:
+                if problem.status not in (401, 409):
+                    raise
+                recorded = {"status": problem.code}
+        elif reason:
+            recorded = {"status": reason}
+        # An old attempt cannot erase a newer binding or change a terminal proposal.
+        u.run("""UPDATE proposals SET voice_review=NULL WHERE id=:id AND state='PENDING'
+                 AND execution_outcome IS NULL AND voice_review->>'attempt'=:attempt""", id=id, attempt=str(attempt))
+        meta = {"decision": decision, "finished_at": u.now(), "normalized": normalized,
+                "transcript_origin": recognized.mode if recognized else None,
+                "provider": recognized.provider if recognized else None,
+                "model": recognized.model if recognized else None,
+                "confidence": recognized.confidence if recognized else None}
+        updated = u.run("""UPDATE turns SET safe_result=CAST(:result AS jsonb),status='COMPLETED',provider_transcript=:text,
+                 voice_metadata=voice_metadata || CAST(:meta AS jsonb) WHERE id=:attempt AND status='RUNNING'""",
+              attempt=attempt, result=canonical(recorded), text=recognized.raw_text if recognized else None,
+              meta=canonical(meta))
+        require(updated == 1, "VOICE_EVIDENCE_UNAVAILABLE", 503)
+    return reconcile(p, recorded, False)
+
+
+@router.post("/proposals/{id}/voice/recording")
+async def recording(
+    id: UUID, req: Request, key: Annotated[str, Header(alias="Idempotency-Key", pattern=r"^[A-Za-z0-9_-]{16,128}$")],
+    nonce: Annotated[str, Header(alias="X-Voice-Challenge", pattern=r"^[A-Za-z0-9_-]{43}$")],
+    p: Principal = Depends(principal),
+) -> review.Row:
+    chunks = bytearray()
+    async for block in req.stream():
+        require(len(chunks) + len(block) <= CONFIRMATION_BYTES, "INVALID_SIZE", 413)
+        chunks.extend(block)
+    audio = AudioInput(data=bytes(chunks), mime=req.headers.get("content-type", "").split(";", 1)[0])
+    replay = await run_in_threadpool(check_recording, p, id, key, nonce, audio)
+    if replay is not None:
+        return await run_in_threadpool(reconcile, p, replay, True)
+    deadline = monotonic() + 15
+    try:
+        wav = await recognition_wav(audio, deadline, confirmation=True)
+    except ProviderError as problem:
+        raise Fault("INVALID_CONFIRMATION_AUDIO", 422) from problem
+    attempt, new, prior = await run_in_threadpool(capture, p, id, key, nonce, audio)
+    if not new:
+        return await run_in_threadpool(reconcile, p, prior or {"status": "VOICE_CAPTURE_PENDING"}, True)
+    result = None
+    reason = "VOICE_DUPLICATE_AUDIO" if prior else None
+    if not reason:
+        try:
+            result = await gateway.call(gateway.listeners,
+                                        lambda listener: listener.transcribe(AudioInput(data=wav, mime="audio/wav"), "en", deadline),
+                                        deadline)
+            if result.locale != LOCALES["en"] or result.mode != "RECOGNIZED":
+                reason = "VOICE_UNCLEAR"
+        except ProviderError:
+            reason = "VOICE_TRANSCRIPTION_UNAVAILABLE"
+    return await run_in_threadpool(finalize, p, id, attempt, key, result, reason)
+
+
+@router.get("/voice/evidence/{id}")
+def evidence(id: UUID, p: Principal = Depends(principal)) -> Response:
+    with engine.begin() as conn:
+        u = Sql(conn)
+        session(u, p)
+        row = u.one("""SELECT voice_audio,voice_mime,voice_sha256 FROM turns WHERE id=:id AND actor_id=:owner
+                        AND modality='VOICE_DECISION' AND voice_expires_at>clock_timestamp()""", id=id, owner=p.user_id)
+        require(row is not None and row["voice_audio"] is not None, "NOT_FOUND", 404)
+        assert row is not None
+        data = bytes(row["voice_audio"])
+        require(sha256(data).hexdigest() == row["voice_sha256"], "EVIDENCE_INTEGRITY", 503)
+        review.event(u, p.user_id, p.user_id, "VOICE_EVIDENCE_READ", "VOICE_EVIDENCE", id, {}, str(uuid4()))
+    return Response(content=data, media_type=row["voice_mime"])

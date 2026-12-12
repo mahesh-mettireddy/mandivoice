@@ -11,18 +11,20 @@ export function session(value='') {
  csrf=value
 }
 export function key(){ return crypto.randomUUID() }
-export async function request<T>(path:string, body?:unknown, opts:{method?:'GET'|'POST'|'PATCH'|'DELETE',id?:string,signal?:AbortSignal,blob?:boolean}={}):Promise<T> {
+export async function request<T>(path:string, body?:unknown, opts:{method?:'GET'|'POST'|'PATCH'|'DELETE',id?:string,signal?:AbortSignal,blob?:boolean,voiceChallenge?:string}={}):Promise<T> {
  const method=opts.method??(body===undefined?'GET':'POST')
  const headers = new Headers()
  if(method!=='GET'){
   if(csrf) headers.set('X-CSRF-Token',csrf)
   headers.set('Idempotency-Key',opts.id??key())
-  if(body!==undefined && !(body instanceof FormData))headers.set('Content-Type','application/json')
+  if(opts.voiceChallenge) headers.set('X-Voice-Challenge',opts.voiceChallenge)
+  if(body instanceof Blob) headers.set('Content-Type',body.type)
+  else if(body!==undefined && !(body instanceof FormData))headers.set('Content-Type','application/json')
  }
  const signals=[scope.signal,AbortSignal.timeout(60000)]
  if(opts.signal) signals.push(opts.signal)
  const signal=AbortSignal.any(signals)
- const r=await fetch('/api/v1'+path,{method,signal,headers,cache:'no-store',credentials:'same-origin',body:body instanceof FormData?body:JSON.stringify(body)})
+ const r=await fetch('/api/v1'+path,{method,signal,headers,cache:'no-store',credentials:'same-origin',body:body instanceof FormData||body instanceof Blob?body:JSON.stringify(body)})
  signal.throwIfAborted()
  if(!r.ok) {
   const e=await r.json().catch(()=>({}))

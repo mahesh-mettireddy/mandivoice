@@ -24,9 +24,11 @@ from adapters import (
     identity_http,
     operations_http,
     review_http,
+    voice_review,
     wishu_http,
 )
 from adapters.access import Sql, engine, principal
+from adapters.audio_codec import CONFIRMATION_BYTES
 from adapters.http_boundary import loopback_host, secure_origin
 from intelligence.history import history_days
 from shared.core import Fault, Principal
@@ -60,6 +62,7 @@ for module in (
     review_http,
     operations_http,
     wishu_http,
+    voice_review,
 ):
     app.include_router(module.router, prefix=prefix)
 
@@ -140,7 +143,12 @@ async def boundary(req: Request, call_next: Callable[[Request], Awaitable[Respon
         if origin not in allowed:
             return error(req, "INVALID_ORIGIN", 403)
         size = req.headers.get("content-length", "0" if req.method == "DELETE" else "")
-        maximum = 5500000 if req.url.path.endswith("/wishu/turn") else 131072
+        if req.url.path.endswith("/wishu/turn"):
+            maximum = 5500000
+        elif req.url.path.endswith("/voice/recording"):
+            maximum = CONFIRMATION_BYTES
+        else:
+            maximum = 131072
         if not size.isdigit() or len(size) > 10 or int(size) > maximum or "transfer-encoding" in req.headers:
             return error(req, "INVALID_SIZE", 413)
     try:
