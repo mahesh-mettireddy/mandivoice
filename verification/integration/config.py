@@ -31,8 +31,10 @@ class TargetConfig:
     pg_dsn: str | None = None
     pg_container_name: str | None = None
     expected_revision: str | None = None
+    expected_service: str = "mandivoice"
     request_timeout_s: float = 10.0
     max_get_retries: int = 2
+    allow_http_redirects: bool = False
     allow_remote_disposable: bool = False
     disposable_env_confirmed: bool = False
     allow_mutation_tests: bool = False

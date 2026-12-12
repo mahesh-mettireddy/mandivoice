@@ -38,7 +38,22 @@ class _FakeC1Handler(BaseHTTPRequestHandler):
             self.send_header("Set-Cookie", "mv_session=sess1; Path=/; HttpOnly; SameSite=Lax")
             self.send_header("X-CSRF-Token", "csrf_tok_123")
             self.end_headers()
-            self.wfile.write(json.dumps({"status": "ok", "revision": "rev_abc"}).encode("utf-8"))
+            self.wfile.write(json.dumps({"status": "ok", "service": "mandivoice", "environment": "test", "revision": "rev_abc"}).encode("utf-8"))
+            return
+        if self.path == "/api/v1/redirect_external":
+            self.send_response(302)
+            self.send_header("Location", "https://evil.example.com/steal")
+            self.end_headers()
+            return
+        if self.path == "/api/v1/redirect_local":
+            self.send_response(302)
+            self.send_header("Location", "/api/v1/me")
+            self.end_headers()
+            return
+        if self.path == "/api/v1/health/norev":
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"status":"ok"}')
             return
         if self.path == "/api/v1/me":
             cookie = self.headers.get("Cookie", "")
@@ -122,6 +137,37 @@ class AcceptanceHarnessTests(unittest.TestCase):
             )
             with self.assertRaises(BlockedExternalDependency):
                 UserSessionClient(bad_rev_cfg).verify_target_identity()
+
+            # Unsafe redirect to external host & local redirect blocked by default
+            with self.assertRaises(HarnessConfigError):
+                c1.request("GET", "/api/v1/redirect_external")
+            with self.assertRaises(BlockedExternalDependency):
+                c1.request("GET", "/api/v1/redirect_local")
+
+            # Mutating POST without allow_mutation_tests=True rejected at transport boundary
+            ro_cfg = TargetConfig(
+                base_url=f"http://127.0.0.1:{port}",
+                disposable_env_confirmed=True,
+                allow_mutation_tests=False,
+            )
+            with self.assertRaises(BlockedExternalDependency):
+                UserSessionClient(ro_cfg).request("POST", "/api/v1/proposals/p1/decision", json_body={})
+
+            # Production environment marker or missing revision when expected fails closed
+            with patch.object(
+                UserSessionClient,
+                "request",
+                return_value=type("R", (), {"status": 200, "json_data": {"status": "ok", "environment": "production", "revision": "rev_abc"}})(),
+            ):
+                with self.assertRaises(HarnessConfigError):
+                    UserSessionClient(cfg).verify_target_identity()
+            with patch.object(
+                UserSessionClient,
+                "request",
+                return_value=type("R", (), {"status": 200, "json_data": {"status": "ok"}})(),
+            ):
+                with self.assertRaises(BlockedExternalDependency):
+                    UserSessionClient(cfg).verify_target_identity()
         finally:
             srv.shutdown()
             srv.server_close()
@@ -135,10 +181,23 @@ class AcceptanceHarnessTests(unittest.TestCase):
         with patch.object(pg, "scalar_query", return_value="16.3"):
             self.assertEqual(pg.ensure_ready(), "16.3")
 
+        from verification.integration.pg_harness import ConcurrencyExecutionError, assert_all_workers_finished
+        import time as _time
+
         out = run_barrier_threads([lambda: "A", lambda: 1 / 0])
         self.assertTrue(out[0]["ok"])
+        self.assertFalse(out[0]["unfinished"])
         self.assertFalse(out[1]["ok"])
         self.assertEqual(out[1]["error_type"], "ZeroDivisionError")
+        assert_all_workers_finished(out)
+
+        # Unfinished worker detection and worker bound cap
+        with self.assertRaises(HarnessConfigError):
+            run_barrier_threads([lambda: 1] * 17)
+        hung = run_barrier_threads([lambda: "fast", lambda: _time.sleep(0.5)], worker_timeout_s=0.05)
+        self.assertTrue(any(item["unfinished"] for item in hung))
+        with self.assertRaises(ConcurrencyExecutionError):
+            assert_all_workers_finished(hung)
 
     def test_evidence_redaction_canary_and_exit_codes(self) -> None:
         canary = "13987654"
@@ -163,11 +222,26 @@ class AcceptanceHarnessTests(unittest.TestCase):
         self.assertEqual(chk_leak["leaked_channel_indices"], [0])
 
         with tempfile.TemporaryDirectory() as td:
-            rec_pass = SuiteRunRecorder("s1", "HARNESS", "r1", runs_dir=Path(td))
-            rec_pass.record_case("C1", "PASS")
+            rec_pass = SuiteRunRecorder("s1", "HARNESS", "r1", expected_case_ids=("C1",), runs_dir=Path(td))
+            with self.assertRaises(ValueError):
+                # PASS without non-empty assertions must fail!
+                rec_pass.record_case("C1", "PASS", assertions=())
+            rec_pass.record_case("C1", "PASS", assertions=("observed=ok",))
+            with self.assertRaises(ValueError):
+                # Duplicate case_id rejected!
+                rec_pass.record_case("C1", "PASS", assertions=("dup",))
             _, sum_p, ec_p = rec_pass.write_artifacts()
             self.assertEqual(ec_p, EXIT_PASS)
             self.assertEqual(sum_p["overall_status"], "PASS")
+            self.assertTrue(sum_p["coverage_complete"])
+
+            # Incomplete coverage against expected_case_ids cannot return EXIT_PASS!
+            rec_inc = SuiteRunRecorder("s_inc", "HARNESS", "r_inc", expected_case_ids=("C1", "C2"), runs_dir=Path(td))
+            rec_inc.record_case("C1", "PASS", assertions=("ok",))
+            _, sum_inc, ec_inc = rec_inc.write_artifacts()
+            self.assertEqual(ec_inc, EXIT_BLOCKED)
+            self.assertFalse(sum_inc["coverage_complete"])
+            self.assertEqual(sum_inc["missing_case_ids"], ["C2"])
 
             rec_blk = SuiteRunRecorder("s2", "HARNESS", "r2", runs_dir=Path(td))
             rec_blk.record_case("C1", "NOT_RUN")

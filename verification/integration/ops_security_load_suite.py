@@ -25,8 +25,30 @@ def _req(cond: bool, msg: str) -> None:
         raise OpsContractViolation(msg)
 
 
+def _strip_comments(text: str) -> list[str]:
+    """Strip full-line and inline # comments without stripping non-comment tokens."""
+    out: list[str] = []
+    for raw in text.splitlines():
+        cleaned = raw.split("#", 1)[0].strip()
+        if cleaned:
+            out.append(cleaned)
+    return out
+
+
+def _dockerignore_effectively_ignores(lines: list[str], pattern: str) -> bool:
+    """Return True iff pattern (or broader prefix) is actively ignored without later ! negation."""
+    low_lines = [ln.casefold() for ln in lines]
+    pat_cf = pattern.casefold()
+    negated = any(ln.startswith("!") and (pat_cf in ln or ln == f"!{pat_cf}") for ln in low_lines)
+    if negated:
+        return False
+    return any(ln == pat_cf or (pat_cf == ".env" and ln in (".env", ".env*", ".env.*", "**/.env")) for ln in low_lines)
+
+
 def audit_deployment_and_docker_contracts(repo_root: Path) -> dict[str, Any]:
-    """Read-only static contract check for C1 .dockerignore, docker-compose.yml, Dockerfile, and .env.example."""
+    """Read-only static contract check ignoring comments, rejecting USER root and negated ignores."""
+    import re
+
     dockerignore = repo_root / ".dockerignore"
     compose = repo_root / "docker-compose.yml"
     dockerfile = repo_root / "Dockerfile"
@@ -42,41 +64,49 @@ def audit_deployment_and_docker_contracts(repo_root: Path) -> dict[str, Any]:
             "missing_files": missing_files,
         }
 
-    di_text = dockerignore.read_text(encoding="utf-8", errors="replace").casefold()
+    di_lines = _strip_comments(dockerignore.read_text(encoding="utf-8", errors="replace"))
     required_ignores = (".env", "deployment.env", "*.pem", "*.key")
-    missing_ignores = [pat for pat in required_ignores if pat not in di_text]
+    missing_ignores = [pat for pat in required_ignores if not _dockerignore_effectively_ignores(di_lines, pat)]
 
-    compose_text = compose.read_text(encoding="utf-8", errors="replace").casefold()
-    has_pg16 = "postgres:16" in compose_text
-    has_migrate_owner = "migrate" in compose_text or "alembic" in compose_text
+    compose_active = "\n".join(_strip_comments(compose.read_text(encoding="utf-8", errors="replace"))).casefold()
+    has_pg16 = "postgres:16" in compose_active
+    has_migrate_owner = bool(re.search(r"\b(migrate|alembic)\b", compose_active))
 
-    env_text = env_example.read_text(encoding="utf-8", errors="replace")
+    env_lines = _strip_comments(env_example.read_text(encoding="utf-8", errors="replace"))
     unsafe_defaults = []
-    if "DEMO_ACCOUNTS_ENABLED=true" in env_text:
-        unsafe_defaults.append("DEMO_ACCOUNTS_ENABLED=true in .env.example")
-    if "ADMIN_PASSWORD=admin123" in env_text:
-        unsafe_defaults.append("ADMIN_PASSWORD=admin123 hardcoded in .env.example")
+    for ln in env_lines:
+        if ln == "DEMO_ACCOUNTS_ENABLED=true":
+            unsafe_defaults.append("DEMO_ACCOUNTS_ENABLED=true in .env.example")
+        if ln == "ADMIN_PASSWORD=admin123":
+            unsafe_defaults.append("ADMIN_PASSWORD=admin123 hardcoded in .env.example")
 
-    df_text = dockerfile.read_text(encoding="utf-8", errors="replace").casefold()
-    has_non_root = "user " in df_text
+    df_lines = _strip_comments(dockerfile.read_text(encoding="utf-8", errors="replace"))
+    effective_users: list[str] = []
+    for ln in df_lines:
+        m = re.match(r"^USER\s+([^\s]+)", ln, flags=re.IGNORECASE)
+        if m:
+            effective_users.append(m.group(1).strip())
+    last_user = effective_users[-1] if effective_users else None
+    has_non_root = bool(last_user) and last_user.split(":")[0].casefold() not in ("root", "0")
 
     issues = []
     if missing_ignores:
-        issues.append(f".dockerignore missing credential exclusions: {missing_ignores}")
+        issues.append(f".dockerignore missing effective exclusions (or negated by '!'): {missing_ignores}")
     if not has_pg16:
-        issues.append("docker-compose.yml does not specify postgres:16")
+        issues.append("docker-compose.yml does not actively specify postgres:16")
     if not has_migrate_owner:
-        issues.append("docker-compose.yml lacks dedicated migration step/service (C14 single migration owner)")
+        issues.append("docker-compose.yml lacks active migration step/service (C14 single migration owner)")
     if unsafe_defaults:
         issues.extend(unsafe_defaults)
     if not has_non_root:
-        issues.append("Dockerfile missing non-root USER instruction")
+        issues.append(f"Dockerfile missing non-root final USER instruction (effective USER={last_user!r})")
 
     return {
         "status": "PASS" if not issues else "FAIL",
         "issues": issues,
         "has_pg16": has_pg16,
         "has_migrate_owner": has_migrate_owner,
+        "effective_docker_user": last_user,
         "has_non_root_docker_user": has_non_root,
     }
 
@@ -160,16 +190,27 @@ def run_bounded_local_load(
 
 
 def run_ops_security_load_suite(config: TargetConfig, *, repo_root: Path | None = None) -> tuple[dict[str, Any], int]:
+    expected_ids = ("OBL_OPS_01", "OBL_OPS_02", "OBL_OPS_03")
     recorder = SuiteRunRecorder(
         suite_name="c1_ops_security_load",
         scope="C1_OPS_SECURITY_LOAD",
         run_id=config.run_id,
         target_revision=config.expected_revision,
+        expected_case_ids=expected_ids,
     )
     if repo_root is not None:
         audit = audit_deployment_and_docker_contracts(repo_root)
         if audit["status"] == "PASS":
-            recorder.record_case("OBL_OPS_01", "PASS", detail=audit)
+            recorder.record_case(
+                "OBL_OPS_01",
+                "PASS",
+                assertions=[
+                    ".dockerignore excludes .env, deployment.env, *.pem, *.key without negations",
+                    "docker-compose.yml specifies postgres:16 and dedicated migration step",
+                    "Dockerfile runs as non-root final USER and .env.example has no unsafe cloud defaults",
+                ],
+                detail=audit,
+            )
         elif audit["status"] == "BLOCKED":
             recorder.record_case("OBL_OPS_01", "NOT_RUN", error=audit["reason"])
         else:

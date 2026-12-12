@@ -117,10 +117,12 @@ class SuiteRunRecorder:
     scope: str
     run_id: str
     target_revision: str | None = None
+    expected_case_ids: tuple[str, ...] = ()
     runs_dir: Path = DEFAULT_RUNS_DIR
     canary_values: tuple[str, ...] = ()
     _t0: float = field(default_factory=time.monotonic)
     _cases: list[dict[str, Any]] = field(default_factory=list)
+    _seen_case_ids: set[str] = field(default_factory=set)
 
     def record_case(
         self,
@@ -131,12 +133,23 @@ class SuiteRunRecorder:
         detail: Mapping[str, Any] | None = None,
         error: str | None = None,
     ) -> None:
+        if not isinstance(case_id, str) or not case_id.strip():
+            raise ValueError("case_id must be a non-empty string")
+        if case_id in self._seen_case_ids:
+            raise ValueError(f"Duplicate case_id in integration evidence: {case_id!r}")
+        if self.expected_case_ids and case_id not in self.expected_case_ids:
+            raise ValueError(f"Unexpected case_id {case_id!r} not in expected_case_ids")
         if status not in ("PASS", "FAIL", "NOT_RUN", "BLOCKED"):
             raise ValueError(f"Invalid case status: {status!r}")
+        clean_assertions = [str(a).strip() for a in assertions if isinstance(a, str) and a.strip()]
+        if status == "PASS" and not clean_assertions:
+            raise ValueError(f"{case_id}: PASS requires at least one non-empty observed assertion")
+
+        self._seen_case_ids.add(case_id)
         entry: dict[str, Any] = {
             "case_id": case_id,
             "status": status,
-            "assertions": list(assertions),
+            "assertions": clean_assertions,
         }
         if detail is not None:
             entry["detail"] = sanitize_evidence_payload(detail, canary_values=self.canary_values)
@@ -151,12 +164,17 @@ class SuiteRunRecorder:
         failed = sum(1 for c in self._cases if c["status"] == "FAIL")
         blocked = sum(1 for c in self._cases if c["status"] == "BLOCKED")
         not_run = sum(1 for c in self._cases if c["status"] == "NOT_RUN")
+        missing_case_ids = [cid for cid in self.expected_case_ids if cid not in self._seen_case_ids]
+        coverage_complete = len(missing_case_ids) == 0 and total > 0
 
         if failed > 0:
             overall = "FAIL"
             exit_code = EXIT_FAIL
-        elif total == 0 or blocked > 0 or not_run > 0:
-            overall = "BLOCKED" if blocked > 0 else "NOT_RUN"
+        elif not coverage_complete or blocked > 0 or not_run > 0:
+            if missing_case_ids and not_run == 0 and blocked == 0:
+                overall = "INCOMPLETE"
+            else:
+                overall = "BLOCKED" if blocked > 0 else "NOT_RUN"
             exit_code = EXIT_BLOCKED
         else:
             overall = "PASS"
@@ -172,6 +190,9 @@ class SuiteRunRecorder:
             "overall_status": overall,
             "exit_code": exit_code,
             "duration_s": duration_s,
+            "expected_cases": len(self.expected_case_ids) if self.expected_case_ids else total,
+            "coverage_complete": coverage_complete,
+            "missing_case_ids": missing_case_ids,
             "counts": {
                 "total": total,
                 "passed": passed,

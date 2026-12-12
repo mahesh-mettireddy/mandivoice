@@ -126,13 +126,14 @@ def run_two_role_browser_suite(
     *,
     selector_map: SelectorMap | None = None,
 ) -> tuple[dict[str, Any], int]:
+    case_ids = ("OBL_E2E_01", "OBL_E2E_02", "OBL_E2E_03")
     recorder = SuiteRunRecorder(
         suite_name="c1_browser_e2e",
         scope="C1_BROWSER_E2E",
         run_id=config.run_id,
         target_revision=config.expected_revision,
+        expected_case_ids=case_ids,
     )
-    case_ids = ("OBL_E2E_01", "OBL_E2E_02", "OBL_E2E_03")
     try:
         config.require_mutation_allowed()
         if selector_map is None:

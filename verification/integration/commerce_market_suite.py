@@ -152,13 +152,14 @@ def assert_market_application_contract(
 
 
 def run_commerce_market_suite(config: TargetConfig) -> tuple[dict[str, Any], int]:
+    case_ids = ("OBL_COMM_01", "OBL_COMM_02", "OBL_COMM_03", "OBL_COMM_04", "OBL_COMM_05")
     recorder = SuiteRunRecorder(
         suite_name="c1_commerce_and_market",
         scope="C1_COMMERCE_MARKET",
         run_id=config.run_id,
         target_revision=config.expected_revision,
+        expected_case_ids=case_ids,
     )
-    case_ids = ("OBL_COMM_01", "OBL_COMM_02", "OBL_COMM_03", "OBL_COMM_04", "OBL_COMM_05")
     try:
         config.require_mutation_allowed()
         UserSessionClient(config, label="comm_preflight").verify_target_identity()

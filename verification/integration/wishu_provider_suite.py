@@ -117,13 +117,14 @@ def assert_provider_resilience_contract(
 
 
 def run_wishu_provider_suite(config: TargetConfig) -> tuple[dict[str, Any], int]:
+    case_ids = ("OBL_WISHU_01", "OBL_WISHU_02", "OBL_WISHU_03")
     recorder = SuiteRunRecorder(
         suite_name="c1_wishu_providers",
         scope="C1_WISHU_PROVIDERS",
         run_id=config.run_id,
         target_revision=config.expected_revision,
+        expected_case_ids=case_ids,
     )
-    case_ids = ("OBL_WISHU_01", "OBL_WISHU_02", "OBL_WISHU_03")
     try:
         config.require_mutation_allowed()
         UserSessionClient(config, label="wishu_preflight").verify_target_identity()

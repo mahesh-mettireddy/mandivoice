@@ -45,6 +45,18 @@ class OpsResilienceAndLoadTests(unittest.TestCase):
             self.assertEqual(bad["status"], "FAIL")
             self.assertGreaterEqual(len(bad["issues"]), 3)
 
+            # Commented instructions, USER root, and !.env negations must NEVER pass!
+            (root / ".dockerignore").write_text(".env\n!.env\ndeployment.env\n*.pem\n*.key\n", encoding="utf-8")
+            (root / "docker-compose.yml").write_text("# image: postgres:16\n# migrate alembic\nservices:\n  db:\n    image: postgres:15\n", encoding="utf-8")
+            (root / "Dockerfile").write_text("FROM python:3.11-slim\n# USER appuser\nUSER root\n", encoding="utf-8")
+            (root / ".env.example").write_text("DEMO_ACCOUNTS_ENABLED=false\n", encoding="utf-8")
+            sneaky_bad = audit_deployment_and_docker_contracts(root)
+            self.assertEqual(sneaky_bad["status"], "FAIL")
+            self.assertFalse(sneaky_bad["has_pg16"])
+            self.assertFalse(sneaky_bad["has_migrate_owner"])
+            self.assertFalse(sneaky_bad["has_non_root_docker_user"])
+            self.assertGreaterEqual(len(sneaky_bad["issues"]), 4)
+
     def test_ops02_restore_idempotency_and_readiness_separation(self) -> None:
         assert_backup_restore_and_readiness(
             agreements_before=3,

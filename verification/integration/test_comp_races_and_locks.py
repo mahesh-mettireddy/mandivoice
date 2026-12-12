@@ -35,6 +35,13 @@ from verification.integration.pg_harness import Postgres16Harness
 
 class CommercialConcurrencyAssertionTests(unittest.TestCase):
     def test_live_driver_fails_closed_when_c1_or_pg16_absent(self) -> None:
+        from unittest.mock import patch
+        from verification.integration.c1_commercial_driver import REQUIRED_C05_TABLES
+        from verification.integration.config import BlockedExternalDependency
+
+        self.assertIn("commodity_aliases", REQUIRED_C05_TABLES)
+        self.assertEqual(len(REQUIRED_C05_TABLES), 26)
+
         cfg = TargetConfig()
         driver = C1CommercialDriver(config=cfg, pg=Postgres16Harness(cfg))
         summary, ec = driver.run_live_suite()
@@ -43,6 +50,16 @@ class CommercialConcurrencyAssertionTests(unittest.TestCase):
         self.assertEqual(summary["counts"]["total"], len(COMP_CASE_IDS))
         self.assertEqual(summary["counts"]["not_run"], len(COMP_CASE_IDS))
         self.assertEqual(summary["counts"]["passed"], 0)
+
+        # Even if PG16 is ready, missing C1 API must block schema verification when require_c1_api=True
+        cfg_pg_only = TargetConfig(
+            pg_dsn="postgresql://postgres:x@127.0.0.1:5432/test_db",
+            disposable_env_confirmed=True,
+        )
+        drv_pg_only = C1CommercialDriver(config=cfg_pg_only, pg=Postgres16Harness(cfg_pg_only))
+        with patch.object(drv_pg_only.pg, "ensure_ready", return_value="16.3"):
+            with self.assertRaises(BlockedExternalDependency):
+                drv_pg_only.check_c05_schema_constraints(require_c1_api=True)
 
     def test_comp_01_through_05_positive_and_negative_controls(self) -> None:
         assert_comp_01_stock_race(300, 0, 300, 1, [200, 409])

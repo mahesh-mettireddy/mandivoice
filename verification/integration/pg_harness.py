@@ -114,17 +114,45 @@ class Postgres16Harness:
         return {"tables_present": counts, "all_present": all(v == 1 for v in counts.values())}
 
 
+MAX_BARRIER_WORKERS = 16
+MAX_BARRIER_TIMEOUT_S = 30.0
+MAX_WORKER_TIMEOUT_S = 60.0
+
+
+class ConcurrencyExecutionError(RuntimeError):
+    """Raised when barrier workers hang, time out, or exceed configured bounds."""
+
+
+def assert_all_workers_finished(outcomes: Sequence[Mapping[str, Any]]) -> None:
+    unfinished = [o for o in outcomes if not o or o.get("unfinished") is True]
+    if unfinished:
+        raise ConcurrencyExecutionError(
+            f"Detected {len(unfinished)} unfinished concurrency worker(s): {unfinished}"
+        )
+
+
 def run_barrier_threads(
     callables: Sequence[Callable[[], Any]],
     *,
     barrier_timeout_s: float = 10.0,
+    worker_timeout_s: float = 30.0,
+    raise_on_unfinished: bool = False,
 ) -> list[dict[str, Any]]:
-    """Execute concurrent callables released simultaneously via threading.Barrier (no sleep-only races)."""
-    if len(callables) < 2:
-        raise ValueError("Barrier race test requires at least 2 concurrent participants")
+    """Execute bounded concurrent callables via threading.Barrier and detect unfinished workers."""
+    if len(callables) < 2 or len(callables) > MAX_BARRIER_WORKERS:
+        raise HarnessConfigError(
+            f"Barrier worker count {len(callables)} outside allowed bounds [2, {MAX_BARRIER_WORKERS}]"
+        )
+    if barrier_timeout_s <= 0 or barrier_timeout_s > MAX_BARRIER_TIMEOUT_S:
+        raise HarnessConfigError(f"barrier_timeout_s={barrier_timeout_s} outside (0, {MAX_BARRIER_TIMEOUT_S}]")
+    if worker_timeout_s <= 0 or worker_timeout_s > MAX_WORKER_TIMEOUT_S:
+        raise HarnessConfigError(f"worker_timeout_s={worker_timeout_s} outside (0, {MAX_WORKER_TIMEOUT_S}]")
 
     barrier = threading.Barrier(len(callables), timeout=barrier_timeout_s)
-    results: list[dict[str, Any]] = [{} for _ in callables]
+    results: list[dict[str, Any]] = [
+        {"worker_index": i, "ok": False, "unfinished": True, "error_type": "NotStarted", "error": "Worker did not complete"}
+        for i in range(len(callables))
+    ]
 
     def _worker(idx: int, fn: Callable[[], Any]) -> None:
         t0 = time.monotonic()
@@ -134,6 +162,7 @@ def run_barrier_threads(
             results[idx] = {
                 "worker_index": idx,
                 "ok": True,
+                "unfinished": False,
                 "result": val,
                 "duration_s": round(time.monotonic() - t0, 4),
             }
@@ -141,6 +170,7 @@ def run_barrier_threads(
             results[idx] = {
                 "worker_index": idx,
                 "ok": False,
+                "unfinished": False,
                 "error_type": type(exc).__name__,
                 "error": str(exc),
                 "duration_s": round(time.monotonic() - t0, 4),
@@ -149,6 +179,16 @@ def run_barrier_threads(
     threads = [threading.Thread(target=_worker, args=(i, fn), daemon=True) for i, fn in enumerate(callables)]
     for t in threads:
         t.start()
-    for t in threads:
-        t.join(timeout=barrier_timeout_s + 5.0)
+    for idx, t in enumerate(threads):
+        t.join(timeout=worker_timeout_s)
+        if t.is_alive():
+            results[idx] = {
+                "worker_index": idx,
+                "ok": False,
+                "unfinished": True,
+                "error_type": "WorkerTimeoutError",
+                "error": f"Worker exceeded bounded timeout ({worker_timeout_s}s) and remained alive",
+            }
+    if raise_on_unfinished:
+        assert_all_workers_finished(results)
     return results

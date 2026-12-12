@@ -38,6 +38,16 @@ class _MiniOpenApiDouble(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(json.dumps({"paths": paths}).encode("utf-8"))
             return
+        if self.path == "/api/v1/marketplace/listings?limit=101":
+            self.send_response(422)
+            self.end_headers()
+            self.wfile.write(b'{"code":"LIMIT_EXCEEDED"}')
+            return
+        if self.path == "/api/v1/marketplace/listings?limit=999":
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps({"items": [{"id": i} for i in range(105)]}).encode("utf-8"))
+            return
         self.send_response(404)
         self.end_headers()
 
@@ -108,11 +118,25 @@ class AuthPrivacyContractTests(unittest.TestCase):
                 disposable_env_confirmed=True,
                 allow_mutation_tests=True,
             )
-            summary, _ = run_auth_privacy_suite(cfg)
-            auth6 = next(c for c in summary["cases"] if c["case_id"] == "OBL_AUTH_06")
-            self.assertEqual(auth6["status"], "PASS")
+            # Without pagination probe HTTP execution, OBL_AUTH_06 must stay NOT_RUN (no hardcoded 422/0!)
+            summary_no_probe, _ = run_auth_privacy_suite(cfg)
+            auth6_np = next(c for c in summary_no_probe["cases"] if c["case_id"] == "OBL_AUTH_06")
+            self.assertEqual(auth6_np["status"], "NOT_RUN")
+
+            # With actual HTTP limit=101 -> 422 observation, OBL_AUTH_06 passes
+            summary_ok, _ = run_auth_privacy_suite(cfg, pagination_probe_path="/api/v1/marketplace/listings?limit=101")
+            auth6_ok = next(c for c in summary_ok["cases"] if c["case_id"] == "OBL_AUTH_06")
+            self.assertEqual(auth6_ok["status"], "PASS")
+
+            # With over-limit HTTP returning 105 items -> FAIL
+            summary_bad, _ = run_auth_privacy_suite(cfg, pagination_probe_path="/api/v1/marketplace/listings?limit=999")
+            auth6_bad = next(c for c in summary_bad["cases"] if c["case_id"] == "OBL_AUTH_06")
+            self.assertEqual(auth6_bad["status"], "FAIL")
+
             with self.assertRaises(AuthPrivacyContractViolation):
                 assert_c11_openapi_and_pagination({"paths": {"/api/v1/health/live": {}}}, 422, 0)
+            with self.assertRaises(AuthPrivacyContractViolation):
+                assert_c11_openapi_and_pagination({"paths": {p: {} for p in C11_REQUIRED_ROUTE_PREFIXES}}, None, None)
         finally:
             srv.shutdown()
             srv.server_close()

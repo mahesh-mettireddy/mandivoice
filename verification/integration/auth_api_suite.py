@@ -179,11 +179,7 @@ def assert_tool_allowlist_and_injection_safe(
     _req(commercial_mutations_count == 0, "AUTH-05 prompt injection triggered commercial write")
 
 
-def assert_c11_openapi_and_pagination(
-    openapi_payload: Mapping[str, Any],
-    paginated_over_limit_status: int,
-    paginated_items_count: int,
-) -> None:
+def assert_c11_openapi_routes(openapi_payload: Mapping[str, Any]) -> None:
     paths = openapi_payload.get("paths")
     _req(isinstance(paths, Mapping) and bool(paths), "AUTH-06 OpenAPI missing paths")
     all_paths = list(paths.keys())
@@ -193,41 +189,101 @@ def assert_c11_openapi_and_pagination(
         if not any(p.startswith(req_p) for p in all_paths)
     ]
     _req(not missing, f"AUTH-06 OpenAPI missing C11 routes: {missing}")
+
+
+def assert_c11_openapi_and_pagination(
+    openapi_payload: Mapping[str, Any],
+    paginated_over_limit_status: int | None,
+    paginated_items_count: int | None,
+) -> None:
+    assert_c11_openapi_routes(openapi_payload)
+    if paginated_over_limit_status is None or paginated_items_count is None:
+        raise AuthPrivacyContractViolation(
+            "AUTH-06 actual HTTP pagination observation (status and item count) is required"
+        )
+    if isinstance(paginated_over_limit_status, bool) or not isinstance(paginated_over_limit_status, int):
+        raise AuthPrivacyContractViolation("AUTH-06 invalid HTTP status type for pagination observation")
+    if isinstance(paginated_items_count, bool) or not isinstance(paginated_items_count, int) or paginated_items_count < 0:
+        raise AuthPrivacyContractViolation("AUTH-06 invalid item count for pagination observation")
     _req(
-        paginated_over_limit_status == 422 or paginated_items_count <= 100,
+        paginated_over_limit_status == 422 or (paginated_over_limit_status == 200 and paginated_items_count <= 100),
         f"AUTH-06 pagination limit > 100 returned {paginated_items_count} items with status {paginated_over_limit_status}",
     )
 
 
-def run_auth_privacy_suite(config: TargetConfig) -> tuple[dict[str, Any], int]:
+AUTH_CASE_IDS: tuple[str, ...] = (
+    "OBL_AUTH_01",
+    "OBL_AUTH_02",
+    "OBL_AUTH_03",
+    "OBL_AUTH_04",
+    "OBL_AUTH_05",
+    "OBL_AUTH_06",
+)
+
+
+def run_auth_privacy_suite(
+    config: TargetConfig,
+    *,
+    pagination_probe_path: str | None = None,
+) -> tuple[dict[str, Any], int]:
     recorder = SuiteRunRecorder(
         suite_name="c1_auth_privacy_api",
         scope="C1_AUTH_PRIVACY_API",
         run_id=config.run_id,
         target_revision=config.expected_revision,
+        expected_case_ids=AUTH_CASE_IDS,
     )
-    case_ids = ("OBL_AUTH_01", "OBL_AUTH_02", "OBL_AUTH_03", "OBL_AUTH_04", "OBL_AUTH_05", "OBL_AUTH_06")
     try:
         config.require_mutation_allowed()
         UserSessionClient(config, label="preflight").verify_target_identity()
     except BlockedExternalDependency as exc:
-        for cid in case_ids:
+        for cid in AUTH_CASE_IDS:
             recorder.record_case(cid, "NOT_RUN", error=f"{exc.dependency}: {exc.reason}")
         return recorder.summarize()
 
-    # Live execution entrypoint once C1 API endpoints are running locally
+    # Live execution entrypoint: never fabricate pagination status/counts; perform real HTTP call or record NOT_RUN
     client = UserSessionClient(config, label="auth_contract_probe")
     try:
         oapi = client.openapi_schema()
-        if oapi.status == 200 and isinstance(oapi.json_data, Mapping):
-            assert_c11_openapi_and_pagination(oapi.json_data, 422, 0)
-            recorder.record_case("OBL_AUTH_06", "PASS", assertions=["C11 OpenAPI routes present"])
-        else:
+        if oapi.status != 200 or not isinstance(oapi.json_data, Mapping):
             recorder.record_case("OBL_AUTH_06", "FAIL", error=f"/openapi.json HTTP {oapi.status}")
+        else:
+            assert_c11_openapi_routes(oapi.json_data)
+            if not pagination_probe_path:
+                recorder.record_case(
+                    "OBL_AUTH_06",
+                    "NOT_RUN",
+                    detail={"openapi_routes_verified": True},
+                    error="Authenticated pagination HTTP probe path not executed (requires live session & pagination_probe_path).",
+                )
+            else:
+                pg_resp = client.request("GET", pagination_probe_path)
+                if pg_resp.status in (401, 403):
+                    recorder.record_case(
+                        "OBL_AUTH_06",
+                        "NOT_RUN",
+                        detail={"openapi_routes_verified": True, "pagination_http_status": pg_resp.status},
+                        error=f"Pagination probe {pagination_probe_path!r} requires authenticated user session (HTTP {pg_resp.status}).",
+                    )
+                else:
+                    items = (
+                        len(pg_resp.json_data.get("items", []))
+                        if isinstance(pg_resp.json_data, Mapping) and isinstance(pg_resp.json_data.get("items"), list)
+                        else 0
+                    )
+                    assert_c11_openapi_and_pagination(oapi.json_data, pg_resp.status, items)
+                    recorder.record_case(
+                        "OBL_AUTH_06",
+                        "PASS",
+                        assertions=[
+                            "C11 OpenAPI routes present",
+                            f"Actual HTTP GET {pagination_probe_path} observed status={pg_resp.status}, items={items} <= 100",
+                        ],
+                    )
     except Exception as exc:
         recorder.record_case("OBL_AUTH_06", "FAIL", error=str(exc))
 
-    for cid in case_ids[:-1]:
+    for cid in AUTH_CASE_IDS[:-1]:
         recorder.record_case(
             cid,
             "NOT_RUN",

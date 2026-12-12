@@ -1,4 +1,4 @@
-"""Isolated C11 HTTP API client with per-user cookie jars, CSRF handling, and strict response checks."""
+"""Isolated C11 HTTP API client with per-user cookie jars, CSRF handling, and strict transport checks."""
 
 from __future__ import annotations
 
@@ -8,10 +8,18 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Mapping
+from urllib.parse import urlparse
 
-from verification.integration.config import BlockedExternalDependency, TargetConfig
+from verification.integration.config import (
+    LOCAL_HOSTS,
+    BlockedExternalDependency,
+    HarnessConfigError,
+    TargetConfig,
+)
+
+FORBIDDEN_TARGET_ENVS = frozenset({"prod", "production", "staging", "live"})
 
 
 @dataclass(frozen=True)
@@ -22,6 +30,34 @@ class ApiResponse:
     json_data: Any | None = None
 
 
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Fail closed on HTTP redirects unless explicitly same-origin/disposable and allowed."""
+
+    def __init__(self, config: TargetConfig) -> None:
+        super().__init__()
+        self.config = config
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001, ARG002
+        target_host = (urlparse(newurl).hostname or "").casefold()
+        base_parsed = urlparse(self.config.base_url or "")
+        base_host = (base_parsed.hostname or "").casefold()
+
+        if target_host and target_host != base_host:
+            raise HarnessConfigError(
+                f"Blocked unsafe HTTP {code} redirect to external/mismatched host: {target_host!r} (expected {base_host!r})"
+            )
+        if target_host and target_host not in LOCAL_HOSTS and not (
+            self.config.allow_remote_disposable and self.config.disposable_env_confirmed
+        ):
+            raise HarnessConfigError(f"Blocked HTTP {code} redirect to non-local host: {target_host!r}")
+        if not self.config.allow_http_redirects:
+            raise BlockedExternalDependency(
+                "HTTP_REDIRECT_BLOCKED",
+                f"API endpoint returned unexpected HTTP {code} redirect to {newurl!r} (allow_http_redirects=False).",
+            )
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 class UserSessionClient:
     """Independent user HTTP session with isolated cookies, CSRF header, and retry controls."""
 
@@ -29,7 +65,10 @@ class UserSessionClient:
         self.config = config
         self.label = label
         self.cookie_jar = http.cookiejar.CookieJar()
-        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.cookie_jar))
+        self.opener = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(self.cookie_jar),
+            _SafeRedirectHandler(config),
+        )
         self.csrf_token: str | None = None
 
     def _base(self) -> str:
@@ -50,11 +89,16 @@ class UserSessionClient:
         include_csrf: bool = True,
         retry_transient_get: bool = True,
     ) -> ApiResponse:
+        upper_method = method.upper()
+        if upper_method in ("POST", "PATCH", "PUT", "DELETE"):
+            # Transport-level fail-closed enforcement: mutations require disposable + allow_mutation_tests=True
+            self.config.require_mutation_allowed()
+
         url = f"{self._base()}{path}"
         req_headers: dict[str, str] = {"Accept": "application/json"}
         if headers:
             req_headers.update({str(k): str(v) for k, v in headers.items()})
-        if include_csrf and method.upper() in ("POST", "PATCH", "PUT", "DELETE") and self.csrf_token:
+        if include_csrf and upper_method in ("POST", "PATCH", "PUT", "DELETE") and self.csrf_token:
             req_headers.setdefault("X-CSRF-Token", self.csrf_token)
         if idempotency_key:
             req_headers["Idempotency-Key"] = idempotency_key
@@ -64,10 +108,10 @@ class UserSessionClient:
             data_bytes = json.dumps(json_body, allow_nan=False).encode("utf-8")
             req_headers.setdefault("Content-Type", "application/json")
 
-        attempts = (self.config.max_get_retries + 1) if (method.upper() == "GET" and retry_transient_get) else 1
+        attempts = (self.config.max_get_retries + 1) if (upper_method == "GET" and retry_transient_get) else 1
         last_exc: Exception | None = None
         for attempt in range(attempts):
-            req = urllib.request.Request(url, data=data_bytes, headers=req_headers, method=method.upper())
+            req = urllib.request.Request(url, data=data_bytes, headers=req_headers, method=upper_method)
             try:
                 with self.opener.open(req, timeout=self.config.request_timeout_s) as resp:
                     raw = resp.read().decode("utf-8", errors="replace")
@@ -88,9 +132,9 @@ class UserSessionClient:
                 if attempt + 1 < attempts:
                     time.sleep(0.05 * (attempt + 1))
                     continue
-                raise BlockedExternalDependency("C1_API_UNREACHABLE", f"{method} {url} failed: {exc.reason}") from exc
+                raise BlockedExternalDependency("C1_API_UNREACHABLE", f"{upper_method} {url} failed: {exc.reason}") from exc
 
-        raise BlockedExternalDependency("C1_API_UNREACHABLE", f"{method} {url} failed: {last_exc}")
+        raise BlockedExternalDependency("C1_API_UNREACHABLE", f"{upper_method} {url} failed: {last_exc}")
 
     def _capture_csrf(self, headers: Mapping[str, str], body_text: str) -> None:
         if "x-csrf-token" in headers:
@@ -116,17 +160,42 @@ class UserSessionClient:
     # --- Typed C11 /api/v1 endpoints ---
 
     def verify_target_identity(self) -> dict[str, Any]:
+        """Verify target /api/v1/health/live identity, disposable env marker, and expected revision."""
         live = self.request("GET", "/api/v1/health/live")
-        if live.status != 200:
-            raise BlockedExternalDependency("C1_UNHEALTHY", f"/api/v1/health/live returned HTTP {live.status}")
-        if self.config.expected_revision and isinstance(live.json_data, Mapping):
-            rev = live.json_data.get("revision") or live.json_data.get("version")
-            if rev and str(rev).strip() != self.config.expected_revision.strip():
+        if live.status != 200 or not isinstance(live.json_data, Mapping):
+            raise BlockedExternalDependency(
+                "C1_UNHEALTHY",
+                f"/api/v1/health/live returned HTTP {live.status} with non-JSON or missing payload",
+            )
+        payload = live.json_data
+
+        svc = payload.get("service") or payload.get("app")
+        if svc is not None and self.config.expected_service:
+            if str(svc).strip().casefold() != self.config.expected_service.strip().casefold():
+                raise BlockedExternalDependency(
+                    "TARGET_SERVICE_MISMATCH",
+                    f"Target service {svc!r} != expected {self.config.expected_service!r}",
+                )
+
+        env_val = payload.get("environment") or payload.get("app_env")
+        if env_val is not None and str(env_val).strip().casefold() in FORBIDDEN_TARGET_ENVS:
+            raise HarnessConfigError(
+                f"Refusing non-disposable target environment reported by target: {env_val!r}"
+            )
+
+        if self.config.expected_revision:
+            rev = payload.get("revision") or payload.get("version")
+            if not rev or not str(rev).strip():
+                raise BlockedExternalDependency(
+                    "TARGET_REVISION_MISSING",
+                    f"Target /api/v1/health/live did not report revision (expected {self.config.expected_revision!r})",
+                )
+            if str(rev).strip() != self.config.expected_revision.strip():
                 raise BlockedExternalDependency(
                     "REVISION_MISMATCH",
                     f"Target revision {rev!r} != expected {self.config.expected_revision!r}",
                 )
-        return dict(live.json_data) if isinstance(live.json_data, Mapping) else {"status": live.status}
+        return dict(payload)
 
     def register(
         self,
@@ -138,7 +207,6 @@ class UserSessionClient:
         language: str,
         locality_id: str,
     ) -> ApiResponse:
-        self.config.require_mutation_allowed()
         return self.request(
             "POST",
             "/api/v1/auth/register",
@@ -153,7 +221,6 @@ class UserSessionClient:
         )
 
     def login(self, *, username: str, password: str) -> ApiResponse:
-        self.config.require_mutation_allowed()
         return self.request(
             "POST",
             "/api/v1/auth/login",
@@ -161,9 +228,7 @@ class UserSessionClient:
         )
 
     def logout(self) -> ApiResponse:
-        self.config.require_mutation_allowed()
-        res = self.request("POST", "/api/v1/auth/logout")
-        return res
+        return self.request("POST", "/api/v1/auth/logout")
 
     def me(self) -> ApiResponse:
         return self.request("GET", "/api/v1/me")
@@ -185,7 +250,6 @@ class UserSessionClient:
         expected_hash: str,
         idempotency_key: str | None = None,
     ) -> ApiResponse:
-        self.config.require_mutation_allowed()
         return self.request(
             "POST",
             f"/api/v1/proposals/{proposal_id}/decision",
