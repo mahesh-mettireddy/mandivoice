@@ -848,7 +848,7 @@
       "owner": "AntiGravity + Codex",
       "required_env": "Running C1 API",
       "adapter_dependency": "C1 /api/v1/auth/login, /logout, session/CSRF enforcement",
-      "test_ref": "verification/integration/auth_api_suite.py::assert_session_csrf_and_revocation;verification/integration/test_auth_privacy_api.py::AuthPrivacyContractTests::test_auth01_02_03_registration_csrf_and_rbac_controls",
+      "test_ref": "verification/integration/auth_api_suite.py::assert_session_csrf_and_revocation;verification/integration/auth_api_suite.py::assert_cookie_origin_and_loopback_policy;verification/integration/test_auth_privacy_api.py::AuthPrivacyContractTests::test_auth01_02_03_registration_csrf_and_rbac_controls",
       "expected_assertions": [
         "Mutating POST/PATCH without valid CSRF fails 403; revoked/expired token returns 401; account switch cannot access prior cookie state"
       ],
@@ -1334,7 +1334,7 @@
       "owner": "AntiGravity + Codex",
       "required_env": "C1 Dockerfile, docker-compose.yml, .dockerignore, deployment config",
       "adapter_dependency": "C1 repo infra files (read-only)",
-      "test_ref": "verification/integration/ops_security_load_suite.py::audit_deployment_and_docker_contracts;verification/integration/test_ops_resilience_load.py::OpsResilienceAndLoadTests::test_ops01_compose_dockerfile_and_dockerignore_audit_positive_and_negative",
+      "test_ref": "verification/integration/ops_security_load_suite.py::audit_deployment_and_docker_contracts;verification/integration/ops_security_load_suite.py::assert_local_same_origin_demo_deployment;verification/integration/test_ops_resilience_load.py::OpsResilienceAndLoadTests::test_ops01_compose_dockerfile_and_dockerignore_audit_positive_and_negative;verification/integration/test_ops_resilience_load.py::OpsResilienceAndLoadTests::test_t17_local_pg16_same_origin_demo_separation_from_cloud",
       "expected_assertions": [
         "Core DB unavailable fails readiness & writes; optional provider missing keeps core ready; credentials excluded"
       ],

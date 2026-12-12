@@ -11,6 +11,7 @@ from verification.integration.evidence import EXIT_BLOCKED
 from verification.integration.ops_security_load_suite import (
     OpsContractViolation,
     assert_backup_restore_and_readiness,
+    assert_local_same_origin_demo_deployment,
     assert_p01_google_only_dependencies,
     assert_p03_core_resilience_under_ai_and_network_outage,
     audit_deployment_and_docker_contracts,
@@ -140,6 +141,34 @@ class OpsResilienceAndLoadTests(unittest.TestCase):
                 db_outage_ready_status=503,
                 db_outage_write_status=503,
             )
+
+    def test_t17_local_pg16_same_origin_demo_separation_from_cloud(self) -> None:
+        assert_local_same_origin_demo_deployment(
+            selected_target="LOCAL_PG16_SAME_ORIGIN",
+            pg_major_version=16,
+            sqlite_used=False,
+            single_origin_fastapi_serves_vite=True,
+            two_independent_profiles_verified=True,
+            docker_mandatory_for_local_demo=False,
+            claims_local_is_offline_ai=False,
+            cloud_deployment_status="NOT_RUN",
+        )
+        for bad_kw in (
+            {"sqlite_used": True},
+            {"claims_local_is_offline_ai": True},
+            {"cloud_deployment_status": "PASS"},
+        ):
+            kw = {
+                "selected_target": "LOCAL_PG16_SAME_ORIGIN",
+                "pg_major_version": 16,
+                "sqlite_used": False,
+                "single_origin_fastapi_serves_vite": True,
+                "two_independent_profiles_verified": True,
+                "cloud_deployment_status": "NOT_RUN",
+            }
+            kw.update(bad_kw)
+            with self.assertRaises(OpsContractViolation):
+                assert_local_same_origin_demo_deployment(**kw)
 
 
 if __name__ == "__main__":

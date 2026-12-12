@@ -117,6 +117,47 @@ def assert_session_csrf_and_revocation(
         _req("httponly" in low and "samesite" in low, f"AUTH-02 session cookie missing HttpOnly/SameSite attributes: {cookie_header_str!r}")
 
 
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "[::1]"})
+
+
+def assert_cookie_origin_and_loopback_policy(
+    *,
+    cookie_header_str: str,
+    app_env: str,
+    local_loopback_http: bool,
+    bind_host: str,
+    request_host: str,
+    localhost_vs_127_mismatch_status: int,
+    hostile_origin_status: int,
+    lan_http_insecure_cookie_startup_rejected: bool,
+    independent_profiles_isolated: bool = True,
+) -> None:
+    """T17/C12/AUTH-02: Enforce Secure cookie default & strict loopback-only HTTP exception."""
+    low = cookie_header_str.casefold()
+    _req("httponly" in low and "samesite" in low, f"AUTH-02 cookie missing HttpOnly/SameSite: {cookie_header_str!r}")
+    has_secure = "secure" in [part.strip() for part in low.split(";")]
+    b_host = bind_host.strip().casefold().split(":")[0]
+    r_host = request_host.strip().casefold().split(":")[0]
+    explicit_loopback_ok = (
+        app_env.strip().casefold() == "local"
+        and local_loopback_http is True
+        and b_host in LOOPBACK_HOSTS
+        and r_host in LOOPBACK_HOSTS
+    )
+    if not has_secure:
+        _req(
+            explicit_loopback_ok,
+            f"AUTH-02 insecure non-Secure cookie forbidden outside explicit loopback mode (env={app_env!r}, loopback={local_loopback_http}, bind={bind_host!r}, host={request_host!r})",
+        )
+    _req(
+        localhost_vs_127_mismatch_status in (400, 403),
+        f"AUTH-02 localhost vs 127.0.0.1 origin mismatch must fail 400/403, got {localhost_vs_127_mismatch_status}",
+    )
+    _req(hostile_origin_status in (400, 403), f"AUTH-02 hostile Host/Origin must fail 400/403, got {hostile_origin_status}")
+    _req(lan_http_insecure_cookie_startup_rejected, "AUTH-02 insecure HTTP cookie mode must be rejected at startup on LAN/public/cloud binds")
+    _req(independent_profiles_isolated, "AUTH-02 two independent browser profiles must not share session cookies")
+
+
 def assert_cross_account_and_admin_rbac(
     cross_account_statuses: Sequence[int],
     customer_admin_status: int,

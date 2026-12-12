@@ -185,6 +185,30 @@ def assert_p03_core_resilience_under_ai_and_network_outage(
     _req(db_outage_write_status in (500, 503), f"P03 DB outage write must fail closed 500/503, got {db_outage_write_status}")
 
 
+def assert_local_same_origin_demo_deployment(
+    *,
+    selected_target: str,
+    pg_major_version: int,
+    sqlite_used: bool,
+    single_origin_fastapi_serves_vite: bool,
+    two_independent_profiles_verified: bool,
+    docker_mandatory_for_local_demo: bool = False,
+    claims_local_is_offline_ai: bool = False,
+    cloud_deployment_status: str = "NOT_RUN",
+) -> None:
+    """T17/D02/08: Validate primary local PG16 same-origin laptop deployment separately from optional cloud."""
+    _req(
+        selected_target == "LOCAL_PG16_SAME_ORIGIN",
+        f"T17 local demo audit expected LOCAL_PG16_SAME_ORIGIN, got {selected_target!r}",
+    )
+    _req(not sqlite_used and pg_major_version >= 16, "T17 local demo requires real PostgreSQL >=16, never SQLite")
+    _req(single_origin_fastapi_serves_vite, "T17 local demo requires single-origin FastAPI serving built Vite assets")
+    _req(two_independent_profiles_verified, "T17 local demo requires two independent browser profiles")
+    _req(not docker_mandatory_for_local_demo, "T17 local native PG16 demo does not mandate Docker Compose")
+    _req(not claims_local_is_offline_ai, "T17 local demo must never claim local deployment means offline AI")
+    _req(cloud_deployment_status == "NOT_RUN", "T17 local demo must keep undeployed Cloud Run/SQL as NOT_RUN")
+
+
 def run_bounded_local_load(
     worker_fn: Callable[[int], tuple[bool, str | None]],
     *,

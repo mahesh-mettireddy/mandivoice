@@ -11,6 +11,7 @@ from verification.integration.auth_api_suite import (
     C11_REQUIRED_ROUTE_PREFIXES,
     AuthPrivacyContractViolation,
     assert_c11_openapi_and_pagination,
+    assert_cookie_origin_and_loopback_policy,
     assert_cross_account_and_admin_rbac,
     assert_private_budget_canary_absent,
     assert_registration_and_role_immutability,
@@ -105,6 +106,50 @@ class AuthPrivacyContractTests(unittest.TestCase):
             assert_cross_account_and_admin_rbac([403, 404], 403, 403)
         with self.assertRaises(AuthPrivacyContractViolation):
             assert_cross_account_and_admin_rbac([404], 200, 403)  # customer reached /admin/stats
+
+        # T17 Secure cookie default & strict loopback-only exception
+        assert_cookie_origin_and_loopback_policy(
+            cookie_header_str="mv_session=x; HttpOnly; Secure; SameSite=Lax; Path=/",
+            app_env="production",
+            local_loopback_http=False,
+            bind_host="0.0.0.0",
+            request_host="mandivoice.example.com",
+            localhost_vs_127_mismatch_status=403,
+            hostile_origin_status=403,
+            lan_http_insecure_cookie_startup_rejected=True,
+        )
+        assert_cookie_origin_and_loopback_policy(
+            cookie_header_str="mv_session=x; HttpOnly; SameSite=Lax; Path=/",
+            app_env="local",
+            local_loopback_http=True,
+            bind_host="127.0.0.1",
+            request_host="localhost:8000",
+            localhost_vs_127_mismatch_status=403,
+            hostile_origin_status=403,
+            lan_http_insecure_cookie_startup_rejected=True,
+        )
+        for bad_kw in (
+            {"app_env": "staging", "local_loopback_http": True, "cookie_header_str": "mv_session=x; HttpOnly; SameSite=Lax"},  # APP_ENV=staging cannot disable Secure
+            {"app_env": "local", "local_loopback_http": False, "cookie_header_str": "mv_session=x; HttpOnly; SameSite=Lax"},  # missing explicit flag
+            {"app_env": "local", "local_loopback_http": True, "bind_host": "0.0.0.0", "cookie_header_str": "mv_session=x; HttpOnly; SameSite=Lax"},  # LAN bind
+            {"app_env": "local", "local_loopback_http": True, "request_host": "192.168.1.10", "cookie_header_str": "mv_session=x; HttpOnly; SameSite=Lax"},  # LAN host
+            {"localhost_vs_127_mismatch_status": 200},
+            {"hostile_origin_status": 200},
+            {"lan_http_insecure_cookie_startup_rejected": False},
+        ):
+            kw = {
+                "cookie_header_str": "mv_session=x; HttpOnly; Secure; SameSite=Lax",
+                "app_env": "local",
+                "local_loopback_http": True,
+                "bind_host": "127.0.0.1",
+                "request_host": "127.0.0.1:8000",
+                "localhost_vs_127_mismatch_status": 403,
+                "hostile_origin_status": 403,
+                "lan_http_insecure_cookie_startup_rejected": True,
+            }
+            kw.update(bad_kw)
+            with self.assertRaises(AuthPrivacyContractViolation):
+                assert_cookie_origin_and_loopback_policy(**kw)
 
     def test_auth04_05_06_canary_injection_tool_allowlist_and_openapi(self) -> None:
         canary = "99887766"
