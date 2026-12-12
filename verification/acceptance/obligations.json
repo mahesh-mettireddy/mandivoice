@@ -1062,11 +1062,11 @@
       "expected_assertions": [
         "Simultaneous text+audio rejected; >4000 chars or >5MiB rejected; extra keys in ModelInterpretation forbidden"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "B5_PENDING_AND_C1_UNAVAILABLE",
-      "evidence_ref": null
+      "c1_blocker": "C1_AND_PROVIDER_SEAM_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_wishu_and_providers.py"
     },
     {
       "obligation_id": "OBL_WISHU_02",
@@ -1089,11 +1089,11 @@
       "expected_assertions": [
         "Profile default origin surfaced cleanly; multi-commodity atomic insert or clarify; persistent ambiguity never guessed"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "B5_PENDING_AND_C1_UNAVAILABLE",
-      "evidence_ref": null
+      "c1_blocker": "C1_AND_PROVIDER_SEAM_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_wishu_and_providers.py"
     },
     {
       "obligation_id": "OBL_WISHU_03",
@@ -1116,11 +1116,11 @@
       "expected_assertions": [
         "Refusal/ambiguity never retried across fallback model; TTS fail preserves canonical text; optional provider failure keeps /health/ready & commerce working"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "B5_PENDING_AND_C1_UNAVAILABLE",
-      "evidence_ref": null
+      "c1_blocker": "C1_AND_PROVIDER_SEAM_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_wishu_and_providers.py"
     },
     {
       "obligation_id": "OBL_MANUAL_NATIVE_SPEAKER_REVIEW",

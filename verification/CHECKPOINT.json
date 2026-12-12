@@ -4,11 +4,11 @@
   "baseline_main_sha": "64d387ed8b92116ce3fd2c3b07bd819183c66bf4",
   "original_round2_sha": "671cd4a123ef3f00619b7c7c76f0f1a387a3fd93",
   "source_handoff_manifest_sha256_verified": true,
-  "current_module": "B4_commerce_and_market",
+  "current_module": "B5_wishu_and_providers",
   "current_module_status": "VERIFIED",
-  "completed_modules": ["oracle", "voice", "challenges", "market", "reporting", "responsive", "runner_and_mutations", "acceptance_obligations_matrix", "B1_isolated_harness", "B2_concurrency_and_commercial_integrity", "B3_auth_privacy_and_api", "B4_commerce_and_market"],
-  "remaining_modules": ["B5_wishu_and_providers", "B6_browser_e2e", "B7_ops_security_load", "B8_B9_reconcile_and_handoff"],
-  "latest_completed_slice": "Checkpoint B4: Farmer negative/unknown proceeds & publish without evidence, buyer recovery/expenses, quote isolation, goal clone, public demand, Module 1 oracle bridge & market fallback contracts (assertion suite PASS; live C1 NOT_RUN)",
+  "completed_modules": ["oracle", "voice", "challenges", "market", "reporting", "responsive", "runner_and_mutations", "acceptance_obligations_matrix", "B1_isolated_harness", "B2_concurrency_and_commercial_integrity", "B3_auth_privacy_and_api", "B4_commerce_and_market", "B5_wishu_and_providers"],
+  "remaining_modules": ["B6_browser_e2e", "B7_ops_security_load", "B8_B9_reconcile_and_handoff"],
+  "latest_completed_slice": "Checkpoint B5: Wishu TurnRequest XOR/size limits, ModelInterpretation strict union, confirmed-default/multi-commodity atomic contracts & C10 provider resilience/TTS fallback contracts (assertion suite PASS; paid/live C1 NOT_RUN)",
   "actual_test_commands": [
     "python -m unittest discover -s verification -p \"test_runner_*.py\" -v",
     "python -m verification.mutation_suite",
@@ -26,7 +26,7 @@
     "runner_and_mutations_unittest": "PASS (6 tests, 0 failures)",
     "targeted_adversarial_mutants": "PASS (16/16 detected, 0 surviving)"
   },
-  "last_verified_remote_checkpoint": "44015421f36b1b66fc2e866473827db67ca9b067",
+  "last_verified_remote_checkpoint": "3064c7fd6122e09c99cd817edfc22498f9728988",
   "external_checks_status": {
     "production_allocator_comparison": "NOT_RUN",
     "native_speaker_review": "NOT_RUN",
@@ -39,5 +39,5 @@
   },
   "outstanding_blockers": [],
   "frozen_contract_references": ["C03", "C06", "C07", "C08", "C09", "C10", "C11", "C12", "C13", "C15", "B12", "B16", "Stitch_UI_UX", "G01-G11"],
-  "exact_next_action": "Execute Checkpoint B5: cover Wishu TurnRequest/ModelInterpretation contracts, confirmed defaults/multi-commodity/cancel-resume, and provider gateway failure taxonomy without paid API calls."
+  "exact_next_action": "Execute Checkpoint B6: add two-role isolated Playwright E2E driver with explicit selector mapping, commercial flow/fallback/switch/Escape assertions, and local HTML double tests."
 }
