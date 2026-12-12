@@ -1,0 +1,33 @@
+{
+  "mission_id": "mandivoice-independent-verification-toolkit",
+  "verification_branch": "test/verification-toolkit",
+  "baseline_main_sha": "64d387ed8b92116ce3fd2c3b07bd819183c66bf4",
+  "original_round2_sha": "671cd4a123ef3f00619b7c7c76f0f1a387a3fd93",
+  "source_handoff_manifest_sha256_verified": true,
+  "current_module": "oracle",
+  "current_module_status": "VERIFIED",
+  "completed_modules": ["oracle"],
+  "remaining_modules": ["voice", "challenges", "market", "reporting", "responsive"],
+  "latest_completed_slice": "Module 1 — Independent Procurement Reference Oracle (solver, eligibility, recovery, golden fixtures A-D, 1200 randomized cases, mutation tests, comparator)",
+  "actual_test_commands": [
+    "python -m unittest discover -s verification/oracle -p \"test_*.py\" -v",
+    "python verification/run_all.py --module oracle --json"
+  ],
+  "actual_test_results": {
+    "oracle_unittest": "PASS (15 tests, 0 failures, 1.489s, including 1200 randomized cases)"
+  },
+  "last_verified_remote_checkpoint": "64d387ed8b92116ce3fd2c3b07bd819183c66bf4 (origin/main baseline prior to Module 1 push)",
+  "external_checks_status": {
+    "production_allocator_comparison": "NOT_RUN",
+    "native_speaker_review": "NOT_RUN",
+    "google_provider_evaluation": "NOT_RUN",
+    "postgresql_concurrency_tests": "NOT_RUN",
+    "c1_browser_evaluation": "NOT_RUN",
+    "live_deployment_verification": "NOT_RUN",
+    "independent_egm": "NOT_RUN",
+    "independent_ai_council": "NOT_RUN"
+  },
+  "outstanding_blockers": [],
+  "frozen_contract_references": ["C03", "C08", "C15", "G05"],
+  "exact_next_action": "Commit and push Module 1 to origin/test/verification-toolkit, verify remote SHA, then begin Module 2 (Multilingual Extraction Verification)."
+}

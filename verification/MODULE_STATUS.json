@@ -1,0 +1,75 @@
+{
+  "schema_version": "1.0",
+  "baseline_main_sha": "64d387ed8b92116ce3fd2c3b07bd819183c66bf4",
+  "original_round2_sha": "671cd4a123ef3f00619b7c7c76f0f1a387a3fd93",
+  "branch": "test/verification-toolkit",
+  "modules": {
+    "oracle": {
+      "module_id": "M1_ORACLE",
+      "name": "Independent Procurement Reference Oracle",
+      "priority": "P0",
+      "gates": ["G05"],
+      "clauses": ["C03", "C08", "C15"],
+      "implementation_status": "BUILT",
+      "standalone_test_status": "PASS",
+      "external_integration_status": "NOT_RUN",
+      "external_note": "Codex C1 production allocator comparison NOT RUN until C1 implementation is integrated.",
+      "module_status": "VERIFIED"
+    },
+    "voice": {
+      "module_id": "M2_VOICE",
+      "name": "Multilingual Extraction Verification",
+      "priority": "P0",
+      "gates": ["G02"],
+      "clauses": ["B16", "C09", "C15"],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "external_integration_status": "NOT_RUN",
+      "module_status": "NOT_STARTED"
+    },
+    "challenges": {
+      "module_id": "M3_CHALLENGES",
+      "name": "Off-Script Mentor Challenge Suite",
+      "priority": "P0",
+      "gates": ["G01", "G02", "G03", "G04", "G05", "G06", "G07", "G08", "G09", "G10", "G11"],
+      "clauses": ["C03", "C06", "C07", "C08", "C09", "C10", "C11", "C13", "C15"],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "external_integration_status": "NOT_RUN",
+      "module_status": "NOT_STARTED"
+    },
+    "market": {
+      "module_id": "M4_MARKET",
+      "name": "Market-Data Integrity Checker",
+      "priority": "P1",
+      "gates": ["G03"],
+      "clauses": ["C08"],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "external_integration_status": "NOT_RUN",
+      "module_status": "NOT_STARTED"
+    },
+    "reporting": {
+      "module_id": "M5_REPORTING",
+      "name": "Acceptance Evidence & Reporting",
+      "priority": "P1",
+      "gates": ["G01", "G02", "G03", "G04", "G05", "G06", "G07", "G08", "G09", "G10", "G11"],
+      "clauses": ["B16", "C15"],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "external_integration_status": "NOT_RUN",
+      "module_status": "NOT_STARTED"
+    },
+    "responsive": {
+      "module_id": "M6_RESPONSIVE",
+      "name": "Responsive UI & Accessibility Verification",
+      "priority": "P2",
+      "gates": ["G10"],
+      "clauses": ["C13", "C15", "Stitch_UI_UX"],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "external_integration_status": "NOT_RUN",
+      "module_status": "NOT_STARTED"
+    }
+  }
+}
