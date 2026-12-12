@@ -18,7 +18,7 @@ Role and target are independent guards. Model input uses ModelRequest and return
 | Seller | earnings | account | owner aggregate → COMPARISON |
 | Seller | prepare_reject | selected offer, Existing | review → REVIEW |
 | Seller | prepare_close | selected listing, Review | change → REVIEW |
-| Seller | prepare_replace, prepare_renew | listing, Replace or Renew | pending A08 |
+| Seller | prepare_replace, prepare_renew | selected owner listing with current version | full replacement or date-only extension → REVIEW |
 | Seller | compare_offer | selected current offer or entered terms | COMPARISON |
 | Buyer | goal_patch | new or current goal, GoalInput or GoalPatch | create or patch → GOAL |
 | Buyer | plan | active goal | procurement.plan → PLAN |

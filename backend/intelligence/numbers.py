@@ -259,6 +259,7 @@ def validate_interpretation(request:ModelRequest,model:ModelInterpretation,nums:
         raise Clarify("ambiguous")
     required_targets = {
         "prepare_publish":{"PRODUCE_DRAFT"}, "prepare_close":{"LISTING"},
+        "prepare_renew":{"LISTING"}, "prepare_replace":{"LISTING"},
         "prepare_counter":{"OFFER"}, "prepare_reject":{"OFFER"}, "prepare_withdraw":{"OFFER"},
         "prepare_agreement_review":{"OFFER"}, "prepare_offer":{"LISTING"},
         "prepare_partial_consent":{"OFFER","LISTING"}, "goal_progress":{"GOAL"},

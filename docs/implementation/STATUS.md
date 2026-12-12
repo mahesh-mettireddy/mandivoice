@@ -1,5 +1,9 @@
 # V1 candidate · recovered implementation baseline
 
+## S7 · A04/A08 selected listing lifecycle
+
+Parent 5572e45. D25/27/49/51/52, R02/03/30/39. Two previously withheld Wishu tools now dispatch to the existing seller-authorized lifecycle with explicit listing/version and human review. Date-only extension cannot modify terms. Replacement requires a complete fresh lot and displays cancellation impact. Self-review challenged partial replacements, price changes on renewal, no target, stale listing and side effects before decision. One local PG HTTP lifecycle and one role registry test passed, scoped mypy and Ruff passed. These were typed turns. Free-form provider coverage pending. Next bind independent runner to this candidate and keep missing evidence closed.
+
 ## S7 · A01/A15 private runtime mounts
 
 Parent 1dadba8. D05/68–73, R01/19/20/59–61/63/64. Base Compose now references a database password file and constructs the connection URL internally. Optional overlays isolate ADC and market keys to app and the evidence key to app+migrate. Self-review covered rootless UID mapping, links, FIFO, permissions, length, ambiguity and inclusion of shared review vocabulary. A fresh image (5820af2e694c) and isolated rootless Compose stack reached healthy with PostgreSQL 16, migration 006 and seed. Verified mounted files read only and service-specific, no database URL, password or market key values in Docker Config.Env. Synthetic private files only. Four targeted tests, scoped typing and Ruff passed. See RUNBOOK.md for changed Compose variables. Provider entitlement, deployment host and storage controls remain unverified.

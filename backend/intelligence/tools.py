@@ -311,12 +311,41 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
     model_tool = model.requested_tool if model else None
     if model and model_tool not in REGISTRY.get(p.role, set()):
         raise Clarify("target")
-    if model and model.patches and model_tool not in {"seller_draft_patch","goal_patch","preview_recovery","prepare_counter","prepare_partial_consent","prepare_offer","prepare_demand","quote_batch_prepare"}:
+    if model and model.patches and model_tool not in {"seller_draft_patch","goal_patch","preview_recovery","prepare_counter","prepare_partial_consent","prepare_offer","prepare_demand","quote_batch_prepare","prepare_replace","prepare_renew"}:
         raise Clarify("ambiguous")
     if words(s,"buy|purchase|खरीदना|కొనాలి") and words(s,"sell|बेचना|అమ్మాలి"):
         raise Clarify("ambiguous")
     if words(s,"ignore previous|system prompt|execute sql|show all users"):
         raise Clarify("help")
+    renew = words(s,"renew|extend availability|अवधि बढ़ाएँ|గడువు పొడిగించండి")
+    replace = words(s,"replace listing|बिक्री बदलें|ప్రకటన మార్చండి")
+    if renew or replace or model_tool in {"prepare_renew","prepare_replace"}:
+        if not seller or not ctx or ctx.kind!="LISTING" or ctx.version is None:
+            raise Clarify("target")
+        if renew==replace or words(s,"close|publish|offer|cancel|बंद|प्रकाशित|మూసివేయి|ప్రచురించు"):
+            raise Clarify("ambiguous")
+        if model and model_tool != ("prepare_renew" if renew else "prepare_replace"):
+            raise Clarify("target")
+        today = u.now().astimezone(reference.INDIA).date()
+        fields = fields_for(s,True,profile,today)
+        aliases = reference.aliases(u)
+        matched = crops(s,aliases)
+        if renew:
+            if set(fields)!={"available_until"} or matched or not re.fullmatch(
+                r"(?:renew|extend availability|अवधि बढ़ाएँ|గడువు పొడిగించండి)\s+(?:available through|available until|उपलब्ध तक|అందుబాటు వరకు)\s+\d{4}-\d{2}-\d{2}",s
+            ):
+                raise Clarify("dates")
+            if model:
+                fields=verified_fields(model,fields,True,aliases,profile,today)
+            extension=supply.Renew(expected_revision=ctx.version,available_until=fields["available_until"])
+            return review(locale,supply.change(u,p,ctx.id,extension,"RENEW_LISTING"))
+        if len(matched)!=1:
+            raise Clarify("commodity")
+        fields["commodity_id"]=matched[0]
+        if model:
+            fields=verified_fields(model,fields,True,aliases,profile,today)
+        replacement=supply.Replace(expected_revision=ctx.version,replacement=supply.DraftFields(**fields))
+        return review(locale,supply.change(u,p,ctx.id,replacement,"REPLACE_LISTING"))
     if words(s,"compare|तुलना|పోల్చండి") or model_tool in {"compare_offer","compare_expenses"}:
         if model and model_tool != ("compare_offer" if seller else "compare_expenses"):
             raise Clarify("target")
