@@ -23,7 +23,7 @@ test('register, publish produce, extend and close through review',async({page})=
  await expect(page.getByRole('option',{name:'Tomato',exact:true})).toBeAttached()
  await page.getByRole('combobox',{name:'Crop',exact:true}).selectOption({label:'Tomato'})
  await page.getByLabel('Quantity in whole kg').fill('37')
- await page.getByLabel('Asking price in paise per kg').fill('2640')
+ await page.getByLabel('Asking price (₹/kg)').fill('26.40')
  const ready=new Date(Date.now()+86400000).toISOString().slice(0,10)
  const until=new Date(Date.now()+3*86400000).toISOString().slice(0,10)
  await page.getByLabel('Ready date in India').fill(ready)

@@ -1,3 +1,4 @@
+import {Rupees,paise,rupeeInput} from '../components/Rupees'
 import {useState, type FormEvent} from 'react'
 import {Plus,ShieldCheck,RefreshCw} from 'lucide-react'
 import {request,useAction,useCreate,useQuery,type Page} from '../api'
@@ -19,10 +20,6 @@ type Plan={goal:Goal;qty_kg:number;total_paise:number;shortage_kg:number;extra_b
 export type OpenReview=(r:Review,after?:(outcome:Data)=>void)=>void
 type Props={me:Me;review:OpenReview;epoch:number}
 const base='/buyer/goals'
-export function paise(input:string){
- const [whole,fraction='']=input.split('.')
- return Number(whole+fraction.padEnd(2,'0'))
-}
 function GoalForm({initial,me,save,busy}:{initial?:Goal,me:Me,save:(body:Input)=>void,busy:boolean}){
  const t=useT(),[crop,setCrop]=useState(initial?.commodity_id??'')
  const [budget,setBudget]=useState<Input['budget_mode']>(initial?.budget_mode??'UNKNOWN')
@@ -38,7 +35,7 @@ function GoalForm({initial,me,save,busy}:{initial?:Goal,me:Me,save:(body:Input)=
   e.preventDefault()
   const f=new FormData(e.currentTarget),v=(name:string)=>String(f.get(name)??'')
   const status=(e.nativeEvent as SubmitEvent).submitter?.getAttribute('value')==='draft'?'DRAFT':'ACTIVE'
-  save({commodity_id:crop,qty_kg:Number(v('qty_kg')),budget_mode:budget,budget_paise:budget==='CAPPED'?paise(v('budget')):null,
+  save({commodity_id:crop,qty_kg:Number(v('qty_kg')),budget_mode:budget,budget_paise:budget==='CAPPED'?paise(v('budget'),'total'):null,
    variety_id:v('variety_id')||null,locality_scope:{mode:scope,locality_ids:f.getAll('locality').map(String)},supplier_mode:suppliers,
    supplier_ids:f.getAll('seller').map(String),needed_by:v('needed_by')||null,pickup_mode:(v('pickup_mode')||null) as Input['pickup_mode'],
    grade_policy:{mode:policy,grade:v('grade')||null},allow_multiple:v('allow_multiple')?v('allow_multiple')==='YES':null,status})
@@ -56,7 +53,7 @@ function GoalForm({initial,me,save,busy}:{initial?:Goal,me:Me,save:(body:Input)=
  <label>{t('Needed by','इस तारीख तक','అవసరమైన తేదీ')}<input type="date" name="needed_by" defaultValue={initial?.needed_by??''}/></label>
  <label>{t('Maximum goods cost','माल की अधिकतम लागत','సరుకు గరిష్ఠ వ్యయం')}<select name="budget_mode" value={budget} onChange={e=>setBudget(e.target.value as typeof budget)}>
  <option value="UNKNOWN">{t('Unspecified','तय नहीं','నిర్ణయించలేదు')}</option><option value="CAPPED">{t('Set a cap','सीमा तय करें','పరిమితి')}</option><option value="UNLIMITED">{t('No limit','कोई सीमा नहीं','పరిమితి లేదు')}</option></select></label>
- {budget==='CAPPED'&&<label>{t('Private limit (₹)','निजी सीमा (₹)','వ్యక్తిగత పరిమితి (₹)')}<input name="budget" required inputMode="decimal" pattern="[0-9]{1,11}([.][0-9]{1,2})?" defaultValue={initial?.budget_paise==null?'':(initial.budget_paise/100).toFixed(2)}/></label>}
+ {budget==='CAPPED'&&<label>{t('Private limit (₹)','निजी सीमा (₹)','వ్యక్తిగత పరిమితి (₹)')}<Rupees kind="total" name="budget" required defaultValue={rupeeInput(initial?.budget_paise)}/></label>}
  <label>{t('Source area','खरीद क्षेत्र','కొనుగోలు ప్రాంతం')}<select name="locality_scope" value={scope} onChange={e=>setScope(e.target.value as typeof scope)}><option value="UNKNOWN">{choose}</option><option value="ANY">{t('Any area','सभी क्षेत्र','అన్ని ప్రాంతాలు')}</option><option value="ONLY">{t('Selected places','चुने क्षेत्र','ఎంచుకున్న ప్రాంతాలు')}</option></select></label>
  {scope==='ONLY'&&<fieldset>{Array.from(places,([id,label])=><label key={id} className="check"><input type="checkbox" name="locality" value={id} defaultChecked={initial?.locality_scope?.locality_ids?.includes(id)}/>{label}</label>)}</fieldset>}
  <label>{t('Suppliers','विक्रेता','సరఫరాదారులు')}<select name="supplier_mode" value={suppliers} onChange={e=>setSuppliers(e.target.value as typeof suppliers)}><option value="ANY">{t('Any seller','कोई भी','ఎవరైనా')}</option><option value="ONLY">{t('Only selected','केवल चयनित','ఎంచుకున్నవారే')}</option><option value="EXCLUDE">{t('Exclude selected','चयनित को हटाएँ','ఎంచుకున్నవారు వద్దు')}</option></select></label>

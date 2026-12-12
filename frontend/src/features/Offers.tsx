@@ -1,3 +1,4 @@
+import {Rupees,paise,rupeeInput} from '../components/Rupees'
 import {useState,type FormEvent} from 'react'
 import {request,useAction,useQuery,type Page} from '../api'
 import {date,Dialog,ErrorBox,kg,Loading,money} from '../components/ui'
@@ -9,11 +10,11 @@ export function TermsForm({label,initial,submit,busy}:{label:string;initial:Data
  function save(e:FormEvent<HTMLFormElement>){
   e.preventDefault()
   const f=new FormData(e.currentTarget)
-  submit({qty_kg:Number(f.get('qty')),rate_paise_per_kg:Number(f.get('rate')),pickup:String(f.get('pickup'))})
+  submit({qty_kg:Number(f.get('qty')),rate_paise_per_kg:paise(String(f.get('rate')),'rate'),pickup:String(f.get('pickup'))})
  }
  return <form onSubmit={save} className="stack">
   <label>Quantity in kg<input name="qty" type="number" min={1} step={1} max={1000000} defaultValue={initial.qty_kg} required/></label>
-  <label>Price in paise per kg<input name="rate" type="number" min={1} step={1} max={1000000} defaultValue={initial.rate_paise_per_kg} required/></label>
+  <label>Price (₹/kg)<Rupees kind="rate" name="rate" defaultValue={rupeeInput(initial.rate_paise_per_kg)} required/></label>
   <label>Collection date<input name="pickup" type="date" defaultValue={initial.pickup} required/></label>
   <button className="primary" disabled={busy}>{label}</button>
  </form>

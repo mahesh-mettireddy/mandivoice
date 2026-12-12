@@ -109,7 +109,7 @@ test('buyer recovers the plan, exchanges terms and receives a bilateral receipt'
     await farmer.getByRole('button',{name:'Counteroffer',exact:true}).click()
     const farmerDialog=farmer.getByRole('dialog')
     await farmerDialog.getByLabel('Quantity in kg').fill('19')
-    await farmerDialog.getByLabel('Price in paise per kg').fill('930')
+    await farmerDialog.getByLabel('Price (₹/kg)').fill('9.30')
     await farmerDialog.getByRole('button',{name:'Review counteroffer'}).click()
     await expect(farmerDialog).toContainText('₹176.70')
     await farmerDialog.getByRole('button',{name:'Approve reviewed terms'}).click()

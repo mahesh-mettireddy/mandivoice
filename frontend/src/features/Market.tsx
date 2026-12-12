@@ -1,3 +1,4 @@
+import {Rupees,paise,rupeeInput,parseRupees} from '../components/Rupees'
 import {useState,type FormEvent} from 'react'
 import {ArrowRight, Leaf, MapPin, Sprout} from 'lucide-react'
 import {request,useAction,useCreate,useQuery,type Page} from '../api'
@@ -155,11 +156,11 @@ function ProduceForm({me,editing,review,done}:{me:Me;editing:Data;review:ReviewP
  const [crop,setCrop]=useState<string>(f.commodity_id??''), [variety,setVariety]=useState<string>(f.variety_id??'')
  const [place,setPlace]=useState<string>(f.locality_id??me.locality_id)
  const [qty,setQty]=useState<string>(String(replace?editing.remaining_qty_kg:f.qty_kg??''))
- const [rate,setRate]=useState<string>(String(f.ask_rate_paise_per_kg??''))
+ const [rate,setRate]=useState<string>(rupeeInput(f.ask_rate_paise_per_kg))
  function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault()
   const data=new FormData(e.currentTarget)
-  const body={commodity_id:crop,variety_id:variety||null,locality_id:place,qty_kg:Number(qty),ask_rate_paise_per_kg:Number(rate),
+  const body={commodity_id:crop,variety_id:variety||null,locality_id:place,qty_kg:Number(qty),ask_rate_paise_per_kg:paise(rate,'rate'),
     pickup_mode:data.get('pickup_mode'),declared_grade:String(data.get('grade')||'').trim()||null,ready_on:data.get('ready'),
     available_until:endOfDay(data.get('until')),divisible:data.get('divisible')==='on'}
   void task.run(async()=>{
@@ -176,9 +177,9 @@ function ProduceForm({me,editing,review,done}:{me:Me;editing:Data;review:ReviewP
    <Catalogue value={crop} select={setCrop} variety={{value:variety,select:setVariety}}/>
    <label>{t('Grade, if known','श्रेणी, यदि ज्ञात हो','తెలిస్తే గ్రేడ్')}<input name="grade" maxLength={80} defaultValue={f.declared_grade??''}/></label>
    <label>{t('Quantity in whole kg','मात्रा पूरे किलो में','పూర్తి కిలోలలో పరిమాణం')}<input name="qty" required type="number" min={1} step={1} max={1000000} value={qty} onChange={e=>setQty(e.target.value)}/></label>
-   <label>{t('Asking price in paise per kg','आपका दाम पैसे प्रति किलो','మీ ధర పైసలు/కిలో')}<input name="price" required type="number" min={1} step={1} max={1000000} value={rate} onChange={e=>setRate(e.target.value)}/></label>
+   <label>{t('Asking price (₹/kg)','आपका दाम (₹/किलो)','మీ ధర (₹/కిలో)')}<Rupees kind="rate" name="price" required value={rate} onChange={e=>setRate(e.target.value)}/></label>
   </div>
-  {Number.isInteger(+rate)&&+rate>0&&+rate<=1e6&&<strong className="notice success">{money(+rate)}/kg {Number.isInteger(+qty)&&+qty>0&&+qty<=1e6&&<> · {t('Potential gross','संभावित सकल राशि','సంభావ్య స్థూల విలువ')} {money(+rate*+qty)}</>}</strong>}
+  {parseRupees(rate,'rate')!==null&&<strong className="notice success">{money(paise(rate,'rate'))}/kg {Number.isInteger(+qty)&&+qty>0&&+qty<=1e6&&<> · {t('Potential gross','संभावित सकल राशि','సంభావ్య స్థూల విలువ')} {money(paise(rate,'rate')*+qty)}</>}</strong>}
   <div className="record-grid">
    <label>{t('Ready date in India','तैयार होने की तारीख','సిద్ధమయ్యే తేదీ')}<input name="ready" required type="date" defaultValue={f.ready_on??''}/></label>
    <label>{t('Available through date in India','अंतिम उपलब्ध तारीख','అందుబాటు చివరి తేదీ')}<input name="until" required type="date" defaultValue={indianDay(f.available_until)}/></label>
