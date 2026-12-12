@@ -75,6 +75,9 @@ class _FakeC1Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):  # noqa: N802
+        cl = int(self.headers.get("Content-Length", "0") or "0")
+        if cl > 0:
+            self.rfile.read(cl)
         if self.path == "/api/v1/proposals/p1/decision":
             csrf = self.headers.get("X-CSRF-Token", "")
             idem = self.headers.get("Idempotency-Key", "")
