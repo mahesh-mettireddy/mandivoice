@@ -1175,11 +1175,11 @@
       "expected_assertions": [
         "200kg remaining / derived remaining cap exact; first approval pending; counteroffer invalidates old approval; localized receipt rendered"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "B6_PENDING_AND_C1_UNAVAILABLE",
-      "evidence_ref": null
+      "c1_blocker": "C1_FRONTEND_AND_SELECTORS_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_browser_e2e.py"
     },
     {
       "obligation_id": "OBL_E2E_02",
@@ -1204,11 +1204,11 @@
       "expected_assertions": [
         "Structured flows complete with AI disabled; logout/switch clears cache & storage; Escape never triggers approval; customer sees admin denied"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "B6_PENDING_AND_C1_UNAVAILABLE",
-      "evidence_ref": null
+      "c1_blocker": "C1_FRONTEND_AND_SELECTORS_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_browser_e2e.py"
     },
     {
       "obligation_id": "OBL_E2E_03",
