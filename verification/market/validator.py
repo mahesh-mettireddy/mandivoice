@@ -19,6 +19,7 @@ from verification.market.reader import SnapshotData, load_snapshot
 DEFAULT_RECENT_DAYS = 3
 DEFAULT_HISTORICAL_DAYS = 30
 DEFAULT_MIN_COMPARABLE_OBSERVATIONS = 3
+MAX_MARKET_RAW_DECIMAL = Decimal("1000000000000")
 
 
 class FreshnessStatus(str, Enum):
@@ -60,29 +61,33 @@ class MarketIntegrityReport:
 def _to_decimal(val: Any) -> Decimal | None:
     if isinstance(val, bool) or val is None:
         return None
+    dec: Decimal | None = None
     if isinstance(val, Decimal):
-        return val
-    if isinstance(val, int):
-        return Decimal(val)
-    if isinstance(val, float):
-        # Convert float safely via str for audit inspection; prefer int/str inputs
-        return Decimal(str(val))
-    if isinstance(val, str) and val.strip():
+        dec = val
+    elif isinstance(val, int):
+        dec = Decimal(val)
+    elif isinstance(val, float):
         try:
-            return Decimal(val.strip())
+            dec = Decimal(str(val))
         except InvalidOperation:
             return None
-    return None
+    elif isinstance(val, str) and val.strip():
+        try:
+            dec = Decimal(val.strip())
+        except InvalidOperation:
+            return None
+    if dec is None or not dec.is_finite():
+        return None
+    return dec
 
 
 def convert_price_to_paise_per_kg(raw_price: Any, unit: str = "INR_PER_QUINTAL") -> int:
     """Exact Decimal conversion to integer paise/kg using ROUND_HALF_UP per C03."""
     dec = _to_decimal(raw_price)
-    if dec is None or not dec.is_finite() or dec < 0:
-        raise ValueError(f"Invalid nonnegative numeric price: {raw_price!r}")
+    if dec is None or not dec.is_finite() or dec < 0 or dec > MAX_MARKET_RAW_DECIMAL:
+        raise ValueError(f"Invalid or out-of-bounds nonnegative numeric price: {raw_price!r}")
 
     if unit == "INR_PER_QUINTAL":
-        # 1 INR/quintal = 100 paise / 100 kg = 1 paisa/kg
         paise_per_kg = dec
     elif unit == "INR_PER_KG":
         paise_per_kg = dec * Decimal(100)
@@ -91,6 +96,8 @@ def convert_price_to_paise_per_kg(raw_price: Any, unit: str = "INR_PER_QUINTAL")
     else:
         raise ValueError(f"Unsupported market price unit: {unit!r}")
 
+    if paise_per_kg > MAX_MARKET_RAW_DECIMAL:
+        raise ValueError(f"Converted price exceeds technical bound: {paise_per_kg}")
     rounded = paise_per_kg.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
     return int(rounded)
 
@@ -138,6 +145,8 @@ def validate_snapshot_integrity(
     """Validate snapshot schema, provenance, freshness, duplicates, ranges, and unit math."""
     total_rows = len(snapshot.rows)
     valid_schema_rows = 0
+    usable_rows = 0
+    unusable_sub_paisa_rows = 0
     invalid_schema_rows: list[dict[str, Any]] = []
     missing_meta = Counter(
         {
@@ -162,24 +171,34 @@ def validate_snapshot_integrity(
     dates_seen: list[date] = []
 
     for idx, row in enumerate(snapshot.rows):
+        if not isinstance(row, Mapping):
+            invalid_schema_rows.append({"row_index": idx, "errors": ["row_not_an_object"]})
+            continue
+
         row_errors: list[str] = []
+        row_usable = True
 
         for meta_key in ("commodity", "variety", "grade", "state", "district", "market", "date"):
             val = row.get(meta_key)
-            if not isinstance(val, str) or not val.strip():
+            if val is None or (isinstance(val, str) and not val.strip()):
                 missing_meta[meta_key] += 1
                 if meta_key in ("commodity", "market", "date"):
                     row_errors.append(f"missing_required_{meta_key}")
+            elif not isinstance(val, str):
+                row_errors.append(f"invalid_type_{meta_key}")
 
         if "unit" not in row or not row.get("unit"):
             missing_meta["unit"] += 1
+        elif not isinstance(row.get("unit"), str):
+            row_errors.append("invalid_type_unit")
         if "source" not in row or not row.get("source"):
             missing_meta["source_row_field"] += 1
         if "retrieved_at" not in row or not row.get("retrieved_at"):
             missing_meta["retrieved_at_row_field"] += 1
 
-        obs_date = _parse_iso_date(row.get("date"))
-        if row.get("date") is not None and obs_date is None:
+        raw_date = row.get("date")
+        obs_date = _parse_iso_date(raw_date)
+        if isinstance(raw_date, str) and raw_date.strip() and obs_date is None:
             row_errors.append("invalid_date_format")
         if obs_date is not None:
             dates_seen.append(obs_date)
@@ -196,15 +215,18 @@ def validate_snapshot_integrity(
         max_d = _to_decimal(row.get("max_price"))
         mod_d = _to_decimal(row.get("modal_price"))
         if min_d is None or max_d is None or mod_d is None:
-            row_errors.append("missing_or_non_numeric_price")
+            row_errors.append("missing_or_non_finite_price")
+            row_usable = False
         else:
             if min_d <= 0 or max_d <= 0 or mod_d <= 0:
                 row_errors.append("non_positive_price")
+                row_usable = False
                 range_anomalies.append(
                     {"row_index": idx, "reason": "non_positive_price", "market": row.get("market"), "date": row.get("date")}
                 )
             elif min_d > max_d or mod_d < min_d or mod_d > max_d:
                 row_errors.append("inconsistent_price_range")
+                row_usable = False
                 range_anomalies.append(
                     {
                         "row_index": idx,
@@ -223,6 +245,8 @@ def validate_snapshot_integrity(
                 max_p = convert_price_to_paise_per_kg(max_d, row_unit)
                 unit_samples += 1
                 if min_p <= 0 or mod_p <= 0 or max_p <= 0:
+                    row_usable = False
+                    unusable_sub_paisa_rows += 1
                     range_anomalies.append(
                         {
                             "row_index": idx,
@@ -236,32 +260,35 @@ def validate_snapshot_integrity(
                     )
             except ValueError:
                 unit_failures += 1
+                row_usable = False
                 row_errors.append("unit_conversion_failed")
 
         if isinstance(row.get("commodity"), str) and row["commodity"].strip():
             commodities_seen[row["commodity"].strip()] += 1
 
-        key = (
-            str(row.get("commodity") or "").strip().casefold(),
-            str(row.get("variety") or "").strip().casefold(),
-            str(row.get("grade") or "").strip().casefold(),
-            str(row.get("state") or "").strip().casefold(),
-            str(row.get("district") or "").strip().casefold(),
-            str(row.get("market") or "").strip().casefold(),
-            str(row.get("date") or "").strip(),
-        )
         if min_d is not None and max_d is not None and mod_d is not None:
+            key = (
+                str(row.get("commodity") or "").strip().casefold(),
+                str(row.get("variety") or "").strip().casefold(),
+                str(row.get("grade") or "").strip().casefold(),
+                str(row.get("state") or "").strip().casefold(),
+                str(row.get("district") or "").strip().casefold(),
+                str(row.get("market") or "").strip().casefold(),
+                str(row.get("date") or "").strip(),
+            )
             seen_keys.setdefault(key, []).append((idx, min_d, mod_d, max_d))
 
         if row_errors:
             invalid_schema_rows.append({"row_index": idx, "errors": row_errors})
         else:
             valid_schema_rows += 1
+            if row_usable:
+                usable_rows += 1
 
     exact_duplicate_groups = 0
     conflicting_duplicate_groups = 0
     duplicate_extra_rows = 0
-    for key, entries in seen_keys.items():
+    for entries in seen_keys.values():
         if len(entries) > 1:
             duplicate_extra_rows += len(entries) - 1
             prices_set = {(e[1], e[2], e[3]) for e in entries}
@@ -305,6 +332,8 @@ def validate_snapshot_integrity(
         schema_validity={
             "total_rows": total_rows,
             "valid_rows": valid_schema_rows,
+            "usable_rows": usable_rows,
+            "unusable_sub_paisa_rows": unusable_sub_paisa_rows,
             "invalid_rows": len(invalid_schema_rows),
             "invalid_samples": invalid_schema_rows[:10],
             "distinct_commodities": dict(commodities_seen),
@@ -353,52 +382,66 @@ def evaluate_comparable_evidence(
     reference_date: date,
     variety: str | None = None,
     grade: str | None = None,
+    market: str | None = None,
     district: str | None = None,
     state: str | None = None,
+    allow_national_fallback: bool = False,
     recent_days: int = DEFAULT_RECENT_DAYS,
     historical_days: int = DEFAULT_HISTORICAL_DAYS,
-    min_observations: int = DEFAULT_MIN_COMPARABLE_OBSERVATIONS,
+    min_recent_observations: int = 1,
+    min_historical_observations: int = DEFAULT_MIN_COMPARABLE_OBSERVATIONS,
     default_unit: str = "INR_PER_QUINTAL",
 ) -> dict[str, Any]:
-    """Evaluate C08 market reference availability without merging incompatible varieties/grades."""
+    """Evaluate C08 market evidence without merging incompatible varieties/grades or double-counting duplicates."""
     c_norm = commodity.strip().casefold()
     v_norm = variety.strip().casefold() if variety else None
     g_norm = grade.strip().casefold() if grade else None
+    m_norm = market.strip().casefold() if market else None
     d_norm = district.strip().casefold() if district else None
     s_norm = state.strip().casefold() if state else None
 
-    def _matches(r: Mapping[str, Any], scope: str) -> bool:
-        if str(r.get("commodity") or "").strip().casefold() != c_norm:
+    def _matches_location_and_crop(r: Mapping[str, Any], scope: str) -> bool:
+        if not isinstance(r, Mapping):
             return False
-        if v_norm is not None and str(r.get("variety") or "").strip().casefold() != v_norm:
+        if not isinstance(r.get("commodity"), str) or r["commodity"].strip().casefold() != c_norm:
             return False
-        if g_norm is not None and str(r.get("grade") or "").strip().casefold() != g_norm:
-            return False
-        if scope == "DISTRICT" and d_norm is not None:
-            if str(r.get("district") or "").strip().casefold() != d_norm:
+        if v_norm is not None:
+            if not isinstance(r.get("variety"), str) or r["variety"].strip().casefold() != v_norm:
                 return False
-        if scope in ("DISTRICT", "STATE") and s_norm is not None:
-            if str(r.get("state") or "").strip().casefold() != s_norm:
+        if g_norm is not None:
+            if not isinstance(r.get("grade"), str) or r["grade"].strip().casefold() != g_norm:
+                return False
+        if scope == "LOCAL" and m_norm is not None:
+            if not isinstance(r.get("market"), str) or r["market"].strip().casefold() != m_norm:
+                return False
+        if scope in ("LOCAL", "DISTRICT") and d_norm is not None:
+            if not isinstance(r.get("district"), str) or r["district"].strip().casefold() != d_norm:
+                return False
+        if scope in ("LOCAL", "DISTRICT", "STATE") and s_norm is not None:
+            if not isinstance(r.get("state"), str) or r["state"].strip().casefold() != s_norm:
                 return False
         return True
 
     scopes_to_try: list[tuple[str, bool]] = []
+    if m_norm is not None:
+        scopes_to_try.append(("LOCAL", False))
     if d_norm is not None:
-        scopes_to_try.append(("DISTRICT", False))
+        scopes_to_try.append(("DISTRICT", m_norm is not None))
     if s_norm is not None:
-        scopes_to_try.append(("STATE", d_norm is not None))
-    scopes_to_try.append(("ALL_INDIA", (d_norm is not None or s_norm is not None)))
+        scopes_to_try.append(("STATE", (m_norm is not None or d_norm is not None)))
+    if (m_norm is None and d_norm is None and s_norm is None) or allow_national_fallback:
+        scopes_to_try.append(("ALL_INDIA", (m_norm is not None or d_norm is not None or s_norm is not None)))
 
     for tier in ("RECENT", "HISTORICAL"):
+        min_req = min_recent_observations if tier == "RECENT" else min_historical_observations
         for scope, broader_geo in scopes_to_try:
-            comparable_keys: set[tuple[str, str, str]] = set()
-            modal_paise_per_kg: list[int] = []
-            min_paise_per_kg: list[int] = []
-            max_paise_per_kg: list[int] = []
-            obs_dates: list[date] = []
+            # Group by exact (variety_norm, grade_norm) and deduplicate by (state, district, market, date)
+            grouped_records: dict[tuple[str, str], dict[tuple[str, str, str, str], list[tuple[int, int, int]]]] = {}
+            dates_by_group: dict[tuple[str, str], list[date]] = {}
+            labels_by_group: dict[tuple[str, str], tuple[str, str]] = {}
 
             for r in rows:
-                if not _matches(r, scope):
+                if not _matches_location_and_crop(r, scope):
                     continue
                 obs_d = _parse_iso_date(r.get("date"))
                 if obs_d is None:
@@ -416,49 +459,107 @@ def evaluate_comparable_evidence(
                 max_v = _to_decimal(r.get("max_price"))
                 if min_v is None or mod_v is None or max_v is None:
                     continue
-                if min_v <= 0 or mod_v <= 0 or max_v <= 0 or min_v > max_v:
+                if min_v <= 0 or mod_v <= 0 or max_v <= 0:
+                    continue
+                if min_v > max_v or mod_v < min_v or mod_v > max_v:
                     continue
 
                 unit = str(r.get("unit") or default_unit)
-                p_min = convert_price_to_paise_per_kg(min_v, unit)
-                p_mod = convert_price_to_paise_per_kg(mod_v, unit)
-                p_max = convert_price_to_paise_per_kg(max_v, unit)
+                try:
+                    p_min = convert_price_to_paise_per_kg(min_v, unit)
+                    p_mod = convert_price_to_paise_per_kg(mod_v, unit)
+                    p_max = convert_price_to_paise_per_kg(max_v, unit)
+                except ValueError:
+                    continue
                 if p_min <= 0 or p_mod <= 0 or p_max <= 0:
                     continue
-                mkt_key = (
+
+                raw_var = str(r.get("variety") or "").strip()
+                raw_grd = str(r.get("grade") or "").strip()
+                vg_key = (raw_var.casefold(), raw_grd.casefold())
+                labels_by_group.setdefault(vg_key, (raw_var or "UNSPECIFIED", raw_grd or "UNSPECIFIED"))
+                obs_key = (
                     str(r.get("state") or "").strip().casefold(),
+                    str(r.get("district") or "").strip().casefold(),
                     str(r.get("market") or "").strip().casefold(),
                     obs_d.isoformat(),
                 )
-                comparable_keys.add(mkt_key)
-                modal_paise_per_kg.append(p_mod)
-                min_paise_per_kg.append(p_min)
-                max_paise_per_kg.append(p_max)
-                obs_dates.append(obs_d)
+                grouped_records.setdefault(vg_key, {}).setdefault(obs_key, []).append(
+                    (p_min, p_mod, p_max)
+                )
+                dates_by_group.setdefault(vg_key, []).append(obs_d)
 
-            if len(comparable_keys) >= min_observations:
+            if not grouped_records:
+                continue
+
+            # Compute deduplicated stats per (variety, grade) group without silently merging!
+            eligible_groups: list[dict[str, Any]] = []
+            for vg_key, obs_map in grouped_records.items():
+                dedup_modals: list[int] = []
+                dedup_mins: list[int] = []
+                dedup_maxs: list[int] = []
+                conflicting_keys = 0
+                deduplicated_extra = 0
+                for entries in obs_map.values():
+                    if len(entries) > 1:
+                        if len(set(entries)) == 1:
+                            deduplicated_extra += len(entries) - 1
+                            p_min, p_mod, p_max = entries[0]
+                            dedup_mins.append(p_min)
+                            dedup_modals.append(p_mod)
+                            dedup_maxs.append(p_max)
+                        else:
+                            conflicting_keys += 1
+                    else:
+                        p_min, p_mod, p_max = entries[0]
+                        dedup_mins.append(p_min)
+                        dedup_modals.append(p_mod)
+                        dedup_maxs.append(p_max)
+
+                if len(dedup_modals) >= min_req:
+                    var_lbl, grd_lbl = labels_by_group[vg_key]
+                    eligible_groups.append(
+                        {
+                            "variety": var_lbl,
+                            "grade": grd_lbl,
+                            "comparable_market_date_keys": len(dedup_modals),
+                            "deduplicated_extra_rows": deduplicated_extra,
+                            "conflicting_keys_excluded": conflicting_keys,
+                            "observed_date_min": min(dates_by_group[vg_key]).isoformat(),
+                            "observed_date_max": max(dates_by_group[vg_key]).isoformat(),
+                            "median_modal_paise_per_kg": int(
+                                Decimal(str(median(dedup_modals))).quantize(
+                                    Decimal("1"), rounding=ROUND_HALF_UP
+                                )
+                            ),
+                            "min_paise_per_kg": min(dedup_mins),
+                            "max_paise_per_kg": max(dedup_maxs),
+                        }
+                    )
+
+            if len(eligible_groups) == 1:
+                g0 = eligible_groups[0]
                 kind = "RECENT_CACHED" if tier == "RECENT" else "HISTORICAL"
                 return {
                     "availability": kind,
                     "geographic_scope": scope,
                     "broader_geography_disclosed": broader_geo,
-                    "comparable_market_date_keys": len(comparable_keys),
-                    "observation_rows": len(modal_paise_per_kg),
-                    "observed_date_min": min(obs_dates).isoformat(),
-                    "observed_date_max": max(obs_dates).isoformat(),
-                    "median_modal_paise_per_kg": int(
-                        Decimal(str(median(modal_paise_per_kg))).quantize(
-                            Decimal("1"), rounding=ROUND_HALF_UP
-                        )
-                    ),
-                    "min_paise_per_kg": min(min_paise_per_kg),
-                    "max_paise_per_kg": max(max_paise_per_kg),
+                    "wholesale_only": True,
+                    **g0,
+                }
+            if len(eligible_groups) > 1:
+                return {
+                    "availability": "NEEDS_VARIETY_OR_GRADE_SELECTION",
+                    "geographic_scope": scope,
+                    "broader_geography_disclosed": broader_geo,
+                    "reason": "Multiple distinct variety/grade groups present; incompatible varieties/grades are never merged.",
+                    "compatibility_groups": eligible_groups,
                     "wholesale_only": True,
                 }
 
     return {
         "availability": "UNAVAILABLE",
-        "reason": f"Fewer than {min_observations} comparable genuine observations within {historical_days}-day window.",
+        "reason": f"Fewer than {min_historical_observations} comparable genuine observations within {historical_days}-day window (or no recent observations within {recent_days} days).",
         "wholesale_only": True,
     }
 
@@ -469,7 +570,7 @@ def render_human_report(report: MarketIntegrityReport) -> str:
     lines = [
         f"# Market Snapshot Integrity Report: {report.snapshot_file}",
         f"- Reference date: `{report.reference_date}`",
-        f"- Schema rows: total={d['schema_validity']['total_rows']}, valid={d['schema_validity']['valid_rows']}, invalid={d['schema_validity']['invalid_rows']}",
+        f"- Schema rows: total={d['schema_validity']['total_rows']}, valid={d['schema_validity']['valid_rows']}, usable={d['schema_validity']['usable_rows']}, sub_paisa_unusable={d['schema_validity']['unusable_sub_paisa_rows']}, invalid={d['schema_validity']['invalid_rows']}",
         f"- Date range: `{d['schema_validity']['observed_date_min']}` to `{d['schema_validity']['observed_date_max']}`",
         f"- Manifest SHA-256 verified: `{d['source_provenance']['sha256_verified']}` | Row count verified: `{d['source_provenance']['row_count_verified']}`",
         f"- Source: `{d['source_provenance']['source']}` | Licence: `{d['source_provenance']['licence']}` | Retrieved: `{d['source_provenance']['retrieved_at']}`",

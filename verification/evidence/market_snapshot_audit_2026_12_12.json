@@ -4,6 +4,8 @@
   "schema_validity": {
     "total_rows": 5704,
     "valid_rows": 5704,
+    "usable_rows": 5700,
+    "unusable_sub_paisa_rows": 4,
     "invalid_rows": 0,
     "invalid_samples": [],
     "distinct_commodities": {
