@@ -6,8 +6,8 @@ This checkpoint preserves the earlier incomplete implementation on top of the Ro
 - Round 2: 671cd4a123ef3f00619b7c7c76f0f1a387a3fd93.
 - Main at reconciliation: 64d387ed8b92116ce3fd2c3b07bd819183c66bf4.
 - Verification handover: cf9f998c4d450b26198a4aadbca1b8515febbee3 on test/v1-final-alignment. 70 obligations mapped. Standalone framework evidence and candidate acceptance are separate.
-- Current slice: M01 local boot and identity. Existing development data stays in place. Verify revisions 001–003 and clean boot on a disposable PG16 database. The previous container reported Alembic could not load script_location; its configuration file was root-owned 0600 and unreadable by the runtime user.
-- Acceptance remains pending for clean boot and dedicated origin, cookie, account switching and role checks. Google voice, persistent history and voice decision evidence remain future checkpoints.
+- Current slice: M07 buyer planning and partial purchase consent. Next: M09-core exact commercial arithmetic.
+- Release acceptance remains pending. M02 live Google voice, M03 live structured interpretation and M04 live market refresh remain unverified. Local evidence is recorded by module below.
 - Keep the existing private recovery archive outside the repository. The OpenAPI declaration generator is optional; its output is excluded. The procurement form request types are checked in as source.
 
 ## M01 · local boot and identity slice
@@ -51,3 +51,10 @@ This checkpoint preserves the earlier incomplete implementation on top of the Ro
 - Retained working seller drafts, exact seller-chosen ask, centralized review, conditional stock and C07 listing parent lock. PostgreSQL test_farmer covers private/foreign drafts, rejection, revision invalidation, renewal without price/stock changes, replacement with cancellation of old offers, and close. The method verifies manual authorization. Voice decision evidence is downstream.
 - Extended the Chromium journey to assert published price and stock with the persisted API projection. The existing review must execute before renewal changes the version or close removes the listing. In native Chromium the expanded lifecycle and the account-switch case both passed.
 - Elephant self-review checked database and market advisory boundaries. Goldfish self-review checked stale preconditions and compared actual marketplace state before and after approval. Next M07 buyer plan/recovery and independent consent.
+
+## M07 · verified buyer plan and individual offer path
+
+- Retained independent whole-kg allocation, versioned preview/apply, recalculation on availability changes and role-private budget. The buyer navigation now points to My Plan.
+- `PYTHONPATH=backend:. pytest -q tests/unit/test_buyer_allocation.py tests/integration/test_buyer_http.py`: 17 passed, including 220 generated small allocation cases, five direct comparisons against the independent handover oracle and disposable PG16-backed API checks.
+- The native buyer Chromium test passed. At a cap of ₹186.60 it selects 20 kg at ₹9.33/kg. Partial consent sends no offer and leaves stock at 39 kg. Offer submission records SUBMITTED and produces one OPEN offer, with both approvals false and stock unchanged.
+- Elephant self-review checked a private buyer budget cannot leave the offer projection. Goldfish self-review identified that separate reviews have separate action labels and verified each transition against the API. Broader candidate acceptance and the bilateral signature run remain pending. Next M09-core.

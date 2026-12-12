@@ -117,7 +117,7 @@ export function Goals({me,epoch,review}:Props){
   })
  }
  return <section className="stack">
- <div className="spread"><h1>{t('Goals','लक्ष्य','లక్ష్యాలు')}</h1><button onClick={()=>{task.clear();setActive(undefined);edit(!editing);setPlan(undefined);setPreview(undefined);allow(undefined)}}>{!editing&&<Plus size={18}/>}{editing?t('Cancel','रद्द करें','రద్దు'):t('New goal','नया लक्ष्य','కొత్త లక్ష్యం')}</button></div>
+ <div className="spread"><h1>{t('My Plan','मेरी योजना','నా ప్రణాళిక')}</h1><button onClick={()=>{task.clear();setActive(undefined);edit(!editing);setPlan(undefined);setPreview(undefined);allow(undefined)}}>{!editing&&<Plus size={18}/>}{editing?t('Cancel','रद्द करें','రద్దు'):t('New goal','नया लक्ष्य','కొత్త లక్ష్యం')}</button></div>
  <small><ShieldCheck size={17} className="inline"/> {t('Private procurement plan. No stock or budget is reserved.','निजी योजना। माल या बजट आरक्षित नहीं होता।','వ్యక్తిగత ప్రణాళిక. సరుకు లేదా బడ్జెట్ రిజర్వ్ కాదు.')}</small>
  {editing&&<GoalForm me={me} initial={active} busy={task.busy} save={b=>void task.run(()=>save(b))}/>}
  <ErrorBox error={task.error||goals.error}/>

@@ -5,14 +5,16 @@ from itertools import product
 from uuid import UUID, uuid4
 
 import pytest
-from hypothesis import given, settings
-from hypothesis import strategies as st
-from pydantic import ValidationError
-
 from commerce.allocation import ListingLot, QuoteLot, allocate
 from commerce.comparisons import Comparison, compare
 from commerce.procurement import GoalInput, classify
+from hypothesis import given, settings
+from hypothesis import strategies as st
+from pydantic import ValidationError
 from shared.core import Fault, Principal
+
+from verification.oracle.models import BudgetMode, ExecutableLot, SplitMode
+from verification.oracle.solver import solve_exhaustive_reference
 
 
 def lots(*pairs):
@@ -39,6 +41,25 @@ def test_exhaustive_oracle(pairs, target, cap, multi):
     assert (-actual["qty_kg"], actual["total_paise"], len(actual["selected"])) == min(outcomes)
     assert actual == allocate(target, cap, multi, data[::-1])
     assert actual["shortage_kg"] == actual["supply_gap_kg"] + actual["budget_gap_kg"]
+
+
+@pytest.mark.parametrize("cap,multi", [(0, True), (9, True), (9, False), (None, True), (None, False)])
+def test_allocation_matches_independent_handover_oracle(cap, multi):
+    data = lots((3, 2), (4, 3), (2, 3))
+    reference = solve_exhaustive_reference(
+        [ExecutableLot(str(lot.listing_id), str(lot.listing_id), lot.stock_kg, lot.rate_paise_per_kg) for lot in data],
+        5,
+        BudgetMode.UNLIMITED if cap is None else BudgetMode.CAPPED,
+        cap,
+        split_mode=SplitMode.MULTI_LOT if multi else SplitMode.SINGLE_LOT,
+    )
+    actual = allocate(5, cap, multi, data)
+    assert (actual["qty_kg"], actual["total_paise"], len(actual["selected"]), actual["shortage_kg"]) == (
+        reference.allocated_kg,
+        reference.total_cost_paise,
+        reference.lot_count,
+        reference.shortfall_kg,
+    )
 
 
 def test_reference_recovery():

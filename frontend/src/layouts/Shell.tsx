@@ -73,7 +73,7 @@ export default function Shell({me,onSession,logout}:ShellProps){
  const seller=me.role==='SELLER',admin=me.role==='ADMIN'
  const routes=[{id:'home',label:t('Home','होम','హోమ్'),Icon:House},
  ...(admin?[]:[
- seller?{id:'produce',label:t('Produce','उपज','పంటలు'),Icon:Sprout}:{id:'goals',label:t('Goals','लक्ष्य','లక్ష్యాలు'),Icon:Target},
+ seller?{id:'produce',label:t('Produce','उपज','పంటలు'),Icon:Sprout}:{id:'goals',label:t('My Plan','मेरी योजना','నా ప్రణాళిక'),Icon:Target},
  {id:'offers',label:t('Offers','प्रस्ताव','ఆఫర్లు'),Icon:Handshake},
  seller?{id:'market',label:t('Market','मंडी','మార్కెట్'),Icon:ChartNoAxesCombined}:{id:'supply',label:t('Find produce','उपज खोजें','పంటలు వెతకండి'),Icon:ShoppingBasket},
  {id:'demand',label:seller?t('Opportunities','अवसर','అవకాశాలు'):t('Public demand','सार्वजनिक माँग','బహిరంగ డిమాండ్'),Icon:Store},
