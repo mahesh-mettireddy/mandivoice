@@ -557,7 +557,7 @@
       "owner": "AntiGravity + Codex",
       "required_env": "Disposable PG16 + running C1 instance",
       "adapter_dependency": "C1 M10 decision & Wishu endpoints",
-      "test_ref": "verification/integration/comp_assertions.py::assert_comp_13_invalid_decisions_and_voice_only;verification/integration/test_comp_races_and_locks.py::CommercialConcurrencyAssertionTests::test_comp_06_through_13_positive_and_negative_controls",
+      "test_ref": "verification/integration/comp_assertions.py::assert_comp_13_invalid_decisions_and_voice_only;verification/integration/comp_assertions.py::assert_comp_13_r2_human_and_voice_authorization;verification/integration/test_comp_races_and_locks.py::CommercialConcurrencyAssertionTests::test_comp_06_through_13_positive_and_negative_controls",
       "expected_assertions": [
         "Zero consequential state mutation on reject/dismiss/voice-only/bad-hash/same-account; HTTP 403/404/409"
       ],

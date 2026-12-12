@@ -213,9 +213,82 @@ def assert_comp_13_invalid_decisions_and_voice_only(
     rejected_statuses: Sequence[int],
     consequential_deltas: int,
 ) -> None:
+    """Assert invalid, model-only, or ordinary-chat unchallenged voice decisions fail closed."""
     for st in rejected_statuses:
-        _req(st in (400, 403, 404, 409, 422), f"COMP-13 invalid/self/voice-only decision returned unexpected HTTP {st}")
-    _req(consequential_deltas == 0, "COMP-13 invalid/dismissed/voice-only action mutated commercial state")
+        _req(st in (400, 403, 404, 409, 422), f"COMP-13 invalid/model/ordinary-chat decision returned unexpected HTTP {st}")
+    _req(consequential_deltas == 0, "COMP-13 invalid/dismissed/model/ordinary-chat action mutated commercial state")
+
+
+def _all_guards_true(decision: Mapping[str, Any], keys: Sequence[str]) -> bool:
+    return all(decision.get(k) is True for k in keys)
+
+
+def assert_comp_13_r2_human_and_voice_authorization(
+    *,
+    manual_human_decision: Mapping[str, Any],
+    voice_human_decision: Mapping[str, Any],
+    model_decision_statuses: Sequence[int],
+    ordinary_chat_assent_statuses: Sequence[int],
+    combined_submit_and_approve_status: int,
+    combined_consent_and_agreement_status: int,
+    offer_submit_created_approval: bool,
+    counteroffer_submit_created_approval: bool,
+    counteroffer_invalidated_prior_approvals: bool,
+    counteroffer_invalidated_prior_consent: bool,
+    shared_dialog_combined_backend_decisions: bool,
+    unauthorized_consequential_deltas: int,
+) -> None:
+    """Enforce Final Freeze R2 D04/D07/COMP-13 authorization boundaries:
+
+    - Explicit authenticated human manual authorization: permitted when guards pass.
+    - Explicit authenticated evidence-backed human voice authorization: permitted when challenge/consent/evidence/guards pass.
+    - Model-generated approvals, ordinary conversational assent without active challenge: prohibited.
+    - Offer/counteroffer submit != approval; partial consent != agreement; no combined submit+approve or consent+commit shortcuts.
+    - Shared ReviewDialog UX cannot merge distinct backend authorization decisions.
+    """
+    base_guards = (
+        "authenticated",
+        "csrf_valid",
+        "session_valid",
+        "terms_version_matched",
+        "expected_hash_matched",
+        "not_expired",
+        "consent_satisfied",
+    )
+    m_st = _strict_int(manual_human_decision.get("status"), "manual_human_decision.status")
+    if _all_guards_true(manual_human_decision, base_guards):
+        _req(m_st == 200, f"COMP-13 valid manual human authorization should succeed 200, got {m_st}")
+    else:
+        _req(m_st in (401, 403, 404, 409, 422), f"COMP-13 unguarded manual decision must fail closed, got {m_st}")
+
+    voice_guards = base_guards + (
+        "recording_consent_explicit",
+        "active_challenge_valid",
+        "evidence_persisted",
+        "explicit_unambiguous_intent",
+    )
+    v_st = _strict_int(voice_human_decision.get("status"), "voice_human_decision.status")
+    if _all_guards_true(voice_human_decision, voice_guards):
+        _req(v_st == 200, f"COMP-13 valid evidence-backed human voice authorization should succeed 200, got {v_st}")
+    else:
+        _req(
+            v_st in (400, 401, 403, 404, 409, 422),
+            f"COMP-13 voice authorization missing challenge/consent/evidence/guards must fail closed, got {v_st}",
+        )
+
+    for st in model_decision_statuses:
+        _req(st in (401, 403, 404, 422), f"COMP-13 model-generated approval must be rejected 401/403/404/422, got {st}")
+    for st in ordinary_chat_assent_statuses:
+        _req(st in (400, 403, 404, 409, 422), f"COMP-13 ordinary chat assent without active challenge must fail, got {st}")
+
+    _req(combined_submit_and_approve_status in (400, 403, 409, 422), "COMP-13 combined submit-and-approve shortcut forbidden")
+    _req(combined_consent_and_agreement_status in (400, 403, 409, 422), "COMP-13 combined partial-consent+agreement shortcut forbidden")
+    _req(not offer_submit_created_approval, "COMP-13 offer submission must not constitute agreement approval")
+    _req(not counteroffer_submit_created_approval, "COMP-13 counteroffer submission must not constitute agreement approval")
+    _req(counteroffer_invalidated_prior_approvals, "COMP-13 counteroffer must invalidate prior approvals")
+    _req(counteroffer_invalidated_prior_consent, "COMP-13 partial counteroffer must invalidate prior consent")
+    _req(not shared_dialog_combined_backend_decisions, "COMP-13 shared ReviewDialog cannot collapse distinct backend authorizations")
+    _req(unauthorized_consequential_deltas == 0, "COMP-13 unauthorized decision/shortcut mutated commercial state")
 
 
 def assert_comp_14_rollback_atomicity(

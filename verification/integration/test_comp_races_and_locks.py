@@ -20,6 +20,7 @@ from verification.integration.comp_assertions import (
     assert_comp_11_lost_response_reconciliation,
     assert_comp_12_partial_consent_race_and_counteroffer,
     assert_comp_13_invalid_decisions_and_voice_only,
+    assert_comp_13_r2_human_and_voice_authorization,
     assert_comp_14_rollback_atomicity,
     assert_comp_15_restart_persistence,
     assert_comp_16_wishu_generation_cancel_cas,
@@ -144,6 +145,70 @@ class CommercialConcurrencyAssertionTests(unittest.TestCase):
         assert_comp_13_invalid_decisions_and_voice_only([403, 404, 409, 422], 0)
         with self.assertRaises(CommercialInvariantViolation):
             assert_comp_13_invalid_decisions_and_voice_only([200], 1)
+
+        # T12 (R2 D04/D07/COMP-13): valid manual + evidence-backed voice permitted; model/unchallenged/combined shortcuts rejected
+        valid_manual = {
+            "authenticated": True,
+            "csrf_valid": True,
+            "session_valid": True,
+            "terms_version_matched": True,
+            "expected_hash_matched": True,
+            "not_expired": True,
+            "consent_satisfied": True,
+            "status": 200,
+        }
+        valid_voice = {
+            **valid_manual,
+            "recording_consent_explicit": True,
+            "active_challenge_valid": True,
+            "evidence_persisted": True,
+            "explicit_unambiguous_intent": True,
+            "status": 200,
+        }
+        assert_comp_13_r2_human_and_voice_authorization(
+            manual_human_decision=valid_manual,
+            voice_human_decision=valid_voice,
+            model_decision_statuses=[403, 422],
+            ordinary_chat_assent_statuses=[409, 422],
+            combined_submit_and_approve_status=422,
+            combined_consent_and_agreement_status=422,
+            offer_submit_created_approval=False,
+            counteroffer_submit_created_approval=False,
+            counteroffer_invalidated_prior_approvals=True,
+            counteroffer_invalidated_prior_consent=True,
+            shared_dialog_combined_backend_decisions=False,
+            unauthorized_consequential_deltas=0,
+        )
+        # Negative controls: voice without persisted evidence / consent / challenge, model approval=200, combined submit+approve=200
+        for bad_kwargs in (
+            {"voice_human_decision": {**valid_voice, "evidence_persisted": False, "status": 200}},
+            {"voice_human_decision": {**valid_voice, "active_challenge_valid": False, "status": 200}},
+            {"voice_human_decision": {**valid_voice, "recording_consent_explicit": False, "status": 200}},
+            {"model_decision_statuses": [200]},
+            {"ordinary_chat_assent_statuses": [200]},
+            {"combined_submit_and_approve_status": 200},
+            {"combined_consent_and_agreement_status": 200},
+            {"offer_submit_created_approval": True},
+            {"counteroffer_invalidated_prior_approvals": False},
+            {"shared_dialog_combined_backend_decisions": True},
+        ):
+            base = {
+                "manual_human_decision": valid_manual,
+                "voice_human_decision": valid_voice,
+                "model_decision_statuses": [403],
+                "ordinary_chat_assent_statuses": [409],
+                "combined_submit_and_approve_status": 422,
+                "combined_consent_and_agreement_status": 422,
+                "offer_submit_created_approval": False,
+                "counteroffer_submit_created_approval": False,
+                "counteroffer_invalidated_prior_approvals": True,
+                "counteroffer_invalidated_prior_consent": True,
+                "shared_dialog_combined_backend_decisions": False,
+                "unauthorized_consequential_deltas": 0,
+            }
+            base.update(bad_kwargs)
+            with self.assertRaises(CommercialInvariantViolation):
+                assert_comp_13_r2_human_and_voice_authorization(**base)
 
     def test_comp_14_through_20_positive_and_negative_controls(self) -> None:
         assert_comp_14_rollback_atomicity(500, 0, 0, 0, 0, 0, True)
