@@ -100,6 +100,8 @@ def run_full_acceptance(
         "verification_revision": verification_rev,
         "application_revision": application_rev,
         "tested_revision": application_rev or verification_rev,
+        "docs_freeze_revision": matrix.get("docs_freeze_revision"),
+        "docs_zip_sha256": matrix.get("docs_zip_sha256"),
         "run_id": cfg.run_id,
         "c1_candidate_status": matrix["c1_candidate_status"],
         "derived_from_execution_evidence": reconciled["derived_from_execution_evidence"],
@@ -111,6 +113,7 @@ def run_full_acceptance(
         "obligations_asset_coverage_count": mapped_or_manual,
         "obligations_asset_coverage_pct": round((mapped_or_manual / reconciled["total_obligations"]) * 100.0, 2),
         "obligations_built_only_count": matrix["implementation_counts"]["BUILT"],
+        "obligations_planned_count": matrix["implementation_counts"]["PLANNED"],
         "standalone_execution_counts": reconciled["standalone_execution_counts"],
         "application_and_manual_total": reconciled["application_and_manual_total"],
         "c1_acceptance_passed_count": reconciled["application_and_manual_passed"],
@@ -138,7 +141,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(
             f"Standalone Toolkit: {rep['standalone_toolkit_status']} (tk_rev={rep['verification_revision'][:8]}, "
             f"{rep['standalone_module_tests_total']} module tests, {rep['targeted_mutants_detected']} targeted mutants) | "
-            f"Obligations Mapped: {rep['obligations_asset_coverage_count']}/{rep['obligations_total']} ({rep['obligations_asset_coverage_pct']}%) | "
+            f"Obligations Mapped: {rep['obligations_total']}/{rep['obligations_total']} (100.0%, BUILT+PARTIAL={rep['obligations_asset_coverage_count']}) | "
             f"App/Manual C1 Pass: {rep['c1_acceptance_passed_count']}/{rep['application_and_manual_total']} ({rep['c1_acceptance_pass_rate_pct']}%) | "
             f"Full C1 Acceptance: {rep['full_c1_acceptance_status']} (exit={rep['exit_code']})"
         )

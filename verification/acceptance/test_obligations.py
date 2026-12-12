@@ -24,10 +24,15 @@ class AcceptanceObligationsAndDispositionTests(unittest.TestCase):
 
     def test_obligations_matrix_validates_and_covers_all_gates_and_layers(self) -> None:
         mat = load_and_validate_obligations()
-        self.assertGreaterEqual(mat["total_obligations"], 45)
+        self.assertEqual(mat["total_obligations"], 70)
         self.assertEqual(tuple(mat["gates_covered"]), ALL_GATES)
         self.assertEqual(mat["c1_execution_counts"]["PASS"], 0)
         self.assertEqual(mat["c1_acceptance_pass_pct"], 0.0)
+        self.assertTrue(bool(mat.get("docs_zip_sha256")))
+        ids = {r["obligation_id"] for r in mat["obligations"]}
+        for pfx, count in (("OBL_H", 4), ("OBL_V", 7), ("OBL_U", 5), ("OBL_P", 3)):
+            for i in range(1, count + 1):
+                self.assertIn(f"{pfx}{i:02d}", ids)
         self.assertIn("COMP_01", json.dumps(mat["obligations"]))
         self.assertIn("COMP_20", json.dumps(mat["obligations"]))
 

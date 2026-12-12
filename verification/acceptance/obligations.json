@@ -1,7 +1,9 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "baseline_main_sha": "64d387ed8b92116ce3fd2c3b07bd819183c66bf4",
-  "verification_branch": "test/verification-toolkit",
+  "verification_branch": "test/v1-final-alignment",
+  "docs_freeze_revision": "V1.0 Final Freeze R2 (2026-12-12)",
+  "docs_zip_sha256": "cd6a22ff5406a505cd6cd1b90ceae18fa3830a44c48339ff329d9d78b3bcf4ab",
   "c1_candidate_status": "UNAVAILABLE_REMOTE",
   "obligations": [
     {
@@ -1430,7 +1432,7 @@
     },
     {
       "obligation_id": "OBL_MANUAL_LIVE_DEPLOY",
-      "title": "Owner post-deploy Cloud Run / Cloud SQL verification procedure (readiness, revision, normal smoke, real data/provider check)",
+      "title": "Owner chosen-target deployment verification procedure (primary local PG16 same-origin demo OR optional Cloud Run / Cloud SQL, with explicit separate cloud status)",
       "layer": "MANUAL_HUMAN",
       "gates": [
         "G11"
@@ -1438,20 +1440,22 @@
       "clauses": [
         "B14",
         "C14",
-        "C15"
+        "C15",
+        "D02",
+        "D08"
       ],
       "risk": "P1",
       "owner": "Integration / Release Owner",
-      "required_env": "Authorized Cloud Run + Cloud SQL deployment",
+      "required_env": "Primary local PG16 + FastAPI/Vite same-origin deployment OR authorized Cloud Run + Cloud SQL deployment",
       "adapter_dependency": "verification/acceptance/DEPLOYMENT_CHECKLIST.md",
       "test_ref": "verification/acceptance/DEPLOYMENT_CHECKLIST.md;verification/acceptance/MANUAL_PROCEDURES.md",
       "expected_assertions": [
-        "Owner verifies /health/live, /health/ready, immutable digest, real AGMARKNET & non-demo admin password post-deploy"
+        "Owner verifies selected target (/health/live, /health/ready, migrations, real AGMARKNET & non-demo admin password) and keeps undeployed Cloud Run/SQL explicitly NOT_RUN"
       ],
       "implementation_status": "BUILT",
       "standalone_test_status": "NOT_RUN",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "LIVE_CLOUD_DEPLOYMENT_NOT_EXECUTED",
+      "c1_blocker": "CHOSEN_TARGET_DEPLOYMENT_NOT_EXECUTED",
       "evidence_ref": "verification/acceptance/DEPLOYMENT_CHECKLIST.md",
       "obligation_scope": "MANUAL_HUMAN"
     },
@@ -1482,6 +1486,655 @@
       "c1_blocker": "SINGLE_AGENT_EXECUTION_CONSTRAINT",
       "evidence_ref": "verification/CHECKPOINT.json",
       "obligation_scope": "MANUAL_HUMAN"
+    },
+    {
+      "obligation_id": "OBL_H01",
+      "title": "Persistent Wishu conversation/turn text, STT transcript, corrections, response, locale, timestamp & task linkage across restart/logout",
+      "product_modules": [
+        "M03",
+        "M12"
+      ],
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G02",
+        "G10"
+      ],
+      "clauses": [
+        "D03",
+        "C05.1",
+        "C09.1",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M03/M12)",
+      "required_env": "Disposable C1 API + PostgreSQL 16",
+      "adapter_dependency": "C1 /api/v1/wishu/history & /turns lifecycle adapter",
+      "test_ref": "verification/integration/wishu_provider_suite.py",
+      "expected_assertions": [
+        "Original input/STT, corrections, response, locale, task_ref persist across restart/logout; failed/cancelled turns saved; late result cannot overwrite"
+      ],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "AWAITING_T14_ASSERTION_AND_C1_HISTORY_ADAPTER",
+      "evidence_ref": null,
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "H01"
+    },
+    {
+      "obligation_id": "OBL_H02",
+      "title": "Owner-only history, search, cursor pagination, evidence URL, cache, admin isolation & private cap secrecy",
+      "product_modules": [
+        "M01",
+        "M03",
+        "M12"
+      ],
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G01",
+        "G06",
+        "G11"
+      ],
+      "clauses": [
+        "D03",
+        "C05.1",
+        "C09.1",
+        "C12",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M01/M03/M12)",
+      "required_env": "Disposable C1 API + PostgreSQL 16",
+      "adapter_dependency": "Cross-account /wishu/history & /authorization-evidence probe",
+      "test_ref": "verification/integration/auth_api_suite.py",
+      "expected_assertions": [
+        "Cross-user history/search/cursor/evidence/cache/admin access fails closed 403/404; private buyer cap absent from bilateral views & metrics"
+      ],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "AWAITING_T14_ASSERTION_AND_C1_HISTORY_ADAPTER",
+      "evidence_ref": null,
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "H02"
+    },
+    {
+      "obligation_id": "OBL_H03",
+      "title": "Bounded model context retrieval, user-confirmed preferences only & live revalidation on resume",
+      "product_modules": [
+        "M03"
+      ],
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G02",
+        "G07"
+      ],
+      "clauses": [
+        "D03",
+        "C09",
+        "C09.1",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M03)",
+      "required_env": "Disposable C1 API + PostgreSQL 16",
+      "adapter_dependency": "Wishu ModelRequest context builder & resume endpoint",
+      "test_ref": "verification/voice/evaluator.py",
+      "expected_assertions": [
+        "Prompt bounded to current task + <=4 turns/token cap + confirmed preferences; stale history never acts as live stock/approval"
+      ],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "AWAITING_T14_ASSERTION_AND_C1_CONTEXT_ADAPTER",
+      "evidence_ref": null,
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "H03"
+    },
+    {
+      "obligation_id": "OBL_H04",
+      "title": "Optional history deletion & retention preserves canonical agreements, idempotency & policy-retained evidence without ordinary audio retention",
+      "product_modules": [
+        "M03",
+        "M10",
+        "M12"
+      ],
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G01",
+        "G08"
+      ],
+      "clauses": [
+        "D03",
+        "D05",
+        "C05.1",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M03/M10/M12)",
+      "required_env": "Disposable C1 API + PostgreSQL 16",
+      "adapter_dependency": "DELETE /wishu/history/{turn_id} + backup/restore retention probe",
+      "test_ref": "verification/integration/c1_commercial_driver.py",
+      "expected_assertions": [
+        "Optional dialogue delete leaves agreements/idempotency/consented evidence intact; zero ordinary conversation audio retained"
+      ],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "AWAITING_T14_ASSERTION_AND_C1_RETENTION_ADAPTER",
+      "evidence_ref": null,
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "H04"
+    },
+    {
+      "obligation_id": "OBL_V01",
+      "title": "Explicit Telugu/Hindi/English/code-mixed voice approval/rejection phrases with exact prompt read-back (native-speaker review required)",
+      "product_modules": [
+        "M02",
+        "M10"
+      ],
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G02",
+        "G07"
+      ],
+      "clauses": [
+        "D04",
+        "C06.1",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M02/M10) + Fluent Reviewer",
+      "required_env": "Disposable C1 API + PG16 + Google STT + Native Review",
+      "adapter_dependency": "POST /proposals/{id}/voice-challenge & /voice-decision",
+      "test_ref": "verification/integration/wishu_provider_suite.py",
+      "expected_assertions": [
+        "Supported locale explicit approve/reject executed only against exact canonical terms read-back; deterministic, non-mixed meaning"
+      ],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "AWAITING_T13_ASSERTION_C1_VOICE_AUTH_AND_NATIVE_REVIEW",
+      "evidence_ref": null,
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "V01"
+    },
+    {
+      "obligation_id": "OBL_V02",
+      "title": "Non-executing rejection of mixed assent, negated approval, silence, crosstalk, TTS echo, unsupported language & consent decline",
+      "product_modules": [
+        "M02",
+        "M10"
+      ],
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G02",
+        "G07"
+      ],
+      "clauses": [
+        "D04",
+        "C06.1",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M02/M10)",
+      "required_env": "Disposable C1 API + PostgreSQL 16",
+      "adapter_dependency": "Voice decision classifier & challenge guard negative harness",
+      "test_ref": "verification/integration/wishu_provider_suite.py",
+      "expected_assertions": [
+        "'Yes, but change price', 'Do not approve', bare ordinary yes, silence, crosstalk, echo & consent decline produce zero commercial approvals"
+      ],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "AWAITING_T13_ASSERTION_AND_C1_VOICE_AUTH_ADAPTER",
+      "evidence_ref": null,
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "V02"
+    },
+    {
+      "obligation_id": "OBL_V03",
+      "title": "Short-lived proposal challenge binding (actor/session/CSRF/TTL<=90s/version/hash), replay protection, logout invalidation & manual/voice race",
+      "product_modules": [
+        "M10"
+      ],
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G07",
+        "G08"
+      ],
+      "clauses": [
+        "D04",
+        "C06.1",
+        "C07.1",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M10)",
+      "required_env": "Disposable C1 API + PostgreSQL 16 barrier threads",
+      "adapter_dependency": "PG16 challenge nonce & idempotency concurrency driver",
+      "test_ref": "verification/integration/c1_commercial_driver.py",
+      "expected_assertions": [
+        "Reused challenge, changed terms, logout & manual/voice race serialize safely; duplicate key replays immutable outcome before STT"
+      ],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "AWAITING_T13_ASSERTION_AND_C1_PG16_VOICE_ADAPTER",
+      "evidence_ref": null,
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "V03"
+    },
+    {
+      "obligation_id": "OBL_V04",
+      "title": "Consented consequential voice evidence persistence (PG BYTEA <=10s/1MiB, SHA-256, original/corrected transcripts, MediaRecorder MIME/codec)",
+      "product_modules": [
+        "M02",
+        "M03",
+        "M10"
+      ],
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G07",
+        "G11"
+      ],
+      "clauses": [
+        "D05",
+        "C05.1",
+        "C07.1",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M02/M03/M10)",
+      "required_env": "Disposable C1 API + PostgreSQL 16",
+      "adapter_dependency": "Voice evidence BYTEA persistence & GET /turns/{id}/authorization-evidence probe",
+      "test_ref": "verification/integration/wishu_provider_suite.py",
+      "expected_assertions": [
+        "Consent recorded separately; original bytes+SHA-256 preserved immutable; oversize/truncated/bad MIME rejected; transcode copy temporary"
+      ],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "AWAITING_T13_ASSERTION_AND_C1_EVIDENCE_ADAPTER",
+      "evidence_ref": null,
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "V04"
+    },
+    {
+      "obligation_id": "OBL_V05",
+      "title": "Evidence capture/persistence or DB failure fails closed on voice decision while keeping manual authorization available",
+      "product_modules": [
+        "M10"
+      ],
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G07",
+        "G09"
+      ],
+      "clauses": [
+        "D04",
+        "D05",
+        "C07.1",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M10)",
+      "required_env": "Disposable C1 API + PG16 fault-injection seam",
+      "adapter_dependency": "Evidence store DB failure fault-injection hook",
+      "test_ref": "verification/integration/c1_commercial_driver.py",
+      "expected_assertions": [
+        "Evidence save error aborts voice approval without partial stock/agreement change; manual ReviewDialog fallback succeeds"
+      ],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "AWAITING_T13_ASSERTION_AND_C1_FAULT_SEAM",
+      "evidence_ref": null,
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "V05"
+    },
+    {
+      "obligation_id": "OBL_V06",
+      "title": "Simultaneous voice/manual approvals, changed terms during lock & lost-response reconciliation (single agreement, exact stock)",
+      "product_modules": [
+        "M10",
+        "M11"
+      ],
+      "layer": "POSTGRESQL",
+      "gates": [
+        "G08",
+        "G09"
+      ],
+      "clauses": [
+        "D04",
+        "D07",
+        "C07.1",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M10/M11)",
+      "required_env": "Disposable C1 API + PostgreSQL 16 barrier threads",
+      "adapter_dependency": "Concurrent voice + manual decision & lost-response reconciliation seam",
+      "test_ref": "verification/integration/c1_commercial_driver.py",
+      "expected_assertions": [
+        "Concurrent voice vs manual/counter commits <=1 agreement, deducts stock once & reconciles UNKNOWN cleanly by action key"
+      ],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "AWAITING_T13_ASSERTION_AND_C1_PG16_ADAPTER",
+      "evidence_ref": null,
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "V06"
+    },
+    {
+      "obligation_id": "OBL_V07",
+      "title": "Browser voice hardware lifecycle (mic denial, TTS stop before capture, zero background mic/overlap, account switch cleanup, real waveform)",
+      "product_modules": [
+        "M02",
+        "frontend"
+      ],
+      "layer": "BROWSER",
+      "gates": [
+        "G09",
+        "G10"
+      ],
+      "clauses": [
+        "D04",
+        "C06.1",
+        "C15.1",
+        "06_UI_UX"
+      ],
+      "risk": "P1",
+      "owner": "AntiGravity (toolkit) + Codex (C1 Frontend/M02)",
+      "required_env": "Playwright Chromium + C1 built Vite/FastAPI target",
+      "adapter_dependency": "C1 SelectorMap voice mic/TTS/ReviewDialog hooks",
+      "test_ref": "verification/responsive/e2e_driver.py",
+      "expected_assertions": [
+        "Mic denial & TTS fail keep manual workflow open; TTS stops before recording; logout/switch stops tracks; no fake waveform"
+      ],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "AWAITING_T13_T16_ASSERTION_AND_C1_BROWSER",
+      "evidence_ref": null,
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "V07"
+    },
+    {
+      "obligation_id": "OBL_U01",
+      "title": "Responsive multi-profile layout & accessibility (360/390/768/1024/1440, 2 tiled profiles, 200% zoom, Telugu/Hindi typography, contrast, reduced motion)",
+      "product_modules": [
+        "frontend"
+      ],
+      "layer": "BROWSER",
+      "gates": [
+        "G10"
+      ],
+      "clauses": [
+        "D06",
+        "C12",
+        "C15.1",
+        "06_UI_UX"
+      ],
+      "risk": "P1",
+      "owner": "AntiGravity (toolkit) + Codex (C1 Frontend)",
+      "required_env": "Playwright Chromium + 2 isolated browser profiles",
+      "adapter_dependency": "C1 Vite/FastAPI UI routes + SelectorMap",
+      "test_ref": "verification/responsive/validator.py",
+      "expected_assertions": [
+        "Zero horizontal overflow at 5 widths & 200% zoom, keyboard focus visible, native scripts unclipped, safe-area & reduced motion verified"
+      ],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "AWAITING_T16_ASSERTION_AND_C1_BROWSER",
+      "evidence_ref": null,
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "U01"
+    },
+    {
+      "obligation_id": "OBL_U02",
+      "title": "My Plan advisory intelligence without stock reservation or traditional checkout & separated partial consent vs independent offers",
+      "product_modules": [
+        "M07",
+        "frontend"
+      ],
+      "layer": "BROWSER",
+      "gates": [
+        "G05",
+        "G10"
+      ],
+      "clauses": [
+        "D06",
+        "D07",
+        "C08",
+        "C15.1",
+        "06_UI_UX"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M07/Frontend)",
+      "required_env": "Playwright Chromium + C1 Buyer UI",
+      "adapter_dependency": "Buyer My Plan DOM/API projection bindings",
+      "test_ref": "verification/responsive/e2e_driver.py",
+      "expected_assertions": [
+        "My Plan shows exact server totals, shortage/recovery without reserving stock; partial consent & offer submission remain distinct actions"
+      ],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "AWAITING_T16_ASSERTION_AND_C1_BROWSER",
+      "evidence_ref": null,
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "U02"
+    },
+    {
+      "obligation_id": "OBL_U03",
+      "title": "Orders page displays COMMITTED agreements only with identical buyer/seller receipts and separate private buyer progress",
+      "product_modules": [
+        "M11",
+        "frontend"
+      ],
+      "layer": "BROWSER",
+      "gates": [
+        "G08",
+        "G10"
+      ],
+      "clauses": [
+        "D06",
+        "D07",
+        "C06",
+        "C15.1",
+        "06_UI_UX"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M11/Frontend)",
+      "required_env": "Playwright Chromium + 2 isolated browser profiles",
+      "adapter_dependency": "Orders & canonical Receipt view bindings",
+      "test_ref": "verification/responsive/e2e_driver.py",
+      "expected_assertions": [
+        "Pending/rejected/expired offers excluded from Orders; identical canonical terms for buyer & seller; no paid/delivery claims"
+      ],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "AWAITING_T16_ASSERTION_AND_C1_BROWSER",
+      "evidence_ref": null,
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "U03"
+    },
+    {
+      "obligation_id": "OBL_U04",
+      "title": "My History searchable/filterable owner-scoped timeline and evidence status without cross-role leakage",
+      "product_modules": [
+        "M03",
+        "M12",
+        "frontend"
+      ],
+      "layer": "BROWSER",
+      "gates": [
+        "G01",
+        "G10"
+      ],
+      "clauses": [
+        "D03",
+        "D06",
+        "C09.1",
+        "C15.1",
+        "06_UI_UX"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M03/M12/Frontend)",
+      "required_env": "Playwright Chromium + C1 UI",
+      "adapter_dependency": "My History & evidence status UI bindings",
+      "test_ref": "verification/responsive/e2e_driver.py",
+      "expected_assertions": [
+        "Filters/search/pagination work for owner; original & corrected transcripts distinct; optional delete & no cross-role cap/evidence leak"
+      ],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "AWAITING_T16_ASSERTION_AND_C1_BROWSER",
+      "evidence_ref": null,
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "U04"
+    },
+    {
+      "obligation_id": "OBL_U05",
+      "title": "Truthful live async states (pending/stale/expired/error/unknown/empty/committed) without FixtureBar or canned voice shortcuts",
+      "product_modules": [
+        "frontend"
+      ],
+      "layer": "BROWSER",
+      "gates": [
+        "G09",
+        "G10"
+      ],
+      "clauses": [
+        "D06",
+        "C12",
+        "C15.1",
+        "06_UI_UX"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 Frontend)",
+      "required_env": "Playwright Chromium + C1 production-like Vite build",
+      "adapter_dependency": "C1 production build DOM audit & state transitions",
+      "test_ref": "verification/responsive/e2e_driver.py",
+      "expected_assertions": [
+        "Zero FixtureBar/PIN-1234/canned Wishu replies in built UI; honest async & error states rendered via real API calls"
+      ],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "AWAITING_T16_ASSERTION_AND_C1_BROWSER",
+      "evidence_ref": null,
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "U05"
+    },
+    {
+      "obligation_id": "OBL_P01",
+      "title": "Google Cloud-only active dependency & config scan (zero AWS/Bedrock, Wispr, or prohibited external tracing in active runtime)",
+      "product_modules": [
+        "bootstrap",
+        "ops"
+      ],
+      "layer": "OPS_SECURITY_LOAD",
+      "gates": [
+        "G11"
+      ],
+      "clauses": [
+        "D02",
+        "C10",
+        "C14",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 Bootstrap)",
+      "required_env": "C1 candidate repository checkout",
+      "adapter_dependency": "--c1-repo-root dependency/config/adapter scan",
+      "test_ref": "verification/integration/ops_security_load_suite.py",
+      "expected_assertions": [
+        "Active pyproject/requirements/env/runtime contain zero boto3/bedrock/wispr/external-trace SDKs or active fallback code"
+      ],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "AWAITING_T15_ASSERTION_AND_C1_REPO_CHECKOUT",
+      "evidence_ref": null,
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "P01"
+    },
+    {
+      "obligation_id": "OBL_P02",
+      "title": "Verified Google Gemini/STT/TTS capability, structured-output compatibility, thinking-param guard & real latency/error measurement",
+      "product_modules": [
+        "M02",
+        "M03"
+      ],
+      "layer": "CONTRACT_API",
+      "gates": [
+        "G02",
+        "G09"
+      ],
+      "clauses": [
+        "D02",
+        "C10",
+        "C14",
+        "C15.1"
+      ],
+      "risk": "P1",
+      "owner": "AntiGravity (toolkit) + Codex (C1 M02/M03)",
+      "required_env": "Authorized C1 target + GCP ADC credentials",
+      "adapter_dependency": "C1 provider preflight & /api/v1/admin/providers telemetry",
+      "test_ref": "verification/integration/wishu_provider_suite.py",
+      "expected_assertions": [
+        "Exact tested model_id/region/SDK/structured schema recorded; thinking omitted if unsupported; <=2 bounded attempts; real p50/p95 measured"
+      ],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "AWAITING_T15_ASSERTION_AND_AUTHORIZED_GCP_PREFLIGHT",
+      "evidence_ref": null,
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "P02"
+    },
+    {
+      "obligation_id": "OBL_P03",
+      "title": "Core structured commerce & market cache remain available during Google model/STT/TTS or network outages while DB fails closed",
+      "product_modules": [
+        "ops",
+        "M05",
+        "M07",
+        "M10",
+        "M11"
+      ],
+      "layer": "OPS_SECURITY_LOAD",
+      "gates": [
+        "G09",
+        "G11"
+      ],
+      "clauses": [
+        "D02",
+        "C10",
+        "C14",
+        "C15.1"
+      ],
+      "risk": "P0",
+      "owner": "AntiGravity (toolkit) + Codex (C1 Ops/Core)",
+      "required_env": "Disposable local C1 + PG16 with network/AI fault injection",
+      "adapter_dependency": "AI outage vs DB outage fault-injection probe",
+      "test_ref": "verification/integration/ops_security_load_suite.py",
+      "expected_assertions": [
+        "/health/ready returns 200 and manual publish/plan/approve succeed during AI outage; DB outage returns 503 with zero fake writes"
+      ],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "c1_execution_status": "NOT_RUN",
+      "c1_blocker": "AWAITING_T15_ASSERTION_AND_C1_OUTAGE_SEAM",
+      "evidence_ref": null,
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "P03"
     }
   ]
 }

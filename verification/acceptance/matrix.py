@@ -249,6 +249,8 @@ def load_and_validate_obligations(
     total = len(rows)
     return {
         "schema_version": data.get("schema_version"),
+        "docs_freeze_revision": data.get("docs_freeze_revision"),
+        "docs_zip_sha256": data.get("docs_zip_sha256"),
         "c1_candidate_status": data.get("c1_candidate_status"),
         "total_obligations": total,
         "by_layer": by_layer,
@@ -463,6 +465,21 @@ def reconcile_obligations_from_evidence(
                     outcome = me.get("review_outcome")
                     if not isinstance(outcome, str) or not outcome.strip() or any(bad in outcome.casefold() for bad in ("fail", "reject", "not run", "blocked")):
                         raise MatrixValidationError(f"{oid}: PASS requires explicit consistent review_outcome")
+                    if oid == "OBL_MANUAL_LIVE_DEPLOY":
+                        sel_tgt = str(me.get("selected_target", "")).strip()
+                        cloud_st = str(me.get("cloud_deployment_status", "")).strip()
+                        if sel_tgt not in ("LOCAL_PG16_SAME_ORIGIN", "CLOUD_RUN_CLOUD_SQL"):
+                            raise MatrixValidationError(
+                                f"{oid}: PASS requires selected_target in ('LOCAL_PG16_SAME_ORIGIN', 'CLOUD_RUN_CLOUD_SQL')"
+                            )
+                        if sel_tgt == "LOCAL_PG16_SAME_ORIGIN" and cloud_st != "NOT_RUN":
+                            raise MatrixValidationError(
+                                f"{oid}: local demo deploy must keep cloud_deployment_status='NOT_RUN', got {cloud_st!r}"
+                            )
+                        if sel_tgt == "CLOUD_RUN_CLOUD_SQL" and cloud_st != "PASS":
+                            raise MatrixValidationError(
+                                f"{oid}: cloud target PASS requires explicit cloud_deployment_status='PASS'"
+                            )
                     if oid == "OBL_MANUAL_NATIVE_SPEAKER_REVIEW":
                         if not me.get("native_reviewer_id") or me.get("fluent_speaker_verified") is not True:
                             raise MatrixValidationError(f"{oid}: PASS requires native_reviewer_id and fluent_speaker_verified=True")

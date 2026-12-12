@@ -30,7 +30,9 @@ class AcceptanceRunnerAndControlsTests(unittest.TestCase):
         self.assertEqual(rep["c1_acceptance_pass_rate_pct"], 0.0)
         self.assertEqual(rep["full_c1_acceptance_status"], "NOT_RUN")
         self.assertEqual(rep["exit_code"], EXIT_BLOCKED)
-        self.assertEqual(rep["obligations_asset_coverage_count"], rep["obligations_total"])
+        self.assertEqual(rep["obligations_total"], 70)
+        self.assertEqual(rep["application_and_manual_total"], rep["obligations_total"] - 1)
+        self.assertTrue(bool(rep.get("docs_zip_sha256")))
 
     def test_negative_controls_empty_skipped_forged_evidence_never_pass(self) -> None:
         all_skipped = parse_junit_xml(

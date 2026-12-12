@@ -1,10 +1,12 @@
 {
   "mission_id": "mandivoice-independent-verification-toolkit",
-  "verification_branch": "test/verification-toolkit",
+  "verification_branch": "test/v1-final-alignment",
   "baseline_main_sha": "64d387ed8b92116ce3fd2c3b07bd819183c66bf4",
   "original_round2_sha": "671cd4a123ef3f00619b7c7c76f0f1a387a3fd93",
+  "docs_freeze_revision": "V1.0 Final Freeze R2 (2026-12-12)",
+  "docs_zip_sha256": "cd6a22ff5406a505cd6cd1b90ceae18fa3830a44c48339ff329d9d78b3bcf4ab",
   "source_handoff_manifest_sha256_verified": true,
-  "current_module": "final_verification_tuning_t01_t10",
+  "current_module": "T11_baseline_and_70_obligations",
   "current_module_status": "VERIFIED",
   "completed_modules": [
     "oracle",
