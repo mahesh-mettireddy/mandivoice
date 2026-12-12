@@ -8,8 +8,9 @@ def activity(u: Uow, actor: Principal, cursor: UUID | None, limit: int):
     rows = u.all(
         """SELECT id,event_type,entity_kind,entity_id,created_at,safe_payload
         FROM activity_events WHERE recipient_id=:actor
-        AND (CAST(:cursor AS uuid) IS NULL OR id<:cursor)
-        ORDER BY id DESC LIMIT :limit""",
+        AND (CAST(:cursor AS uuid) IS NULL OR (created_at,id)<(
+          SELECT created_at,id FROM activity_events WHERE id=:cursor AND recipient_id=:actor))
+        ORDER BY created_at DESC,id DESC LIMIT :limit""",
         actor=actor.user_id,cursor=cursor,limit=limit+1,
     )
     return {"items": rows[:limit], "next_cursor": rows[limit-1]["id"] if len(rows)>limit else None}
@@ -22,9 +23,47 @@ def history(u: Uow, actor: Principal, cursor: UUID | None, limit: int):
                   a.total_paise,a.committed_at
         FROM agreements a JOIN commodities c ON c.id=a.commodity_id
         WHERE ((:role='SELLER' AND a.seller_id=:actor) OR (:role='BUYER' AND a.buyer_id=:actor))
-          AND (CAST(:cursor AS uuid) IS NULL OR a.id<:cursor)
-        ORDER BY a.id DESC LIMIT :limit""",
+          AND (CAST(:cursor AS uuid) IS NULL OR (a.committed_at,a.id)<(
+            SELECT committed_at,id FROM agreements WHERE id=:cursor
+            AND ((:role='SELLER' AND seller_id=:actor) OR (:role='BUYER' AND buyer_id=:actor))))
+        ORDER BY a.committed_at DESC,a.id DESC LIMIT :limit""",
         actor=actor.user_id,role=actor.role,cursor=cursor,limit=limit+1,
+    )
+    return {"items": rows[:limit], "next_cursor": rows[limit-1]["id"] if len(rows)>limit else None}
+
+
+def timeline(u: Uow, actor: Principal, cursor: UUID | None, limit: int, category: str, query: str):
+    require(actor.role in ("SELLER", "BUYER"), "FORBIDDEN", 403)
+    rows = u.all(
+        """WITH visible AS (
+             SELECT id,created_at,'CONVERSATION' AS category,jsonb_build_object(
+               'status',status,'original_text',original_text,'provider_transcript',provider_transcript,
+               'corrected_text',corrected_text,'response_text',response_text) AS details
+             FROM turns WHERE actor_id=:actor AND modality IN ('TEXT','AUDIO')
+               AND history_deleted_at IS NULL AND history_expires_at>clock_timestamp()
+             UNION ALL
+             SELECT id,created_at,'DECISION',jsonb_build_object(
+               'status',COALESCE(safe_result->>'status',status),'provider_transcript',provider_transcript,
+               'evidence_id',id,'proposal_action', voice_metadata#>>'{review,action}')
+             FROM turns WHERE actor_id=:actor AND modality='VOICE_DECISION'
+               AND voice_audio IS NOT NULL AND voice_expires_at>clock_timestamp()
+             UNION ALL
+             SELECT id,created_at,CASE WHEN entity_kind='OFFER' THEN 'OFFER' ELSE 'DECISION' END,
+               safe_payload || jsonb_build_object('event_type',event_type,'status',Coalesce(safe_payload->>'status',event_type))
+             FROM activity_events WHERE recipient_id=:actor AND entity_kind<>'VOICE_EVIDENCE'
+             UNION ALL
+             SELECT a.id,a.committed_at,'AGREEMENT',jsonb_build_object('status','COMMITTED',
+               'commodity',c.canonical_name,'qty_kg',a.qty_kg,'total_paise',a.total_paise)
+             FROM agreements a JOIN commodities c ON c.id=a.commodity_id
+             WHERE ((:role='SELLER' AND a.seller_id=:actor) OR (:role='BUYER' AND a.buyer_id=:actor))
+           )
+           SELECT id,created_at,category,details FROM visible
+           WHERE (:category='ALL' OR category=:category)
+             AND (:query='' OR strpos(lower(details::text),lower(:query))>0)
+             AND (CAST(:cursor AS uuid) IS NULL OR (created_at,id)<(
+                 SELECT created_at,id FROM visible WHERE id=:cursor))
+           ORDER BY created_at DESC,id DESC LIMIT :limit""",
+        actor=actor.user_id, role=actor.role, cursor=cursor, category=category, query=query.strip(), limit=limit+1,
     )
     return {"items": rows[:limit], "next_cursor": rows[limit-1]["id"] if len(rows)>limit else None}
 

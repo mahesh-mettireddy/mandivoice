@@ -99,6 +99,7 @@ test('buyer recovers the plan, exchanges terms and receives a bilateral receipt'
   expect(offers.items[0].seller_approved).toBe(false)
   expect((await (await request.get(marketplace)).json()).items[0].remaining_qty_kg).toBe(39)
   expect(JSON.stringify(offers)).not.toMatch(/budget|goal_id|supplier_ids/)
+  expect((await (await page.request.get(api+'/agreements')).json()).items).toHaveLength(0)
 
   const oid=offers.items[0].id
   const farmer=await browser.newPage({baseURL,storageState:await request.storageState()})
@@ -147,6 +148,22 @@ test('buyer recovers the plan, exchanges terms and receives a bilateral receipt'
     expect(receipt.terms.terms_hash).toMatch(/^[a-f0-9]{64}$/)
     expect((await (await request.get(marketplace)).json()).items[0].remaining_qty_kg).toBe(20)
     expect(JSON.stringify(receipt)).not.toMatch(/budget|goal_id|supplier_ids/)
+    await dialog.getByRole('button',{name:'Close',exact:true}).click()
+    for(const participant of [page,farmer]){
+      await participant.getByRole('navigation',{name:'Workspace'}).getByRole('button',{name:'Orders',exact:true}).click()
+      await expect(participant.getByRole('heading',{name:'Orders',exact:true})).toBeVisible()
+      await expect(participant.getByText(/19 kg ×.*176.70/)).toBeVisible()
+      const orders=await (await participant.request.get(api+'/agreements')).json()
+      expect(orders.items).toHaveLength(1)
+      expect(orders.items[0].id).toBe(committed.agreement_id)
+    }
+    await nav('My History').click()
+    const history=page.getByRole('region',{name:'My History'})
+    await history.getByRole('button',{name:'Agreements',exact:true}).click()
+    await expect(history.getByText(/Tomato · 19 kg · ₹176.70/)).toBeVisible()
+    const inbox=await (await page.request.get(api+'/activity')).json()
+    expect(inbox.items.some((event:{entity_id:string,safe_payload:{status:string}})=>
+      event.entity_id===oid&&event.safe_payload.status==='COMMITTED')).toBe(true)
   } finally {
     await farmer.context().close()
   }

@@ -119,6 +119,10 @@ def test_decision_evidence_is_bound_and_private(monkeypatch, utterance, confiden
     evidence = f"voice/evidence/{rows[0]['id']}"
     assert seller.get(evidence).content == audio
     assert other.get(evidence).status_code == 404
+    timeline = seller.get("history/timeline?category=DECISION").json()["items"]
+    entry = next(item for item in timeline if item["id"] == str(rows[0]["id"]))
+    assert entry["details"]["status"] == expected and "voice_audio" not in entry["details"]
+    assert other.get("history/timeline?category=DECISION").json()["items"] == []
     if effective == "PENDING":
         manual = post(seller, path + "/decision", {"decision": "APPROVE", "expected_hash": proposal["hash"]})
         assert manual["recorded_action_outcome"]["status"] == "PUBLISHED"

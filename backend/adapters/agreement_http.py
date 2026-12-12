@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query
 
 from adapters.access import principal, snapshot
 from commerce import agreements as service
+from operations.read_models import history as orders
 from shared.core import Principal, Uow
 
 router = APIRouter(tags=["Agreements"])
@@ -72,3 +73,9 @@ review_route("withdraw-review", "WITHDRAW_OFFER")
 @router.get("/agreements/{id}")
 def receipt(id: UUID, p: Principal = Depends(principal), u: Uow = Depends(snapshot)) -> service.Row:
     return service.receipt(u, p, id)
+
+
+@router.get("/agreements")
+def agreements(cursor: UUID | None = None, limit: int = Query(50, ge=1, le=100),
+               p: Principal = Depends(principal), u: Uow = Depends(snapshot)) -> service.Row:
+    return orders(u, p, cursor, limit)

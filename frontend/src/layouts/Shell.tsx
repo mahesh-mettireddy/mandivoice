@@ -15,30 +15,23 @@ import {Goals,type OpenReview} from '../features/Goals'
 import {Compare,Admin,Quotes,Demand} from '../features/Support'
 
 type Navigate=(screen:string)=>void
-function Activity({go,epoch}:{go:Navigate;epoch:number}){
- const t=useT(),[tab,setTab]=useState<'inbox'|'orders'|'dialogue'>('inbox'),[cursor,setCursor]=useState('')
- const history=tab==='orders'
- const q=useQuery<Page<Data>>(tab==='dialogue'?null:(history?'/history':'/activity')+(cursor?'?cursor='+cursor:''),epoch)
+function Activity({go,epoch,orders=false}:{go:Navigate;epoch:number;orders?:boolean}){
+ const t=useT(),[cursor,setCursor]=useState('')
+ const q=useQuery<Page<Data>>((orders?'/agreements':'/activity')+(cursor?'?cursor='+cursor:''),epoch)
  const [receipt,view]=useState<Data>(),task=useAction()
- return <section className="stack"><div className="spread"><h1>{t('Activity','गतिविधि','కార్యకలాపం')}</h1>
+ return <section className="stack"><div className="spread"><h1>{orders?t('Orders','ऑर्डर','ఆర్డర్లు'):t('Activity','गतिविधि','కార్యకలాపం')}</h1>
  <button onClick={q.refresh}><RefreshCw size={17}/>{t('Refresh','ताज़ा करें','మళ్లీ చూడండి')}</button></div>
- <div className="segments">{(['inbox','orders','dialogue'] as const).map((item,i)=><button key={item} aria-pressed={item===tab} onClick={()=>{setTab(item);setCursor('')}}>
- {[
-  t('Inbox','इनबॉक्स','ఇన్‌బాక్స్'),
-  t('Agreements','समझौते','ఒప్పందాలు'),
-  t('My History','मेरा इतिहास','నా చరిత్ర'),
- ][i]}</button>)}</div>
- {tab==='dialogue'?<DialogueHistory/>:<>
+ {!orders&&<button onClick={()=>go('history')}>{t('My History','मेरा इतिहास','నా చరిత్ర')}</button>}
  <ErrorBox error={q.error||task.error}/>{q.loading&&<Loading/>}
  {q.data?.items.length===0&&<article className="card">{t('No records yet.','अभी कोई रिकॉर्ड नहीं है।','ఇంకా రికార్డులు లేవు.')}</article>}
  {q.data?.items.map(r=><article className="card" key={r.id}>
- {history?<><h3>{r.commodity} · {date(r.committed_at)}</h3><p>{kg(r.qty_kg)} × {money(r.rate_paise_per_kg)} / kg · {money(r.total_paise)}</p>
+ {orders?<><h3>{r.commodity} · {date(r.committed_at)}</h3><p>{kg(r.qty_kg)} × {money(r.rate_paise_per_kg)} / kg · {money(r.total_paise)}</p>
  <button disabled={task.busy} onClick={()=>void task.run(async()=>view(await request('/agreements/'+r.id)))}>{t('View receipt','रसीद देखें','రసీదు చూడండి')}</button></>:<>
  <div className="spread"><h3>{r.event_type.replaceAll('_',' ')}</h3><small>{date(r.created_at)}</small></div><Fields data={r.safe_payload??{}}/>
  {r.entity_kind==='AGREEMENT'?<button onClick={()=>void task.run(async()=>view(await request('/agreements/'+r.entity_id)))}>{t('View receipt','रसीद देखें','రసీదు చూడండి')}</button>:r.entity_kind==='OFFER'?<button onClick={()=>go('offers')}>{t('Offers','प्रस्ताव','ఆఫర్లు')}</button>:null}</>}
  </article>)}
  <div className="row">{cursor&&<button onClick={()=>setCursor('')}>{t('Latest','नवीनतम','తాజావి')}</button>}{q.data?.next_cursor&&<button onClick={()=>setCursor(q.data!.next_cursor!)}>{t('Next','आगे','తదుపరి')}</button>}</div>
- </>}{receipt&&<Dialog title={t('Agreement receipt','समझौता रसीद','ఒప్పంద రసీదు')} close={()=>view(undefined)}><Fields data={receipt}/></Dialog>}</section>
+ {receipt&&<Dialog title={t('Agreement receipt','समझौता रसीद','ఒప్పంద రసీదు')} close={()=>view(undefined)}><Fields data={receipt}/></Dialog>}</section>
 }
 function Home({me,epoch,go,review}:{me:Me;epoch:number;go:Navigate;review:OpenReview}){
  const t=useT(),seller=me.role==='SELLER'
@@ -79,7 +72,9 @@ export default function Shell({me,onSession,logout}:ShellProps){
  {id:'demand',label:seller?t('Opportunities','अवसर','అవకాశాలు'):t('Public demand','सार्वजनिक माँग','బహిరంగ డిమాండ్'),Icon:Store},
  ...(!seller?[{id:'quotes',label:t('Private quotes','निजी भाव','వ్యక్తిగత కోట్స్'),Icon:NotebookText}]:[]),
  {id:'compare',label:seller?t('Earnings','आय','ఆదాయం'):t('Compare','तुलना','పోల్చండి'),Icon:Wallet},
- {id:'activity',label:t('Activity','गतिविधि','కార్యకలాపం'),Icon:History}
+ {id:'orders',label:t('Orders','ऑर्डर','ఆర్డర్లు'),Icon:NotebookText},
+ {id:'activity',label:t('Activity','गतिविधि','కార్యకలాపం'),Icon:History},
+ {id:'history',label:t('My History','मेरा इतिहास','నా చరిత్ర'),Icon:History}
  ]),
  {id:'profile',label:t('Profile','प्रोफ़ाइल','ప్రొఫైల్'),Icon:UserRound}]
  const moreLabel=t('More','और','మరిన్ని')
@@ -107,7 +102,9 @@ export default function Shell({me,onSession,logout}:ShellProps){
     {screen==='quotes'&&<Quotes epoch={epoch}/>}
     {screen==='demand'&&<Demand me={me} epoch={epoch} review={show}/>}
     {screen==='compare'&&<Compare me={me}/>}
-    {screen==='activity'&&<Activity go={go} epoch={epoch}/>}
+    {screen==='activity'&&<Activity key="activity" go={go} epoch={epoch}/>}
+    {screen==='orders'&&<Activity key="orders" go={go} epoch={epoch} orders/>}
+    {screen==='history'&&<DialogueHistory/>}
    </main>
   </div>
   <nav className="bottom" aria-label="Workspace">{routes.slice(0,admin?1:3).map(nav)}{!admin&&<button aria-label={voiceLabel} className="wishu-mobile" onClick={()=>setVoice(true)}><Mic size={23}/>Wishu</button>}{!admin&&<button onClick={()=>toggleMore(true)}><Ellipsis size={20}/>{moreLabel}</button>}</nav>
