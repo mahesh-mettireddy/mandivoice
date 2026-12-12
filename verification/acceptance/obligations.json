@@ -929,11 +929,11 @@
       "expected_assertions": [
         "net=qty*ask-expenses allows negative; unknown expense != 0; no auto-discount; publish works when market UNAVAILABLE"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "B4_PENDING_AND_C1_UNAVAILABLE",
-      "evidence_ref": null
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_commerce_and_market.py"
     },
     {
       "obligation_id": "OBL_COMM_02",
@@ -954,11 +954,11 @@
       "expected_assertions": [
         "0 objective/status/allocation/shortfall/tie mismatches across golden A-D and generated lots"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "B4_PENDING_AND_C1_UNAVAILABLE",
-      "evidence_ref": null
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_commerce_and_market.py"
     },
     {
       "obligation_id": "OBL_COMM_03",
@@ -981,11 +981,11 @@
       "expected_assertions": [
         "Goal revision & constraints unchanged after preview; exact +\u20b9100 recovery delta on Fixture C; no made-up seller on physical deficit"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "B4_PENDING_AND_C1_UNAVAILABLE",
-      "evidence_ref": null
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_commerce_and_market.py"
     },
     {
       "obligation_id": "OBL_COMM_04",
@@ -1010,11 +1010,11 @@
       "expected_assertions": [
         "Unconfirmed quote row excluded; quote plan cannot create listing offers; cloned goal reuses no old consent/prices; public demand hides cap/exclusions"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "B4_PENDING_AND_C1_UNAVAILABLE",
-      "evidence_ref": null
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_commerce_and_market.py"
     },
     {
       "obligation_id": "OBL_COMM_05",
@@ -1036,11 +1036,11 @@
       "expected_assertions": [
         "Retains observed_on, unit, geographic_scope, sample_count; upstream failure falls back to <=30d cache or UNAVAILABLE with zero fabricated premium"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "B4_PENDING_AND_C1_UNAVAILABLE",
-      "evidence_ref": null
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_commerce_and_market.py"
     },
     {
       "obligation_id": "OBL_WISHU_01",
