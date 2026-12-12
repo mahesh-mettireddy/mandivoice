@@ -10,6 +10,7 @@ from verification.responsive.validator import (
     validate_evidence_inventory,
     verify_stitch_palette_contrast,
     wcag_contrast_ratio,
+    wcag_contrast_ratio_exact,
 )
 
 __all__ = [
@@ -22,4 +23,5 @@ __all__ = [
     "validate_evidence_inventory",
     "verify_stitch_palette_contrast",
     "wcag_contrast_ratio",
+    "wcag_contrast_ratio_exact",
 ]

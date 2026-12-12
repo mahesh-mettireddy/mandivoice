@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -69,27 +70,45 @@ def relative_luminance(hex_color: str) -> float:
     return 0.2126 * _linear_channel(r) + 0.7152 * _linear_channel(g) + 0.0722 * _linear_channel(b)
 
 
-def wcag_contrast_ratio(fg_hex: str, bg_hex: str) -> float:
-    """Compute WCAG 2.1 contrast ratio between two hex colors."""
+def wcag_contrast_ratio_exact(fg_hex: str, bg_hex: str) -> float:
+    """Compute unrounded full-precision WCAG 2.1 contrast ratio."""
     l1 = relative_luminance(fg_hex)
     l2 = relative_luminance(bg_hex)
     lighter, darker = max(l1, l2), min(l1, l2)
-    return round((lighter + 0.05) / (darker + 0.05), 2)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def wcag_contrast_ratio(fg_hex: str, bg_hex: str) -> float:
+    """Return display-rounded WCAG 2.1 contrast ratio (do NOT use rounded value for threshold check)."""
+    return round(wcag_contrast_ratio_exact(fg_hex, bg_hex), 2)
 
 
 def verify_stitch_palette_contrast() -> dict[str, Any]:
-    """Verify all Stitch design-system foreground/background pairs meet >= 4.5:1 AA."""
+    """Verify all Stitch design-system pairs against >=4.5:1 AA using full precision."""
     results: list[dict[str, Any]] = []
     failures = 0
     for name, fg, bg, min_ratio in STITCH_CONTRAST_PAIRS:
-        ratio = wcag_contrast_ratio(fg, bg)
-        passed = ratio >= min_ratio
+        exact = wcag_contrast_ratio_exact(fg, bg)
+        passed = exact >= min_ratio
         if not passed:
             failures += 1
         results.append(
-            {"pair": name, "fg": fg, "bg": bg, "ratio": ratio, "min_required": min_ratio, "passed": passed}
+            {
+                "pair": name,
+                "fg": fg,
+                "bg": bg,
+                "exact_ratio": exact,
+                "ratio": round(exact, 2),
+                "min_required": min_ratio,
+                "passed": passed,
+            }
         )
-    return {"total_pairs": len(results), "failures": failures, "pairs": results}
+    return {
+        "total_pairs": len(results),
+        "failures": failures,
+        "pairs": results,
+        "note": "Design token contrast verified only; actual rendered application accessibility remains separate.",
+    }
 
 
 def load_and_validate_viewports(path: Path | None = None) -> dict[str, Any]:
@@ -185,41 +204,83 @@ def load_and_validate_checklist(
 def validate_evidence_inventory(
     inventory: Sequence[Mapping[str, Any]],
     *,
-    base_dir: Path | None = None,
+    base_dir: Path,
+    valid_check_ids: set[str] | None = None,
+    valid_viewport_ids: set[str] | None = None,
     verify_files_exist: bool = True,
 ) -> dict[str, Any]:
-    """Validate screenshot/evidence inventory entries and optional SHA-256 checksums."""
+    """Confine evidence paths strictly under base_dir and require SHA-256 checksums."""
     if not isinstance(inventory, Sequence) or isinstance(inventory, (str, bytes)):
         raise ResponsiveValidationError("Evidence inventory must be a list")
 
+    root_resolved = base_dir.resolve()
     errors: list[str] = []
     verified_count = 0
+    seen_pairs: set[tuple[str, str]] = set()
+
     for idx, entry in enumerate(inventory):
         if not isinstance(entry, Mapping):
-            raise ResponsiveValidationError(f"inventory[{idx}] must be an object")
+            errors.append(f"inventory[{idx}] must be an object")
+            continue
         cid = entry.get("check_id")
         vid = entry.get("viewport_id")
         rel_path = entry.get("path")
-        if not isinstance(cid, str) or not isinstance(vid, str) or not isinstance(rel_path, str):
+        exp_sha = entry.get("sha256")
+        if not isinstance(cid, str) or not cid.strip() or not isinstance(vid, str) or not vid.strip() or not isinstance(rel_path, str) or not rel_path.strip():
             errors.append(f"inventory[{idx}]: missing check_id, viewport_id, or path")
             continue
+
+        if valid_check_ids is not None and cid not in valid_check_ids:
+            errors.append(f"inventory[{idx}]: unknown check_id {cid!r}")
+            continue
+        if valid_viewport_ids is not None and vid not in valid_viewport_ids:
+            errors.append(f"inventory[{idx}]: unknown viewport_id {vid!r}")
+            continue
+
+        pair = (cid, vid)
+        if pair in seen_pairs:
+            errors.append(f"inventory[{idx}]: duplicate evidence entry for {cid}@{vid}")
+            continue
+        seen_pairs.add(pair)
+
+        raw_p = Path(rel_path)
+        if raw_p.is_absolute() or ".." in raw_p.parts:
+            errors.append(f"{cid}@{vid}: unsafe or non-relative path rejected: {rel_path!r}")
+            continue
+
+        candidate_p = base_dir / raw_p
+        if candidate_p.is_symlink():
+            errors.append(f"{cid}@{vid}: symlink evidence path rejected: {rel_path!r}")
+            continue
+
+        try:
+            resolved_p = candidate_p.resolve()
+            resolved_p.relative_to(root_resolved)
+        except ValueError:
+            errors.append(f"{cid}@{vid}: path escapes evidence root: {rel_path!r}")
+            continue
+
         if verify_files_exist:
-            p = (base_dir / rel_path) if base_dir else Path(rel_path)
-            if not p.exists():
+            if not resolved_p.exists():
                 errors.append(f"{cid}@{vid}: screenshot file not found at {rel_path}")
                 continue
-            exp_sha = entry.get("sha256")
-            if exp_sha is not None:
-                actual_sha = hashlib.sha256(p.read_bytes()).hexdigest()
-                if actual_sha != exp_sha:
-                    errors.append(f"{cid}@{vid}: sha256 mismatch for {rel_path}")
-                    continue
+            if not resolved_p.is_file():
+                errors.append(f"{cid}@{vid}: evidence path is not a regular file: {rel_path}")
+                continue
+            if not isinstance(exp_sha, str) or len(exp_sha.strip()) != 64:
+                errors.append(f"{cid}@{vid}: valid 64-hex sha256 checksum is required")
+                continue
+            actual_sha = hashlib.sha256(resolved_p.read_bytes()).hexdigest()
+            if actual_sha != exp_sha.strip().lower():
+                errors.append(f"{cid}@{vid}: sha256 mismatch for {rel_path}")
+                continue
+
         verified_count += 1
 
     return {
         "total_items": len(inventory),
         "verified_items": verified_count,
-        "valid": not errors,
+        "valid": len(errors) == 0,
         "errors": errors,
     }
 
@@ -243,11 +304,13 @@ def evaluate_browser_results(
             "browser_executed must be True to submit browser verification results"
         )
     entries = raw_results.get("results")
-    if not isinstance(entries, list):
-        raise ResponsiveValidationError("Browser results must contain a 'results' list")
+    if not isinstance(entries, list) or not entries:
+        raise ResponsiveValidationError("Browser results must contain a non-empty 'results' list")
 
+    seen_combos: set[tuple[str, str]] = set()
     passed = 0
     failed = 0
+    blocked = 0
     outcomes: list[dict[str, Any]] = []
 
     for idx, entry in enumerate(entries):
@@ -259,36 +322,96 @@ def evaluate_browser_results(
             raise ResponsiveValidationError(f"Unknown check_id: {cid!r}")
         if vid not in vp_map:
             raise ResponsiveValidationError(f"Unknown viewport_id: {vid!r}")
+        if vid not in chk_map[cid]["viewports"]:
+            raise ResponsiveValidationError(
+                f"Viewport {vid!r} is not an applicable requirement for check {cid!r}"
+            )
+        combo = (cid, vid)
+        if combo in seen_combos:
+            raise ResponsiveValidationError(f"Duplicate check/viewport combination: {cid}@{vid}")
+        seen_combos.add(combo)
 
         vp_spec = vp_map[vid]
+        status = entry.get("status")
+        if status not in ("PASS", "FAIL", "BLOCKED"):
+            raise ResponsiveValidationError(f"{cid}@{vid}: invalid status {status!r}")
+
+        if status == "BLOCKED":
+            blocked += 1
+            outcomes.append(
+                {
+                    "check_id": cid,
+                    "viewport_id": vid,
+                    "status": "BLOCKED",
+                    "passed": False,
+                    "errors": [str(entry.get("reason") or "Blocked")],
+                }
+            )
+            continue
+
         errors: list[str] = []
-
-        if entry.get("status") not in ("PASS", "FAIL"):
-            raise ResponsiveValidationError(f"{cid}@{vid}: invalid status {entry.get('status')!r}")
-
         overflow = entry.get("horizontal_overflow_px")
-        if overflow is not None and overflow > vp_spec["max_horizontal_overflow_px"]:
-            errors.append(f"Horizontal overflow {overflow}px > {vp_spec['max_horizontal_overflow_px']}px")
+        if cid == "UI_13_HORIZONTAL_OVERFLOW" and overflow is None:
+            errors.append("Missing required measurement: horizontal_overflow_px")
+        elif overflow is not None:
+            if isinstance(overflow, bool) or not isinstance(overflow, int) or overflow < 0:
+                errors.append(f"Invalid horizontal_overflow_px: {overflow!r}")
+            elif overflow > vp_spec["max_horizontal_overflow_px"]:
+                errors.append(
+                    f"Horizontal overflow {overflow}px > {vp_spec['max_horizontal_overflow_px']}px"
+                )
 
         min_touch = entry.get("min_touch_target_px")
-        if min_touch is not None and min_touch < vp_spec["min_touch_target_px"]:
-            errors.append(f"Touch target {min_touch}px < {vp_spec['min_touch_target_px']}px")
-
         voice_px = entry.get("voice_trigger_px")
-        if voice_px is not None and voice_px < vp_spec["min_voice_trigger_px"]:
-            errors.append(f"Voice trigger {voice_px}px < {vp_spec['min_voice_trigger_px']}px")
+        if cid == "UI_14_TOUCH_TARGETS":
+            if min_touch is None:
+                errors.append("Missing required measurement: min_touch_target_px")
+            if voice_px is None:
+                errors.append("Missing required measurement: voice_trigger_px")
+        if min_touch is not None:
+            if isinstance(min_touch, bool) or not isinstance(min_touch, (int, float)) or not math.isfinite(min_touch):
+                errors.append(f"Invalid min_touch_target_px: {min_touch!r}")
+            elif min_touch < vp_spec["min_touch_target_px"]:
+                errors.append(
+                    f"Touch target {min_touch}px < {vp_spec['min_touch_target_px']}px"
+                )
+        if voice_px is not None:
+            if isinstance(voice_px, bool) or not isinstance(voice_px, (int, float)) or not math.isfinite(voice_px):
+                errors.append(f"Invalid voice_trigger_px: {voice_px!r}")
+            elif voice_px < vp_spec["min_voice_trigger_px"]:
+                errors.append(
+                    f"Voice trigger {voice_px}px < {vp_spec['min_voice_trigger_px']}px"
+                )
 
-        if entry.get("text_clipped") is True:
+        if cid in ("UI_12_TEXT_OVERFLOW", "UI_20_LONG_LOCALIZED_TEXT") and entry.get("text_clipped") is None:
+            errors.append("Missing required measurement: text_clipped")
+        elif entry.get("text_clipped") is True:
             errors.append("Text clipping observed")
-        if entry.get("keyboard_focus_visible") is False:
+
+        if cid in ("UI_15_KEYBOARD_INTERACTION", "UI_16_VISIBLE_FOCUS") and entry.get("keyboard_focus_visible") is None:
+            errors.append("Missing required measurement: keyboard_focus_visible")
+        elif entry.get("keyboard_focus_visible") is False:
             errors.append("Visible keyboard focus missing")
-        if entry.get("escape_approves") is True:
+
+        if cid == "UI_06_APPROVAL_INTERFACE" and entry.get("escape_approves") is None:
+            errors.append("Missing required check: escape_approves (must be false)")
+        elif entry.get("escape_approves") is True:
             errors.append("CRITICAL: Escape dismissal triggered approval")
-        if entry.get("account_switch_leaked") is True:
+
+        if cid == "UI_08_ACCOUNT_ISOLATION_SWITCH" and entry.get("account_switch_leaked") is None:
+            errors.append("Missing required check: account_switch_leaked (must be false)")
+        elif entry.get("account_switch_leaked") is True:
             errors.append("CRITICAL: Account switch retained previous user cache/state")
 
-        if entry.get("status") == "FAIL":
-            errors.append(entry.get("failure_reason") or "Reported FAIL by browser runner")
+        if cid == "UI_17_READABLE_CONTRAST":
+            cr = entry.get("contrast_ratio")
+            if cr is None:
+                errors.append("Missing required measurement: contrast_ratio")
+            elif isinstance(cr, bool) or not isinstance(cr, (int, float)) or not math.isfinite(cr) or cr < 4.5:
+                errors.append(f"Contrast ratio {cr!r} < 4.5:1")
+
+        if status == "FAIL":
+            errors.append(str(entry.get("failure_reason") or "Reported FAIL by browser runner"))
 
         ok = not errors
         if ok:
@@ -299,26 +422,49 @@ def evaluate_browser_results(
             {
                 "check_id": cid,
                 "viewport_id": vid,
+                "status": "PASS" if ok else "FAIL",
                 "passed": ok,
                 "errors": errors,
             }
         )
 
+    required_combos = [
+        (c["check_id"], vid) for c in chk for vid in c["viewports"]
+    ]
+    missing_combos = [
+        f"{cid}@{vid}" for cid, vid in required_combos if (cid, vid) not in seen_combos
+    ]
+
     inv_report = None
+    evidence_valid = True
     if "evidence_inventory" in raw_results:
+        inv_root = base_dir or (Path(__file__).resolve().parent.parent / "evidence")
         inv_report = validate_evidence_inventory(
             raw_results["evidence_inventory"],
-            base_dir=base_dir,
+            base_dir=inv_root,
+            valid_check_ids=set(chk_map.keys()),
+            valid_viewport_ids=set(vp_map.keys()),
             verify_files_exist=verify_files_exist,
         )
-        if not inv_report["valid"]:
-            failed += len(inv_report["errors"])
+        evidence_valid = bool(inv_report["valid"])
+
+    partial_coverage = len(missing_combos) > 0
+    full_ui_accepted = (
+        not partial_coverage and failed == 0 and blocked == 0 and evidence_valid
+    )
 
     return {
         "browser_executed": True,
+        "required_combinations": len(required_combos),
+        "executed_combinations": len(outcomes),
         "total_checks": len(outcomes),
         "passed_checks": passed,
         "failed_checks": failed,
+        "blocked_checks": blocked,
+        "missing_combinations": missing_combos,
+        "partial_coverage": partial_coverage,
+        "evidence_valid": evidence_valid,
+        "full_ui_accepted": full_ui_accepted,
         "outcomes": outcomes,
         "evidence_inventory": inv_report,
     }
@@ -337,9 +483,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.results is not None:
         raw = json.loads(args.results.read_text(encoding="utf-8"))
-        rep = evaluate_browser_results(raw, checklist=chk, viewports_data=vp, base_dir=args.results.parent)
+        rep = evaluate_browser_results(
+            raw, checklist=chk, viewports_data=vp, base_dir=args.results.parent
+        )
         print(json.dumps(rep, indent=2))
-        return 0 if rep["failed_checks"] == 0 else 1
+        return 0 if rep["full_ui_accepted"] else 1
 
     print(
         json.dumps(
