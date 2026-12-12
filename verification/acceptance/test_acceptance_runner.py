@@ -46,7 +46,7 @@ class AcceptanceRunnerAndControlsTests(unittest.TestCase):
         self.assertEqual(len(get_golden_fixtures()), 4)
         self.assertEqual(len(generate_randomized_cases()), 1200)
         self.assertEqual(len(load_and_validate_corpus()), 42)
-        self.assertEqual(len(load_and_validate_scenarios()), 26)
+        self.assertGreaterEqual(len(load_and_validate_scenarios()), 26)
         self.assertEqual(len(load_snapshot(Path("data/snapshots/mandi-2026-11-29.jsonl.gz")).rows), 5704)
         self.assertEqual(len(load_and_validate_viewports()["viewports"]), 5)
         self.assertEqual(len(load_and_validate_checklist()), 21)

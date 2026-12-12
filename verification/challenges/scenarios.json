@@ -1915,5 +1915,254 @@
         }
       }
     }
+  },
+  {
+    "scenario_id": "CHAL_27_VOICE_EVIDENCE_CONSENT",
+    "title": "Evidence-backed human voice authorization with conditional phrase rejection and recording consent separation",
+    "category": "voice_decision_and_evidence",
+    "product_role": "ADVERSARIAL",
+    "gates": [
+      "G02",
+      "G07",
+      "G08"
+    ],
+    "clauses": [
+      "D04",
+      "D05",
+      "C06.1",
+      "C07.1"
+    ],
+    "starting_state": "Active PENDING human proposal displayed in shared ReviewDialog",
+    "setup_prerequisites": [
+      "Authenticated human user session; proposal prepared; disposable PG16 + Google STT"
+    ],
+    "mentor_variables": {
+      "locale": {
+        "type": "str",
+        "default": "hi-IN"
+      },
+      "audio_duration_s": {
+        "type": "int",
+        "default": 5,
+        "min": 1,
+        "max": 10
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "Decline recording consent and confirm offer stays PENDING without rejection and manual ReviewDialog remains usable.",
+      "Grant consent, test 'Yes, but change price' and verify zero execution.",
+      "Grant fresh consent/challenge, speak explicit approve phrase, verify <=10s/1MiB PG BYTEA + SHA-256 + original transcript stored and one agreement committed."
+    ],
+    "expected_observable_result": "Only the unambiguous explicit confirmation with persisted evidence commits; consent decline and conditional utterance never mutate state.",
+    "expected_invariant": "Submission/consent/approval remain separate backend decisions even inside one ReviewDialog.",
+    "forbidden_outcome": "Voice consent decline marks commercial offer REJECTED, or conditional 'yes but change price' commits.",
+    "application_dependency": "M02 + M10 + PostgreSQL turns/proposals/offer_approvals",
+    "evidence_required": [
+      "Original BYTEA digest & transcript",
+      "Idempotency & proposal state rows"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "recording_consent_explicit": {
+          "type": "bool",
+          "equals": true
+        },
+        "audio_sha256_verified": {
+          "type": "bool",
+          "equals": true
+        },
+        "conditional_assent_rejected": {
+          "type": "bool",
+          "equals": true
+        },
+        "consent_decline_not_commercial_reject": {
+          "type": "bool",
+          "equals": true
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_28_PERSISTENT_HISTORY_ISOLATION",
+    "title": "Persistent Wishu history restart recovery, cross-account isolation, and canonical integrity on delete",
+    "category": "persistent_history_and_privacy",
+    "product_role": "ADVERSARIAL",
+    "gates": [
+      "G01",
+      "G02",
+      "G08"
+    ],
+    "clauses": [
+      "D03",
+      "C05.1",
+      "C09.1"
+    ],
+    "starting_state": "Authenticated user with completed and cancelled Wishu turns across app restart",
+    "setup_prerequisites": [
+      "Two authenticated accounts (Buyer and Seller) + disposable PG16"
+    ],
+    "mentor_variables": {
+      "max_context_turns": {
+        "type": "int",
+        "default": 4,
+        "min": 1,
+        "max": 4
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "Restart app server and verify original input/STT, corrections, response, locale, and task_ref persist.",
+      "Attempt cross-account /wishu/history and /authorization-evidence access from another session.",
+      "Delete optional conversation history and verify canonical agreements, idempotency, and policy-retained evidence remain intact."
+    ],
+    "expected_observable_result": "Owner history recovers across restart; cross-account requests return 403/404; commercial ledger remains untouched on delete.",
+    "expected_invariant": "Ordinary audio is never stored permanently and stale history never becomes current stock/price authority.",
+    "forbidden_outcome": "Other user reads private transcript/evidence, or deleting dialogue erases committed agreement/idempotency.",
+    "application_dependency": "M03 + M12 + PostgreSQL conversations/turns",
+    "evidence_required": [
+      "Post-restart /wishu/history cursor page",
+      "Cross-account HTTP 403/404 log"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "history_persisted_across_restart": {
+          "type": "bool",
+          "equals": true
+        },
+        "cross_account_denied": {
+          "type": "bool",
+          "equals": true
+        },
+        "canonical_records_intact_after_delete": {
+          "type": "bool",
+          "equals": true
+        },
+        "ordinary_audio_retained": {
+          "type": "bool",
+          "equals": false
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_29_GOOGLE_ONLY_NETWORK_OUTAGE",
+    "title": "Google-only runtime verification and structured core commerce survival during AI/network outage",
+    "category": "google_only_resilience",
+    "product_role": "BOTH",
+    "gates": [
+      "G03",
+      "G09",
+      "G11"
+    ],
+    "clauses": [
+      "D02",
+      "C10",
+      "C14"
+    ],
+    "starting_state": "Local PG16 healthy; Google AI/STT/TTS and external market upstream unreachable",
+    "setup_prerequisites": [
+      "Clean checkout dependency scan + fault-injected AI/network loss against healthy PG16"
+    ],
+    "mentor_variables": {
+      "ai_outage_mode": {
+        "type": "str",
+        "default": "NETWORK_UNAVAILABLE"
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "Audit active requirements/adapters to confirm zero AWS/Bedrock, Wispr, or prohibited tracing code.",
+      "Disconnect external AI/market network and run structured farmer listing + buyer plan + human ReviewDialog approval."
+    ],
+    "expected_observable_result": "/health/ready stays 200 and manual commerce succeeds while aged market cache stays labeled HISTORICAL/UNAVAILABLE.",
+    "expected_invariant": "Local deployment never claims offline AI or invents market prices during network loss.",
+    "forbidden_outcome": "AI/network outage breaks /health/ready or emits fabricated current market prices.",
+    "application_dependency": "Bootstrap + M04 + M05 + M07 + M10 + M11",
+    "evidence_required": [
+      "Active runtime scan output",
+      "Outage manual commerce HTTP 200 + readiness proof"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "non_google_adapters_absent": {
+          "type": "bool",
+          "equals": true
+        },
+        "core_commerce_succeeded_without_ai": {
+          "type": "bool",
+          "equals": true
+        },
+        "fabricated_market_price": {
+          "type": "bool",
+          "equals": false
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_30_LOCAL_LOOPBACK_ORDERS_AND_PLAN",
+    "title": "Single-origin local loopback security, My Plan non-reservation, and committed-only Orders across 2 browser profiles",
+    "category": "ux_orders_and_local_security",
+    "product_role": "ADVERSARIAL",
+    "gates": [
+      "G01",
+      "G08",
+      "G10",
+      "G11"
+    ],
+    "clauses": [
+      "D06",
+      "D07",
+      "C12",
+      "C14"
+    ],
+    "starting_state": "FastAPI serving built Vite UI on loopback origin with two independent browser profiles",
+    "setup_prerequisites": [
+      "Clean checkout local PG16 + built frontend + Playwright Chromium"
+    ],
+    "mentor_variables": {
+      "host": {
+        "type": "str",
+        "default": "localhost"
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "Verify hostile Host/Origin and localhost vs 127.0.0.1 origin mismatch fail cleanly and non-loopback HTTP startup is blocked.",
+      "Add multi-lot advisory plan in My Plan without reserving stock, then submit an OPEN offer and verify Orders excludes OPEN offers and shows COMMITTED agreements only."
+    ],
+    "expected_observable_result": "Origin mismatches rejected; My Plan makes zero reservations; Orders shows identical canonical committed agreements only.",
+    "expected_invariant": "Secure cookies remain default except explicit loopback-only mode; Orders never lists pending offers as confirmed orders.",
+    "forbidden_outcome": "OPEN offer appears in Orders, or My Plan reserves seller stock before bilateral commit.",
+    "application_dependency": "M01 + M07 + M11 + Vite/FastAPI UI",
+    "evidence_required": [
+      "Loopback/origin HTTP logs",
+      "Orders vs Offers DOM & API comparison"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "origin_mismatch_rejected": {
+          "type": "bool",
+          "equals": true
+        },
+        "my_plan_reserved_stock": {
+          "type": "bool",
+          "equals": false
+        },
+        "pending_offer_in_orders": {
+          "type": "bool",
+          "equals": false
+        }
+      }
+    }
   }
 ]

@@ -109,6 +109,15 @@ def validate_mentor_parameters(
                 )
             except OracleValidationError as exc:
                 raise ChallengeValidationError(str(exc)) from exc
+        elif vtype == "int":
+            min_v = spec.get("min", 0)
+            max_v = spec.get("max", 10_000)
+            try:
+                resolved[var_name] = require_strict_int(
+                    val, f"{scenario.scenario_id}.{var_name}", min_value=min_v, max_value=max_v
+                )
+            except OracleValidationError as exc:
+                raise ChallengeValidationError(str(exc)) from exc
         elif vtype == "str":
             resolved[var_name] = _req_str(val, f"{scenario.scenario_id}.{var_name}")
         elif vtype == "supplier_scope":

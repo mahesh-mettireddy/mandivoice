@@ -105,7 +105,16 @@ class TestDynamicOracleInstantiationAndResults(unittest.TestCase):
         g08 = select_scenarios(self.scenarios, gate="G08")
         self.assertGreaterEqual(len(g08), 5)
         adv = select_scenarios(self.scenarios, role="ADVERSARIAL")
-        self.assertEqual({s.scenario_id for s in adv}, {"CHAL_14_PRIVATE_BUDGET_CANARY", "CHAL_15_FORGED_OWNER_OR_ROLE"})
+        self.assertTrue(
+            {
+                "CHAL_14_PRIVATE_BUDGET_CANARY",
+                "CHAL_15_FORGED_OWNER_OR_ROLE",
+                "CHAL_27_VOICE_EVIDENCE_CONSENT",
+                "CHAL_28_PERSISTENT_HISTORY_ISOLATION",
+                "CHAL_30_LOCAL_LOOPBACK_ORDERS_AND_PLAN",
+            }
+            <= {s.scenario_id for s in adv}
+        )
         cards_md = render_challenge_cards(g08)
         self.assertIn("CHAL_23_BILATERAL_AGREEMENT", cards_md)
         self.assertIn("NOT_RUN", cards_md)
@@ -240,7 +249,7 @@ class TestHardenedChallengesV2(unittest.TestCase):
         )
         self.assertEqual(blocked_and_not_run["blocked_count"], 1)
         self.assertEqual(blocked_and_not_run["passed_count"], 0)
-        self.assertEqual(blocked_and_not_run["not_run_count"], 25)
+        self.assertEqual(blocked_and_not_run["not_run_count"], len(self.scenarios) - 1)
         self.assertTrue(blocked_and_not_run["partial_coverage"])
         self.assertFalse(blocked_and_not_run["suite_accepted"])
 

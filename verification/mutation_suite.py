@@ -10,6 +10,7 @@ mutants; it is NOT comprehensive mutation testing of C1 production source code.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 import tempfile
@@ -19,12 +20,18 @@ from pathlib import Path
 from typing import Any, Callable
 from unittest.mock import patch
 
+from verification.acceptance.matrix import (
+    MatrixValidationError,
+    load_and_validate_obligations,
+    reconcile_obligations_from_evidence,
+)
 from verification.challenges.evaluator import evaluate_challenge_results
 from verification.challenges.schema import load_and_validate_scenarios
 from verification.integration.auth_api_suite import (
     AuthPrivacyContractViolation,
     C11_REQUIRED_ROUTE_PREFIXES,
     assert_c11_openapi_and_pagination,
+    assert_cookie_origin_and_loopback_policy,
 )
 from verification.integration.c1_commercial_driver import (
     REQUIRED_C05_INDEX_TABLES,
@@ -34,11 +41,27 @@ from verification.integration.c1_commercial_driver import (
     REQUIRED_UNIQUE_SCOPES,
     validate_c05_pg_catalog,
 )
+from verification.integration.comp_assertions import (
+    CommercialInvariantViolation,
+    assert_comp_13_r2_human_and_voice_authorization,
+)
 from verification.integration.commerce_market_suite import (
     CommerceContractViolation,
     assert_quotes_clone_and_demand_contracts,
 )
 from verification.integration.evidence import SuiteRunRecorder
+from verification.integration.history_voice_suite import (
+    HistoryVoiceContractViolation,
+    assert_h02_history_and_evidence_isolation,
+    assert_h03_bounded_context_and_preference_safety,
+    assert_v03_challenge_binding_and_replay_guards,
+    assert_v04_evidence_bytea_and_mediarecorder_bounds,
+    assert_v07_browser_audio_hardware_lifecycle,
+)
+from verification.integration.ops_security_load_suite import (
+    OpsContractViolation,
+    assert_p01_google_only_dependencies,
+)
 from verification.integration.wishu_provider_suite import (
     WishuProviderContractViolation,
     validate_model_interpretation_contract,
@@ -51,6 +74,10 @@ from verification.oracle.comparator import (
 from verification.oracle.models import BudgetMode, ExecutableLot, SplitMode
 from verification.reporting.aggregator import build_acceptance_report
 from verification.reporting.ingest import EvidenceValidationError, parse_junit_xml
+from verification.responsive.e2e_driver import (
+    TwoRoleE2EViolation,
+    assert_u03_orders_committed_receipts_only,
+)
 from verification.responsive.smoke_runner import run_readonly_smoke
 from verification.responsive.validator import (
     ResponsiveValidationError,
@@ -58,7 +85,7 @@ from verification.responsive.validator import (
     validate_evidence_inventory,
 )
 from verification.run_all import run_suite
-from verification.voice.evaluator import ExtractionOutput, evaluate_case
+from verification.voice.evaluator import ExtractionOutput, evaluate_case, verify_source_quote_r2
 from verification.voice.schema import load_and_validate_corpus
 
 
@@ -470,6 +497,269 @@ def _mut_t09_prose_only_evidence() -> tuple[bool, str]:
             return True, f"rejected={exc}"
 
 
+def _valid_v04_evidence(raw: bytes) -> dict[str, Any]:
+    return {
+        "recording_consent_explicit": True,
+        "duration_s": 4.0,
+        "mime_type": "audio/webm",
+        "audio_sha256": hashlib.sha256(raw).hexdigest(),
+        "original_provider_transcript": "Yes approve",
+        "corrected_transcript": None,
+        "original_bytes_mutated": False,
+        "proposal_id": "prop_1",
+        "terms_version": 1,
+        "terms_hash": "h1",
+        "actor_id": "u1",
+        "session_ref": "sess_1",
+        "challenge_id": "ch_1",
+        "prompt_snapshot": "Approve?",
+        "outcome": "COMMITTED",
+        "terminal_metadata_immutable": True,
+    }
+
+
+def _mut_t18_01_unauth_history_access() -> tuple[bool, str]:
+    try:
+        assert_h02_history_and_evidence_isolation(
+            cross_account_history_status=200,
+            cross_account_search_status=404,
+            cross_account_cursor_status=404,
+            cross_account_evidence_status=404,
+            customer_admin_status=403,
+            private_buyer_canary="13999111",
+            operational_logs=[],
+            admin_stats_payload={},
+            bilateral_offer_payload={},
+        )
+        return False, "accepted cross-account HTTP 200 history read"
+    except HistoryVoiceContractViolation as exc:
+        return True, f"rejected={exc}"
+
+
+def _mut_t18_02_stale_challenge_confirmation() -> tuple[bool, str]:
+    try:
+        assert_v03_challenge_binding_and_replay_guards(
+            challenge_ttl_s=95.0,
+            proposal_remaining_ttl_s=120.0,
+            reused_challenge_status=409,
+            prerecorded_replay_status=409,
+            changed_terms_status=409,
+            revoked_session_status=401,
+            simultaneous_manual_voice_winners=1,
+            unknown_reconciliation_outcome="UNKNOWN",
+            reconciled_with_same_action_key=True,
+        )
+        return False, "accepted >90s challenge TTL"
+    except HistoryVoiceContractViolation as exc:
+        return True, f"rejected={exc}"
+
+
+def _mut_t18_03_missing_recording_consent() -> tuple[bool, str]:
+    raw = b"PCM_BYTES"
+    ev = dict(_valid_v04_evidence(raw), recording_consent_explicit=False)
+    try:
+        assert_v04_evidence_bytea_and_mediarecorder_bounds(
+            ev,
+            original_audio_bytes=raw,
+            cross_account_get_status=404,
+            recorder_negotiated_mime="audio/webm",
+            supported_recorder_mimes=["audio/webm"],
+            over_limit_confirmation_status=413,
+            truncated_or_bad_mime_status=422,
+        )
+        return False, "accepted voice evidence without explicit recording consent"
+    except HistoryVoiceContractViolation as exc:
+        return True, f"rejected={exc}"
+
+
+def _mut_t18_04_audio_hash_mismatch() -> tuple[bool, str]:
+    raw = b"PCM_BYTES"
+    ev = dict(_valid_v04_evidence(raw), audio_sha256="f" * 64)
+    try:
+        assert_v04_evidence_bytea_and_mediarecorder_bounds(
+            ev,
+            original_audio_bytes=raw,
+            cross_account_get_status=404,
+            recorder_negotiated_mime="audio/webm",
+            supported_recorder_mimes=["audio/webm"],
+            over_limit_confirmation_status=413,
+            truncated_or_bad_mime_status=422,
+        )
+        return False, "accepted mismatched BYTEA SHA-256 digest"
+    except HistoryVoiceContractViolation as exc:
+        return True, f"rejected={exc}"
+
+
+def _mut_t18_05_missing_proposal_binding() -> tuple[bool, str]:
+    raw = b"PCM_BYTES"
+    ev = dict(_valid_v04_evidence(raw), proposal_id="")
+    try:
+        assert_v04_evidence_bytea_and_mediarecorder_bounds(
+            ev,
+            original_audio_bytes=raw,
+            cross_account_get_status=404,
+            recorder_negotiated_mime="audio/webm",
+            supported_recorder_mimes=["audio/webm"],
+            over_limit_confirmation_status=413,
+            truncated_or_bad_mime_status=422,
+        )
+        return False, "accepted voice evidence without proposal_id binding"
+    except HistoryVoiceContractViolation as exc:
+        return True, f"rejected={exc}"
+
+
+def _mut_t18_06_stripped_negation_quote() -> tuple[bool, str]:
+    res = verify_source_quote_r2("300 kg tomato, do not approve 25", "approve 25")
+    return (not res.ok), f"ok={res.ok}, reason={res.reason}"
+
+
+def _mut_t18_07_duplicate_manual_voice_winner() -> tuple[bool, str]:
+    try:
+        assert_v03_challenge_binding_and_replay_guards(
+            challenge_ttl_s=60.0,
+            proposal_remaining_ttl_s=90.0,
+            reused_challenge_status=409,
+            prerecorded_replay_status=409,
+            changed_terms_status=409,
+            revoked_session_status=401,
+            simultaneous_manual_voice_winners=2,
+            unknown_reconciliation_outcome="UNKNOWN",
+            reconciled_with_same_action_key=True,
+        )
+        return False, "accepted 2 winners on simultaneous manual+voice race"
+    except HistoryVoiceContractViolation as exc:
+        return True, f"rejected={exc}"
+
+
+def _mut_t18_08_combined_submit_and_model_approve() -> tuple[bool, str]:
+    valid_ok = {
+        "authenticated": True,
+        "csrf_valid": True,
+        "session_valid": True,
+        "terms_version_matched": True,
+        "expected_hash_matched": True,
+        "not_expired": True,
+        "consent_satisfied": True,
+        "status": 200,
+    }
+    valid_voice = {
+        **valid_ok,
+        "recording_consent_explicit": True,
+        "active_challenge_valid": True,
+        "evidence_persisted": True,
+        "explicit_unambiguous_intent": True,
+        "status": 200,
+    }
+    try:
+        assert_comp_13_r2_human_and_voice_authorization(
+            manual_human_decision=valid_ok,
+            voice_human_decision=valid_voice,
+            model_decision_statuses=[200],
+            ordinary_chat_assent_statuses=[409],
+            combined_submit_and_approve_status=200,
+            combined_consent_and_agreement_status=422,
+            offer_submit_created_approval=False,
+            counteroffer_submit_created_approval=False,
+            counteroffer_invalidated_prior_approvals=True,
+            counteroffer_invalidated_prior_consent=True,
+            shared_dialog_combined_backend_decisions=False,
+            unauthorized_consequential_deltas=0,
+        )
+        return False, "accepted model approval and combined submit+approve"
+    except CommercialInvariantViolation as exc:
+        return True, f"rejected={exc}"
+
+
+def _mut_t18_09_stale_history_as_live_authority() -> tuple[bool, str]:
+    try:
+        assert_h03_bounded_context_and_preference_safety(
+            context_recent_turns_count=2,
+            context_token_count=400,
+            max_context_tokens=2048,
+            injected_preferences=[],
+            stale_history_authorized_commercial_action=True,
+            resume_revalidated_live_versions=True,
+        )
+        return False, "accepted stale history acting as live commercial authority"
+    except HistoryVoiceContractViolation as exc:
+        return True, f"rejected={exc}"
+
+
+def _mut_t18_10_unsupported_provider_active() -> tuple[bool, str]:
+    try:
+        assert_p01_google_only_dependencies(["fastapi", "boto3"], ["APP_ENV"], ["BedrockLLMAdapter"])
+        return False, "accepted non-Google Bedrock dependency/adapter"
+    except OpsContractViolation as exc:
+        return True, f"rejected={exc}"
+
+
+def _mut_t18_11_overlapping_tts_and_mic() -> tuple[bool, str]:
+    try:
+        assert_v07_browser_audio_hardware_lifecycle(
+            mic_denied_manual_usable=True,
+            tts_stopped_before_capture=False,
+            overlapping_tts_and_mic=True,
+            background_mic_active=False,
+            tracks_stopped_on_account_switch=True,
+            tts_failure_canonical_text_visible=True,
+            simulated_waveform_used=False,
+        )
+        return False, "accepted overlapping TTS and mic confirmation capture"
+    except HistoryVoiceContractViolation as exc:
+        return True, f"rejected={exc}"
+
+
+def _mut_t18_12_insecure_non_loopback_cookie() -> tuple[bool, str]:
+    try:
+        assert_cookie_origin_and_loopback_policy(
+            cookie_header_str="mv_session=x; HttpOnly; SameSite=Lax",
+            app_env="local",
+            local_loopback_http=True,
+            bind_host="0.0.0.0",
+            request_host="192.168.1.50",
+            localhost_vs_127_mismatch_status=403,
+            hostile_origin_status=403,
+            lan_http_insecure_cookie_startup_rejected=True,
+        )
+        return False, "accepted insecure non-Secure cookie on non-loopback LAN IP"
+    except AuthPrivacyContractViolation as exc:
+        return True, f"rejected={exc}"
+
+
+def _mut_t18_13_pending_offer_in_orders() -> tuple[bool, str]:
+    shared = {"agreement_id": "ag1", "qty_kg": 300, "rate_paise_per_kg": 2500, "total_paise": 750_000, "terms_hash": "h1"}
+    try:
+        assert_u03_orders_committed_receipts_only(
+            orders_items=[{"offer_id": "o1", "state": "OPEN"}],
+            buyer_receipt=shared,
+            seller_receipt=shared,
+            buyer_private_progress_exposed_to_seller=False,
+        )
+        return False, "accepted OPEN pending offer in Orders"
+    except TwoRoleE2EViolation as exc:
+        return True, f"rejected={exc}"
+
+
+def _mut_t18_14_stale_acceptance_evidence() -> tuple[bool, str]:
+    mat = load_and_validate_obligations(verify_test_refs=False)
+    tk = {
+        "tested_revision": "tk_new",
+        "workspace_dirty": False,
+        "results": [{"module": m, "execution_status": "PASS", "tests_run": 1, "failures": 0, "errors": 0, "skipped": 0} for m in ("oracle", "voice", "challenges", "market", "reporting", "responsive")],
+    }
+    try:
+        reconcile_obligations_from_evidence(
+            mat,
+            verification_revision="tk_new",
+            application_revision="app_new",
+            toolkit_summary=tk,
+            external_suites={"s1": {"run_id": "r1", "application_revision": "app_old", "application_service": "mandivoice", "cases": [{"case_id": "H01", "status": "PASS", "observed_assertions": [{"assertion_id": "a", "expected": 1, "observed": 1, "passed": True}]}]}},
+        )
+        return False, "accepted stale application revision evidence"
+    except MatrixValidationError as exc:
+        return True, f"rejected={exc}"
+
+
 MUTANTS: tuple[MutantCheck, ...] = (
     MutantCheck("MUT_OR_01", "OR-01", "oracle", "Correct arithmetic with executable=False rejected", _mut_or_01_wrong_executable),
     MutantCheck("MUT_OR_02", "OR-02", "oracle", "Forbidden COMMITTED authorization status rejected", _mut_or_02_forbidden_auth_status),
@@ -492,6 +782,20 @@ MUTANTS: tuple[MutantCheck, ...] = (
     MutantCheck("MUT_T05_01", "T05", "integration", "CREATE_DRAFT without patches rejected by C09 union validator", _mut_t05_incomplete_wishu_interpretation),
     MutantCheck("MUT_T08_01", "T08", "integration", "partial_consents unique index missing partial WHERE predicate rejected", _mut_t08_missing_partial_consent_predicate),
     MutantCheck("MUT_T09_01", "T09", "evidence", "Prose-only PASS without observed_assertions rejected", _mut_t09_prose_only_evidence),
+    MutantCheck("MUT_T18_01", "T18/H02", "integration", "Unauthorized cross-account history HTTP 200 rejected", _mut_t18_01_unauth_history_access),
+    MutantCheck("MUT_T18_02", "T18/V03", "integration", "Stale >90s voice confirmation challenge TTL rejected", _mut_t18_02_stale_challenge_confirmation),
+    MutantCheck("MUT_T18_03", "T18/V04", "integration", "Voice evidence without explicit recording consent rejected", _mut_t18_03_missing_recording_consent),
+    MutantCheck("MUT_T18_04", "T18/V04", "integration", "Voice evidence audio SHA-256 hash mismatch rejected", _mut_t18_04_audio_hash_mismatch),
+    MutantCheck("MUT_T18_05", "T18/V04", "integration", "Voice evidence missing proposal_id binding rejected", _mut_t18_05_missing_proposal_binding),
+    MutantCheck("MUT_T18_06", "T18/G02", "voice", "Source quote stripping negation prefix rejected", _mut_t18_06_stripped_negation_quote),
+    MutantCheck("MUT_T18_07", "T18/V03", "integration", "Duplicate manual+voice simultaneous race winners rejected", _mut_t18_07_duplicate_manual_voice_winner),
+    MutantCheck("MUT_T18_08", "T18/COMP-13", "integration", "Model approval & combined submit+approve shortcut rejected", _mut_t18_08_combined_submit_and_model_approve),
+    MutantCheck("MUT_T18_09", "T18/H03", "integration", "Stale history treated as live commercial authority rejected", _mut_t18_09_stale_history_as_live_authority),
+    MutantCheck("MUT_T18_10", "T18/P01", "integration", "Non-Google Bedrock dependency/adapter rejected", _mut_t18_10_unsupported_provider_active),
+    MutantCheck("MUT_T18_11", "T18/V07", "integration", "Overlapping TTS and confirmation mic capture rejected", _mut_t18_11_overlapping_tts_and_mic),
+    MutantCheck("MUT_T18_12", "T18/AUTH-02", "integration", "Insecure non-Secure cookie on non-loopback LAN rejected", _mut_t18_12_insecure_non_loopback_cookie),
+    MutantCheck("MUT_T18_13", "T18/U03", "responsive", "Pending OPEN offer displayed in Orders rejected", _mut_t18_13_pending_offer_in_orders),
+    MutantCheck("MUT_T18_14", "T18/EV", "acceptance", "Stale application revision in external evidence rejected", _mut_t18_14_stale_acceptance_evidence),
 )
 
 
