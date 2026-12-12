@@ -78,6 +78,9 @@ def test_procurement_recovery_privacy_commit_and_demand(monkeypatch):
         listing = decide(seller, proposal)["listing_id"]
         sellers.append((seller, who["id"], listing))
     first, seller_a, listing_a = sellers[0]
+    call(buyer,"/seller/earnings",status=403)
+    assert call(first,"/seller/earnings")==dict(agreements=0,agreed_kg=0,agreed_paise=0,
+                                               unsold_kg=300,indicative_paise=750000)
     seller_c = sellers[2][1]
     ids = [item[1] for item in sellers]
     fields = {
@@ -125,10 +128,22 @@ def test_procurement_recovery_privacy_commit_and_demand(monkeypatch):
     )
     target = "/offers/" + str(result["offer_id"])
     public = call(first, target)
+    from adapters import wishu_http
+    monkeypatch.setattr(wishu_http.gateway,"models",())
+    selected=dict(kind="OFFER",id=result["offer_id"],version=public["version"])
+    def compare_offer():
+        return call(first,"/wishu/turn",dict(client_turn_id=str(uuid4()),modality="TEXT",
+                    text="Compare expenses ₹0 versus ₹26 per kg",ui_context=selected))
+    assert compare_offer()["cards"][0]["data"]["difference_paise"]==30000
+    selected["version"]+=1
+    assert not compare_offer()["cards"]
+    assert call(first,target)==public
     assert "budget" not in str(public) and goal["id"] not in str(public)
     assert call(buyer, path + "/progress")["remaining_qty_kg"] == 500
     for person in [first, buyer]:
         decide(person, call(person, target + "/approval-review", {"expected_version": public["version"]}))
+    assert call(first,"/seller/earnings")==dict(agreements=1,agreed_kg=300,agreed_paise=750000,
+                                               unsold_kg=0,indicative_paise=0)
     progress = call(buyer, path + "/progress")
     assert progress["remaining_qty_kg"] == 200 and progress["remaining_budget_paise"] == 530000
     call(buyer, path, {"expected_revision": 2, "qty_kg": 299}, edit=True, status=409)
@@ -267,3 +282,28 @@ def test_quote_wishu_unknowns_revision_confirmation_and_discard(monkeypatch):
     assert call(buyer,path+"/discard",{"expected_version":5})["status"]=="DISCARDED"
     call(buyer,path,status=404)
     assert call(buyer,"/wishu/tasks")["active_task"] is None
+
+
+def test_wishu_earnings_and_comparison(monkeypatch):
+    from adapters import wishu_http
+    monkeypatch.setenv("COOKIE_SECURE","0")
+    monkeypatch.setattr(wishu_http.gateway,"models",())
+    seller,_=account("SELLER")
+    buyer,_=account("BUYER")
+
+    def say(client,text):
+        return call(client,"/wishu/turn",{"client_turn_id":str(uuid4()),"modality":"TEXT","text":text})
+
+    report=say(seller,"My earnings")["cards"][0]["data"]
+    assert report==call(seller,"/seller/earnings")
+    assert not say(buyer,"My earnings")["cards"]
+    text="Compare 10 kg at ₹2.50 per kg expenses ₹30 versus ₹3 per kg expenses ₹0"
+    values=say(seller,text)["cards"][0]["data"]
+    assert (values["net_paise"],values["adjusted_difference_paise"])==(-500,3500)
+    buyer_values=say(buyer,text.split(" expenses ₹0")[0])["cards"][0]["data"]
+    assert buyer_values["expenditure_paise"]==5500
+    assert buyer_values["alternative"]["expenditure_paise"] is None
+    assert buyer_values["adjusted_difference_paise"] is None
+    assert not say(seller,text+" versus ₹4 per kg")["cards"]
+    assert not say(seller,text.replace("₹3 per","5 kg at ₹3 per"))["cards"]
+    assert call(seller,"/seller/earnings")==report

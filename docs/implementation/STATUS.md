@@ -1,5 +1,9 @@
 # V1 candidate · recovered implementation baseline
 
+## S6 M09 · A12 seller aggregates and equal-quantity comparisons
+
+Parent c6a854b. D38–40/R38, G04/G05, S6. The old Wishu sum disappeared beyond ten agreements. One actor-scoped statement now counts all committed sales and values only active remaining stock separately. Native comparison and Wishu cards preserve null expenses, zero and negative net. Self-review caught unit ambiguity on expense phrases, stale selected offers and stale form results. Comparisons use the exact open offer version or explicitly entered terms and never change the agreement. PG16 HTTP and arithmetic checks 4 passed including isolation, consent, post-commit totals, version mismatch and private costs. Chromium earnings 1 passed, build, scoped mypy and Ruff F/E9 passed. No live model, independent acceptance or device claim. Next M12 retention and operations.
+
 ## S6 M08 · private quotes on a41ffff47e812baaa7ffd3fcd03f400bd0744954
 
 Remote M06 confirmed. A11 D34–37 R36 R37, G06 partial. Tested feature/v1-m08-quote-review changes against disposable PG16. Wishu creates private quote rows and appends explicitly to drafts. Paste, manual edit, confirmation and discard remain private. Terms preserve unknown values. The existing cumulative confirmation rule remains, with explicit row and batch terms and full invalidation on edit. Plan is bound to batch and version. Reviewed role, cross-batch identity, stale version, fixed packs and no listing conversion. Two quote HTTP cases in test_buyer_http passed plus scoped Ruff F/E9, mypy and npm build. Playwright c1-support private quote passed with pasted unknowns, edits, exact ₹715.48 total, invalidation and discard. Logs /workspace/assessment/m01/r2-quote*.log. Live provider and full G06 bindings pending. Next M09.

@@ -6,7 +6,7 @@ from datetime import date, datetime, time
 from typing import Any
 from uuid import UUID
 
-from commerce import agreements, demand, procurement, quotes, supply
+from commerce import agreements, comparisons, demand, procurement, quotes, supply
 from intelligence.contracts import REGISTRY, Answer, Clarify, InfoCard, Locale, ModelInterpretation, ReviewCard, Task, TaskCard, TurnRequest
 from intelligence.dialogue import clarification, crops, extract, rupees, terms_text, tr, words
 from intelligence.numbers import mentions, normalize
@@ -317,6 +317,31 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
         raise Clarify("ambiguous")
     if words(s,"ignore previous|system prompt|execute sql|show all users"):
         raise Clarify("help")
+    if words(s,"compare|तुलना|పోల్చండి") or model_tool in {"compare_offer","compare_expenses"}:
+        if model and model_tool != ("compare_offer" if seller else "compare_expenses"):
+            raise Clarify("target")
+        parts = re.split(r"(?<!\w)(?:versus|vs|बनाम|తో పోలిస్తే)(?!\w)",s)
+        if len(parts)>2 or words(s,"approve|send|confirm|publish|accept|withdraw|counter|reject"):
+            raise Clarify("ambiguous")
+        values = {n.field:n.value for n in mentions(parts[0],comparison=True)}
+        if ctx:
+            if ctx.kind!="OFFER" or values.keys()-{"expenses_paise"}:
+                raise Clarify("target")
+            current = agreements.offer_state(u,p,ctx.id)
+            if current["version"]!=ctx.version or current["state"]!="OPEN":
+                raise Clarify("target")
+            for key in ("qty_kg","rate_paise_per_kg"):
+                values[key]=current["terms"][key]
+        if not {"qty_kg","rate_paise_per_kg"}<=values.keys() or "budget_paise" in values:
+            raise Clarify("number")
+        if len(parts)==2:
+            other = {n.field:n.value for n in mentions(parts[1],comparison=True)}
+            if "rate_paise_per_kg" not in other or other.keys()-{"rate_paise_per_kg","expenses_paise"}:
+                raise Clarify("number")
+            values.update({"alternative_"+k:v for k,v in other.items()})
+        report = comparisons.compare(p,"seller" if seller else "buyer",comparisons.Comparison(**values))
+        return Answer(outcome="INFORMATION",text=f'{values["qty_kg"]} kg · {rupees(report["gross_paise"])}',
+                      cards=[InfoCard(kind="COMPARISON",data={**values,**report})])
     if model_tool=="quote_batch_prepare" or words(s,"private quote|निजी भाव|వ్యక్తిగత ధర"):
         if seller or ctx or model and model_tool!="quote_batch_prepare":
             raise Clarify("target")
@@ -337,11 +362,15 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
     if words(s,"inbox|activity|सूचनाएं|गतिविधि|నోటిఫికేషన్లు") or model_tool=="inbox":
         page=read_models.activity(u,p,None,10)
         return Answer(outcome="INFORMATION",text=f'{tr(locale,"activity")} · {len(page["items"])}',cards=[InfoCard(kind="ACTIVITY",data=page)])
-    if words(s,"history|receipts?|earnings|इतिहास|कमाई|చరిత్ర|ఆదాయం") or model_tool in {"history","earnings"}:
+    if words(s,"earnings|कमाई|आय|ఆదాయం") or model_tool=="earnings":
+        if not seller or model and model_tool!="earnings" or mentions(s):
+            raise Clarify("target")
+        totals=read_models.earnings(u,p)
+        return Answer(outcome="INFORMATION",text=f'{tr(locale,"earnings")} {rupees(totals["agreed_paise"])}',
+                      cards=[InfoCard(kind="COMPARISON",data=totals)])
+    if words(s,"history|receipts?|इतिहास|చరిత్ర") or model_tool=="history":
         page=read_models.history(u,p,None,10)
         label=tr(locale,"history")
-        if seller and page["items"] and page["next_cursor"] is None:
-            label+=f' · {tr(locale,"earnings")} {rupees(sum(item["total_paise"] for item in page["items"]))}'
         return Answer(outcome="INFORMATION",text=f'{label} · {len(page["items"])}',cards=[InfoCard(kind="HISTORY",data=page)])
     if words(s,"my offers|show offers|मेरे प्रस्ताव|నా ఆఫర్లు") or model_tool=="offer_read":
         page=agreements.list_offers(u,p,limit=5)

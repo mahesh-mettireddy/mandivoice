@@ -14,7 +14,8 @@ import {Offers,SupplySearch} from '../features/Offers'
 import {ReviewDialog,type Review,type Data,Fields} from '../features/Review'
 import {Goals,type OpenReview} from '../features/Goals'
 import {Quotes} from '../features/Quotes'
-import {Compare,Admin,Demand} from '../features/Support'
+import {Compare} from '../features/Earnings'
+import {Admin,Demand} from '../features/Support'
 
 type Navigate=(screen:string)=>void
 function Activity({go,epoch,orders=false}:{go:Navigate;epoch:number;orders?:boolean}){
@@ -116,7 +117,7 @@ export default function Shell({me,onSession,logout}:ShellProps){
     {screen==='profile'&&<Profile me={me} onSession={onSession} logout={logout}/>}
     {screen==='quotes'&&<Quotes epoch={epoch}/>}
     {screen==='demand'&&<Demand me={me} epoch={epoch} review={show}/>}
-    {screen==='compare'&&<Compare me={me}/>}
+    {screen==='compare'&&<Compare me={me} epoch={epoch}/>}
     {screen==='activity'&&<Activity key="activity" go={go} epoch={epoch}/>}
     {screen==='orders'&&<Activity key="orders" go={go} epoch={epoch} orders/>}
     {screen==='history'&&<DialogueHistory epoch={epoch} review={show} done={done}/>}

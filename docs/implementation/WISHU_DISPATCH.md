@@ -15,11 +15,11 @@ Role and target are independent guards. Model input uses ModelRequest and return
 | Seller | prepare_publish | current draft, Review | publish → REVIEW |
 | Seller | own_stock | optional crop | listings → STOCK |
 | Seller | discover_demand | optional crop | browse → DEMAND |
-| Seller | earnings | account | history → HISTORY, full aggregate pending |
+| Seller | earnings | account | owner aggregate → COMPARISON |
 | Seller | prepare_reject | selected offer, Existing | review → REVIEW |
 | Seller | prepare_close | selected listing, Review | change → REVIEW |
 | Seller | prepare_replace, prepare_renew | listing, Replace or Renew | pending A08 |
-| Seller | compare_offer | selected offer | pending A12 |
+| Seller | compare_offer | selected current offer or entered terms | COMPARISON |
 | Buyer | goal_patch | new or current goal, GoalInput or GoalPatch | create or patch → GOAL |
 | Buyer | plan | active goal | procurement.plan → PLAN |
 | Buyer | preview_recovery | goal, GoalPatch | preview → PLAN |
@@ -32,4 +32,4 @@ Role and target are independent guards. Model input uses ModelRequest and return
 | Buyer | quote_plan | current quote batch | quotes.plan → PLAN |
 | Buyer | quote_batch_prepare | explicit private crop, supplier and quoted terms | create or append to draft → QUOTE_BATCH |
 | Buyer | prepare_demand | explicit public terms and expiry | demand.publish → REVIEW |
-| Buyer | compare_expenses | private cost inputs | pending A12 |
+| Buyer | compare_expenses | private cost inputs | COMPARISON |

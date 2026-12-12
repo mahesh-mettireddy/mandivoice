@@ -35,3 +35,8 @@ def requests(cursor:UUID|None=None,limit:int=Query(50,ge=1,le=100),p:Principal=D
 @router.get("/admin/providers")
 def providers(p:Principal=Depends(principal),u:Uow=Depends(database)):
     return service.providers(u,p)
+
+
+@router.get("/seller/earnings")
+def earnings(p: Principal = Depends(principal), u: Uow = Depends(database)):
+    return service.earnings(u, p)

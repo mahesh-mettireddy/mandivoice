@@ -97,3 +97,23 @@ def providers(u: Uow, actor: Principal):
     return {"items":u.all("""SELECT provider,count(*) AS requests,count(*) FILTER(WHERE status>=500) AS failures
                             FROM request_metrics WHERE provider IS NOT NULL GROUP BY provider ORDER BY provider LIMIT 100"""),
             "next_cursor":None}
+
+
+def earnings(u: Uow, actor: Principal):
+    """Use one snapshot for all committed agreements and remaining active stock."""
+    require(actor.role == "SELLER", "FORBIDDEN", 403)
+    row = u.one(
+        """SELECT * FROM (
+          SELECT count(*) AS agreements, coalesce(sum(qty_kg),0) AS agreed_kg,
+                 coalesce(sum(total_paise),0) AS agreed_paise
+          FROM agreements WHERE seller_id=:seller
+        ) sales CROSS JOIN (
+          SELECT coalesce(sum(remaining_qty_kg),0) AS unsold_kg,
+                 coalesce(sum(remaining_qty_kg::bigint * ask_rate_paise_per_kg),0) AS indicative_paise
+          FROM listings WHERE seller_id=:seller AND status='PUBLISHED'
+             AND available_until>statement_timestamp() AND remaining_qty_kg>0
+        ) stock""", seller=actor.user_id,
+    )
+    assert row is not None
+    require(all(0 <= n <= 2**53 - 1 for n in row.values()), "AMOUNT_LIMIT")
+    return {key: int(n) for key, n in row.items()}

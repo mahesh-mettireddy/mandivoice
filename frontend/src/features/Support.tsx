@@ -1,8 +1,7 @@
 import {useT} from '../i18n'
-import {Rupees,paise} from '../components/Rupees'
 import {useState,type FormEvent} from 'react'
 import {request,useAction,useQuery,type Page} from '../api'
-import {ErrorBox,kg,money,date,Loading} from '../components/ui'
+import {ErrorBox,kg,date,Loading} from '../components/ui'
 import type {Me} from '../auth/types'
 import {Catalogue} from './Market'
 import {Fields,type Data,type Review} from './Review'
@@ -21,24 +20,6 @@ export function Admin(){
  </section>
 }
 
-export function Compare({me}:{me:Me}){
- const task=useAction(),[result,setResult]=useState<Data>()
- function submit(e:FormEvent<HTMLFormElement>){
-  e.preventDefault()
-  const data=new FormData(e.currentTarget)
-  const body=Object.fromEntries(Array.from(data.entries()).filter(([,v])=>v!=='').map(([k,v])=>[k,k==='qty_kg'?Number(v):paise(String(v),k.endsWith('per_kg')?'rate':'total')]))
-  void task.run(async()=>setResult(await request('/comparisons/'+(me.role==='SELLER'?'seller':'buyer'),body)))
- }
- return <section className="stack"><h2>Compare prices</h2><form className="card" onSubmit={submit}>
-  <label>Quantity in kg<input name="qty_kg" type="number" min={1} max={1000000} step={1} required/></label>
-  <label>Price (₹/kg)<Rupees kind="rate" name="rate_paise_per_kg" required/></label>
-  <label>Known expenses (₹ total)<Rupees kind="total" name="expenses_paise"/></label>
-  <label>Alternative price (₹/kg)<Rupees kind="rate" name="alternative_rate_paise_per_kg"/></label>
-  <label>Alternative known expenses (₹ total)<Rupees kind="total" name="alternative_expenses_paise"/></label>
-  <button className="primary" disabled={task.busy}>Compare</button></form><ErrorBox error={task.error}/>
-  {result&&<article className="card"><h3>Comparison</h3><Fields data={result}/></article>}
- </section>
-}
 
 export function Demand({me,epoch,review}:{me:Me;epoch:number;review:(r:Review)=>void}){
  const task=useAction(),t=useT(),[crop,setCrop]=useState(''),[variety,setVariety]=useState('')

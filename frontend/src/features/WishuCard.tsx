@@ -1,3 +1,4 @@
+import {Amounts} from './Earnings'
 import {useT} from '../i18n'
 import {Fields,type Data,type Review} from './Review'
 
@@ -24,6 +25,7 @@ export function WishuCard({card,busy,review,select,edit}:Props){
   ACTIVITY:t('Activity','गतिविधि','కార్యకలాపం'),HISTORY:t('Orders','ऑर्डर','ఆర్డర్లు'),COMPARISON:t('Comparison','तुलना','పోలిక')
  }
  const data:Data=card.kind==='REVIEW'?card.data.canonical_display:card.data
+ if(card.kind==='COMPARISON')return <Amounts data={data}/>
  const {items,prices,fields,...summary}=data
  const rows:Data[]=items??prices??[]
  const task=['PRODUCE_DRAFT','GOAL','QUOTE_BATCH'].includes(card.kind)

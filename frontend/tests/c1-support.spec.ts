@@ -1,10 +1,10 @@
 import {test,expect,type Page} from '@playwright/test'
 import {randomUUID} from 'node:crypto'
 
-async function buyer(page:Page,baseURL:string){
+async function buyer(page:Page,baseURL:string,role='BUYER'){
  const response=await page.request.post('/api/v1/auth/register',{headers:{Origin:new URL(baseURL).origin},
   data:{username:'buyer_'+randomUUID().replaceAll('-',''),password:randomUUID(),display_name:'Synthetic buyer',
-  role:'BUYER',language:'en',declared_locality:{pin:'999999',state:'Example',district:'Synthetic',office_name:'Test village',confirmed:true}}})
+  role,language:'en',declared_locality:{pin:'999999',state:'Example',district:'Synthetic',office_name:'Test village',confirmed:true}}})
  expect(response.status()).toBe(200)
  await page.goto('/')
 }
@@ -74,4 +74,22 @@ test('private quote paste preserves unknowns, requires confirmation and invalida
  await button('Discard batch').click()
  await page.getByRole('dialog').getByRole('button',{name:'Discard',exact:true}).click()
  await expect(main.getByText('You have no private quotes yet.')).toBeVisible()
+})
+
+test('seller earnings keep hypothetical estimates and unknown costs separate',async({page,baseURL})=>{
+ await buyer(page,baseURL!,'SELLER')
+ await page.getByRole('navigation',{name:'Workspace'}).getByRole('button',{name:'Earnings'}).click()
+ const main=page.getByRole('main')
+ await expect(main.getByText('0 kg · ₹0')).toHaveCount(2)
+ await main.getByLabel('Quantity in kg').fill('10')
+ await main.locator('[name=rate_paise_per_kg]').fill('2.50')
+ await main.locator('[name=expenses_paise]').fill('30')
+ await main.locator('[name=alternative_rate_paise_per_kg]').fill('3')
+ await main.getByRole('button',{name:'Compare',exact:true}).click()
+ await expect(main.getByText('Estimated net · -₹5')).toBeVisible()
+ await expect(main.getByText('Estimated net · Unknown')).toBeVisible()
+ await main.locator('[name=alternative_expenses_paise]').fill('0')
+ await expect(main.getByText('Price comparison')).toHaveCount(0)
+ await main.getByRole('button',{name:'Compare',exact:true}).click()
+ await expect(main.getByText('Alternative minus first · Gross ₹5 · Estimated net ₹35')).toBeVisible()
 })

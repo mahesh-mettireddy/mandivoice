@@ -217,7 +217,9 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
             interpretation = await gateway.call(
                 gateway.models, lambda model: model.interpret(model_req, until), until
             )
-            validate_interpretation(model_req, interpretation, mentions(r.text or ""))
+            # Read-only comparisons parse each scenario independently inside execute.
+            comparing = interpretation.requested_tool in {"compare_offer","compare_expenses"}
+            validate_interpretation(model_req, interpretation, [] if comparing else mentions(r.text or ""))
     except Clarify as exc:
         answer = clarification(claim.locale, str(exc))
     except ProviderError as exc:

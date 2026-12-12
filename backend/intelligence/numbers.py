@@ -168,7 +168,7 @@ def number(tokens: list[str],i: int) -> tuple[Decimal,int] | None:
     return val,j
 
 
-def mentions(text: str) -> list[Mention]:
+def mentions(text: str, *, comparison: bool = False) -> list[Mention]:
     s=normalize(text)
     # Replace validated calendar dates with equal-width whitespace. Other signs
     # and ranges still go through the ambiguity guard with original NFC offsets.
@@ -223,7 +223,13 @@ def mentions(text: str) -> list[Mention]:
                     break
             if TOTAL.intersection(prev[-2:]+following[:1]) and not cap:
                 raise Clarify("number")
-            if cap and not unit and not price_before:
+            cost = comparison and bool({"expenses","expense","खर्च","खर्चा","ఖర్చు","ఖర్చులు"}.intersection(prev[-2:]))
+            if cost and (unit or price_before or cap):
+                raise Clarify("number")
+            if cost:
+                field="expenses_paise"
+                value*=100
+            elif cap and not unit and not price_before:
                 field="budget_paise"
                 value*=100
             elif (money or price_before or unit) and not cap:
@@ -233,8 +239,8 @@ def mentions(text: str) -> list[Mention]:
                 value=value*100/KG[unit or "kg"]
             else:
                 raise Clarify("number")
-        limit=10**12 if field=="budget_paise" else 10**6
-        if value!=value.to_integral_value() or value>limit or value<0 or (not value and field!="budget_paise"):
+        limit=10**12 if field in {"budget_paise","expenses_paise"} else 10**6
+        if value!=value.to_integral_value() or value>limit or value<0 or (not value and field not in {"budget_paise","expenses_paise"}):
             raise Clarify("number")
         if any(m.field==field for m in found):
             raise Clarify("ambiguous")
