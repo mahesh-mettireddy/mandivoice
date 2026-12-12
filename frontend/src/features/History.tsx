@@ -2,7 +2,7 @@ import {useEffect,useState,type FormEvent} from 'react'
 import {request,useAction,useQuery,type Page} from '../api'
 import {date,Dialog,ErrorBox,kg,Loading,money} from '../components/ui'
 import type {OpenReview} from './Goals'
-import type {Data,Review} from './Review'
+import {Fields,type Data,type Review} from './Review'
 import {useT} from '../i18n'
 
 type Category='ALL'|'CONVERSATION'|'OFFER'|'DECISION'|'AGREEMENT'
@@ -24,7 +24,14 @@ export function DialogueHistory({review,done,epoch}:{review:OpenReview;done:(res
  const t=useT(),task=useAction()
  const [search,setSearch]=useState(''),[query,setQuery]=useState(''),[cursor,setCursor]=useState('')
  const [category,setCategory]=useState<Category>('ALL'),[audio,setAudio]=useState<string>()
+ const [evidence,setEvidence]=useState<Data>()
  const [selected,setSelected]=useState<Entry>()
+ async function openEvidence(id:string){
+  const base='/voice/evidence/'+id
+  const details=await request<Data>(base+'/details')
+  const recording=await request<Blob>(base,undefined,{blob:true})
+  setEvidence(details);setAudio(URL.createObjectURL(recording))
+ }
  const params=new URLSearchParams({q:query,category})
  if(cursor)params.set('cursor',cursor)
  const history=useQuery<Page<Entry>>('/history/timeline?'+params,epoch)
@@ -70,7 +77,6 @@ export function DialogueHistory({review,done,epoch}:{review:OpenReview;done:(res
   </div>
   {category==='DECISION'&&<details className="card">
    <summary>{t('Recover recent reviews','हाल की समीक्षाएँ देखें','ఇటీవలి సమీక్షలను చూడండి')}</summary>
-   <ErrorBox error={task.error}/>
    <ErrorBox error={recent.error} retry={recent.refresh}/>
    {recent.data?.items.map(item=><div key={item.id} className="stack">
     <strong>{item.action.replaceAll('_',' ')} · {date(item.updated_at)}</strong>
@@ -78,6 +84,7 @@ export function DialogueHistory({review,done,epoch}:{review:OpenReview;done:(res
     <button disabled={task.busy} onClick={()=>void task.run(()=>recover(item.id))}>{item.outcome??t('Check review','समीक्षा देखें','సమీక్ష చూడండి')}</button>
    </div>)}
   </details>}
+  {!selected&&<ErrorBox error={task.error}/>}
   <ErrorBox error={history.error} retry={history.refresh}/>
   {history.loading&&<Loading/>}
   {history.data?.items.length===0&&<p>{category==='CONVERSATION'?t('No conversations found.','कोई बातचीत नहीं मिली।','సంభాషణలు దొరకలేదు.'):t('No records found.','कोई रिकॉर्ड नहीं मिला।','రికార్డులు దొరకలేదు.')}</p>}
@@ -91,7 +98,7 @@ export function DialogueHistory({review,done,epoch}:{review:OpenReview;done:(res
     {r.response_text&&<p>{r.response_text}</p>}
     {r.commodity&&<p>{r.commodity} · {kg(r.qty_kg)} · {money(r.total_paise)}</p>}
     {entry.category==='CONVERSATION'&&<button onClick={()=>{task.clear();setSelected(entry)}}>{t('Clear conversation entry','बातचीत हटाएँ','సంభాషణను తొలగించండి')}</button>}
-    {r.evidence_id&&<button disabled={task.busy} onClick={()=>void task.run(async()=>setAudio(URL.createObjectURL(await request<Blob>('/voice/evidence/'+r.evidence_id,undefined,{blob:true}))))}>{t('Open decision recording','निर्णय की रिकॉर्डिंग खोलें','నిర్ణయ రికార్డింగ్ తెరవండి')}</button>}
+    {r.evidence_id&&<button disabled={task.busy} onClick={()=>void task.run(()=>openEvidence(r.evidence_id!))}>{t('Open decision recording','निर्णय की रिकॉर्डिंग खोलें','నిర్ణయ రికార్డింగ్ తెరవండి')}</button>}
    </article>
   })}
   <div className="row">
@@ -103,7 +110,13 @@ export function DialogueHistory({review,done,epoch}:{review:OpenReview;done:(res
    <ErrorBox error={task.error}/>
    <button className="danger" onClick={clear} disabled={task.busy}>{t('Clear entry','हटाएँ','తొలగించండి')}</button>
   </Dialog>}
-  {audio&&<Dialog title={t('Decision recording','निर्णय की रिकॉर्डिंग','నిర్ణయ రికార్డింగ్')} close={()=>setAudio(undefined)}>
+  {audio&&<Dialog title={t('Decision recording','निर्णय की रिकॉर्डिंग','నిర్ణయ రికార్డింగ్')} close={()=>{setAudio(undefined);setEvidence(undefined)}}>
+   {evidence&&<>
+    <strong>{t('Original recording verified','मूल रिकॉर्डिंग सत्यापित','అసలు రికార్డింగ్ ధృవీకరించబడింది')}</strong>
+    <Fields data={{...evidence,review:undefined}}/>
+    <h3>{t('Reviewed terms','जाँची गई शर्तें','సమీక్షించిన నిబంధనలు')}</h3>
+    <Fields data={{action:evidence.review.action,...evidence.review.canonical_display}}/>
+   </>}
    <audio aria-label={t('Decision recording','निर्णय की रिकॉर्डिंग','నిర్ణయ రికార్డింగ్')} src={audio} controls/>
   </Dialog>}
  </section>

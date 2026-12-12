@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, Header, Request, Response
 from pydantic import Field, StrictBool
 from starlette.concurrency import run_in_threadpool
 
+from adapters import evidence as vault
 from adapters.access import Sql, engine, principal
 from adapters.audio_codec import CONFIRMATION_BYTES, recognition_wav
 from adapters.google_speech import LOCALES
@@ -25,6 +26,7 @@ from intelligence.contracts import AudioInput, CanonicalSpeech, ProviderError, T
 from shared.core import Body, Fault, Principal, Uow, canonical, digest, require
 
 router = APIRouter(tags=["Recorded review"])
+LEASE_SECONDS = 20
 SHASum = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 
@@ -40,7 +42,7 @@ def available(u: Uow, p: Principal) -> bool:
     # English read-back is gated until confidence, recording, and actual locale support are verified.
     profile = u.one("SELECT language FROM profiles WHERE user_id=:actor", actor=p.user_id)
     return bool(
-        p.role in {"BUYER", "SELLER"} and profile and profile["language"] == "en"
+        vault.ready() and p.role in {"BUYER", "SELLER"} and profile and profile["language"] == "en"
         and "en" in os.getenv("REVIEW_VOICE_VERIFIED_LOCALES", "").split(",")
         and "en" in getattr(gateway.speaker, "voices", {})
         and any("en" in getattr(listener, "locales", ()) for listener in gateway.listeners)
@@ -171,12 +173,16 @@ def capture(p: Principal, id: UUID, key: str, nonce: str, audio: AudioInput) -> 
         require(compare_digest(binding["nonce"], digest(nonce)), "VOICE_CHALLENGE_INACTIVE", 409)
         require(review.effective(u, p, row, handlers) == "PENDING", "REVIEW_CHANGED", 409)
         attempt = uuid4()
-        lease = min(datetime.fromisoformat(binding["expires"]), now + timedelta(seconds=20))
+        lease = min(datetime.fromisoformat(binding["expires"]), now + timedelta(seconds=LEASE_SECONDS))
         duplicate = u.one("""SELECT 1 FROM turns WHERE actor_id=:actor AND voice_sha256=:sha LIMIT 1""",
                           actor=p.user_id, sha=fingerprint)
         metadata = {"locale": "en", "proposal_id": id, "review": review.view(row, "PENDING"),
                     "consent_at": binding["consent_at"], "challenge_sha256": binding["nonce"],
                     "captured_at": now, "length": len(audio.data), "duplicate_audio": duplicate is not None}
+        encrypted, header = vault.seal(p.user_id, attempt, "audio", audio.data)
+        metadata.update(mime=audio.mime, sha256=fingerprint, audio_header=header)
+        stored = {"schema":"aes-gcm-v1", "duplicate_audio":duplicate is not None,
+                  "capture":vault.protect(p.user_id,attempt,"capture",metadata)}
         written = u.run(
             """INSERT INTO turns(id,conversation_id,actor_id,client_turn_id,generation,request_hash,target_kind,
                target_id,status,expires_at,prompt_version,modality,locale,voice_audio,voice_sha256,voice_mime,
@@ -185,8 +191,8 @@ def capture(p: Principal, id: UUID, key: str, nonce: str, audio: AudioInput) -> 
                       'recorded-review-v1','VOICE_DECISION','en',:audio,:sha,:mime,:session,:key,CAST(:metadata AS jsonb),
                       :retention FROM conversations WHERE user_id=:actor""",
             id=attempt, actor=p.user_id, request=request_hash, proposal=id, expires=lease,
-            audio=audio.data, sha=fingerprint, mime=audio.mime, session=p.session_id, key=key,
-            metadata=canonical(metadata), retention=now + timedelta(days=30),
+            audio=encrypted, sha=fingerprint, mime=audio.mime, session=p.session_id, key=key,
+            metadata=canonical(stored), retention=now + timedelta(days=30),
         )
         require(written == 1, "VOICE_EVIDENCE_UNAVAILABLE", 503)
         write_binding(u, id, {**binding, "phase": "CAPTURED", "attempt": attempt, "expires": lease})
@@ -304,15 +310,17 @@ def finalize(p: Principal, id: UUID, attempt: UUID, key: str, recognized: Transc
         # An old attempt cannot erase a newer binding or change a terminal proposal.
         u.run("""UPDATE proposals SET voice_review=NULL WHERE id=:id AND state='PENDING'
                  AND execution_outcome IS NULL AND voice_review->>'attempt'=:attempt""", id=id, attempt=str(attempt))
-        meta = {"decision": decision, "finished_at": u.now(), "normalized": normalized,
+        meta: review.Row = {"decision": decision, "finished_at": u.now(), "normalized": normalized,
                 "transcript_origin": recognized.mode if recognized else None,
                 "provider": recognized.provider if recognized else None,
                 "model": recognized.model if recognized else None,
                 "confidence": recognized.confidence if recognized else None}
-        updated = u.run("""UPDATE turns SET safe_result=CAST(:result AS jsonb),status='COMPLETED',provider_transcript=:text,
+        meta.update(provider_transcript=recognized.raw_text if recognized else None,
+                    recognized_text=recognized.text if recognized else None, outcome=recorded)
+        protected = vault.protect(p.user_id,attempt,"interpretation",meta)
+        updated = u.run("""UPDATE turns SET safe_result=CAST(:result AS jsonb),status='COMPLETED',
                  voice_metadata=voice_metadata || CAST(:meta AS jsonb) WHERE id=:attempt AND status='RUNNING'""",
-              attempt=attempt, result=canonical(recorded), text=recognized.raw_text if recognized else None,
-              meta=canonical(meta))
+              attempt=attempt, result=canonical(recorded), meta=canonical({"interpretation":protected}))
         if updated != 1:
             # A concurrent status check may have expired the lease while waiting for parent locks.
             raise Fault("VOICE_ATTEMPT_CHANGED", 409)
@@ -355,16 +363,37 @@ async def recording(
     return await run_in_threadpool(finalize, p, id, attempt, key, result, reason)
 
 
-@router.get("/voice/evidence/{id}")
-def evidence(id: UUID, p: Principal = Depends(principal)) -> Response:
+def verified_evidence(id: UUID, p: Principal) -> tuple[bytes, str, review.Row]:
     with engine.begin() as conn:
         u = Sql(conn)
         session(u, p)
-        row = u.one("""SELECT voice_audio,voice_mime,voice_sha256 FROM turns WHERE id=:id AND actor_id=:owner
-                        AND modality='VOICE_DECISION' AND voice_expires_at>clock_timestamp()""", id=id, owner=p.user_id)
-        require(row is not None and row["voice_audio"] is not None, "NOT_FOUND", 404)
-        assert row is not None
-        data = bytes(row["voice_audio"])
-        require(sha256(data).hexdigest() == row["voice_sha256"], "EVIDENCE_INTEGRITY", 503)
+        row = u.one("""SELECT voice_audio,voice_mime,voice_sha256,voice_metadata,voice_expires_at,safe_result
+                     FROM turns WHERE id=:id AND actor_id=:owner AND modality='VOICE_DECISION'
+                     AND voice_audio IS NOT NULL AND voice_expires_at>clock_timestamp()""",
+                    id=id, owner=p.user_id)
+        if not row:
+            raise Fault("NOT_FOUND", 404)
+        stored = row["voice_metadata"] or {}
+        require(stored.get("schema")=="aes-gcm-v1", "EVIDENCE_UPGRADE_REQUIRED", 503)
+        capture_info = vault.restore(p.user_id,id,"capture",stored.get("capture",""))
+        audio = vault.unseal(p.user_id,id,"audio",bytes(row["voice_audio"]),capture_info.get("audio_header",""))
+        require(len(audio)==capture_info["length"] and capture_info["mime"]==row["voice_mime"]
+                and sha256(audio).hexdigest()==row["voice_sha256"]==capture_info["sha256"],"EVIDENCE_INTEGRITY",503)
+        meta = vault.restore(p.user_id,id,"interpretation",stored["interpretation"]) if "interpretation" in stored else {}
+        if meta:
+            require(meta["outcome"]==row["safe_result"],"EVIDENCE_INTEGRITY",503)
+        details = {key:capture_info[key] for key in ("locale","review","consent_at","captured_at","length","mime","sha256")}
+        details.update(meta, verified=True, expires_at=row["voice_expires_at"], outcome=row["safe_result"])
         review.event(u, p.user_id, p.user_id, "VOICE_EVIDENCE_READ", "VOICE_EVIDENCE", id, {}, str(uuid4()))
-    return Response(content=data, media_type=row["voice_mime"])
+    return audio,row["voice_mime"],details
+
+
+@router.get("/voice/evidence/{id}/details")
+def details(id: UUID, p: Principal = Depends(principal)) -> review.Row:
+    return verified_evidence(id,p)[2]
+
+
+@router.get("/voice/evidence/{id}")
+def evidence(id: UUID, p: Principal = Depends(principal)) -> Response:
+    audio,mime,_ = verified_evidence(id,p)
+    return Response(content=audio, media_type=mime, headers={"Cache-Control":"private, no-store"})

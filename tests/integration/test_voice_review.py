@@ -1,6 +1,8 @@
 """Real PostgreSQL and exact audio bytes with synthetic speech-provider responses."""
 
 import io
+import os
+import time
 import wave
 from datetime import UTC, datetime, timedelta
 from secrets import token_urlsafe
@@ -15,6 +17,14 @@ from adapters.access import Sql, engine
 from authorization.spoken import classify
 from bootstrap.app import app
 from intelligence.contracts import ProviderError, TranscriptResult
+
+
+@pytest.fixture(autouse=True)
+def private_evidence_key(tmp_path, monkeypatch):
+    key = tmp_path/"synthetic.key"
+    key.write_bytes(os.urandom(32))
+    key.chmod(0o600)
+    monkeypatch.setenv("VOICE_EVIDENCE_KEY_FILE", str(key))
 
 
 def client() -> TestClient:
@@ -120,12 +130,21 @@ def test_decision_evidence_is_bound_and_private(monkeypatch, utterance, confiden
     assert seller.post(path + "/voice/recording", headers=headers, content=wav(41)).status_code == 409
     assert seller.post(path + "/voice/recording", headers={**headers, "Idempotency-Key": uuid4().hex}, content=audio).status_code == 409
     with engine.begin() as conn:
-        rows = Sql(conn).all("SELECT id,provider_transcript FROM turns WHERE voice_action_key=:key",
+        rows = Sql(conn).all("SELECT id,provider_transcript,voice_metadata,voice_audio FROM turns WHERE voice_action_key=:key",
                              key=headers["Idempotency-Key"])
-    assert len(rows) == 1 and rows[0]["provider_transcript"] == utterance
+    assert len(rows) == 1 and rows[0]["provider_transcript"] is None
+    assert bytes(rows[0]["voice_audio"]) != audio and len(rows[0]["voice_audio"]) == len(audio)
+    if utterance:
+        assert utterance not in str(rows[0]["voice_metadata"])
     evidence = f"voice/evidence/{rows[0]['id']}"
     assert seller.get(evidence).content == audio
+    details=seller.get(evidence+"/details").json()
+    assert details["provider_transcript"]==utterance and details["verified"] is True
+    assert details["review"]["hash"]==proposal["hash"] and details["outcome"]["status"]==expected
+    assert other.get(evidence+"/details").status_code==404
     assert other.get(evidence).status_code == 404
+    if expected=="PUBLISHED":
+        verify_retention(seller,rows[0]["id"],path)
     timeline = seller.get("history/timeline?category=DECISION").json()["items"]
     entry = next(item for item in timeline if item["id"] == str(rows[0]["id"]))
     assert entry["details"]["status"] == expected and "voice_audio" not in entry["details"]
@@ -187,6 +206,7 @@ def test_simultaneous_identical_captures_and_interrupted_recovery(monkeypatch):
         nonce = post(seller,path+"/voice/challenge",{**data,"consent_to_record":True})["nonce"]
         attempts.append((UUID(proposal["id"]),uuid4().hex,nonce,proposal["hash"]))
     audio = AudioInput(data=wav(), mime="audio/wav")
+    monkeypatch.setattr(voice_review, "LEASE_SECONDS", 3)
     barrier = Barrier(2)
 
     def capture(args):
@@ -197,7 +217,7 @@ def test_simultaneous_identical_captures_and_interrupted_recovery(monkeypatch):
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(capture, attempts))
     assert sorted(bool(prior) for _,_,prior in results)==[False,True]
-    for (pid,key,nonce,h),(attempt,new,duplicate) in zip(attempts,results,strict=True):
+    for (pid,key,nonce,h),(attempt,new,duplicate) in sorted(zip(attempts,results,strict=True),key=lambda x:not x[1][2]):
         assert new
         path = f"proposals/{pid}"
         status = path+"/voice/status"
@@ -209,9 +229,10 @@ def test_simultaneous_identical_captures_and_interrupted_recovery(monkeypatch):
             sql=Sql(conn)
             row=sql.one("SELECT expires_at,voice_expires_at,voice_audio FROM turns WHERE id=:id",id=attempt)
             assert row["expires_at"]+timedelta(days=29)<row["voice_expires_at"]
-            assert bytes(row["voice_audio"])==audio.data
-            if not duplicate:
-                sql.run("UPDATE turns SET expires_at=clock_timestamp()-interval '1 second' WHERE id=:id",id=attempt)
+            assert bytes(row["voice_audio"])!=audio.data
+        assert seller.get(f"voice/evidence/{attempt}").content==audio.data
+        if not duplicate:
+            time.sleep(3.05)
         if duplicate:
             voice_review.finalize(owner,pid,attempt,key,None,"VOICE_DUPLICATE_AUDIO")
         expected="VOICE_DUPLICATE_AUDIO" if duplicate else "VOICE_INTERRUPTED"
@@ -221,3 +242,106 @@ def test_simultaneous_identical_captures_and_interrupted_recovery(monkeypatch):
         assert voice_review.check_recording(owner,pid,key,nonce,audio)=={"status":expected}
         assert seller.get(path).json()["state"]=="PENDING"
         assert post(seller,path+"/decision",manual)["recorded_action_outcome"]["status"]=="PUBLISHED"
+
+
+def test_envelope_rejects_tamper_attempt_swap_and_unavailable_key(monkeypatch):
+    from adapters import evidence
+    from shared.core import Fault
+
+    actor, attempt = uuid4(), uuid4()
+    original = os.urandom(1048576)
+    ciphertext, header = evidence.seal(actor, attempt, "audio", original)
+    assert len(ciphertext) == len(original)
+    assert evidence.unseal(actor, attempt, "audio", ciphertext, header) == original
+    for owner, ref, content in [
+        (uuid4(), attempt, ciphertext), (actor, uuid4(), ciphertext), (actor, attempt, ciphertext[:-1]),
+    ]:
+        with pytest.raises(Fault) as exc:
+            evidence.unseal(owner, ref, "audio", content, header)
+        assert exc.value.code == "EVIDENCE_INTEGRITY"
+    monkeypatch.delenv("VOICE_EVIDENCE_KEY_FILE")
+    assert not evidence.ready()
+    with pytest.raises(Fault) as unavailable:
+        evidence.unseal(actor,attempt,"audio",ciphertext,header)
+    assert unavailable.value.code == "EVIDENCE_KEY_UNAVAILABLE"
+
+
+def verify_retention(seller, attempt, proposal_path):
+    """Expired fixture and controls live only in the enclosing rollback."""
+    from sqlalchemy.exc import IntegrityError
+    from adapters.evidence_retention import hold, purge
+
+    before = seller.get(proposal_path+"/outcome").json()
+    expired = uuid4()
+    with engine.connect() as connection:
+        sql = Sql(connection)
+        for statement in [
+            "UPDATE turns SET voice_audio=NULL WHERE id=:id",
+            "UPDATE turns SET voice_metadata='{}'::jsonb WHERE id=:id",
+            "UPDATE turns SET safe_result=NULL WHERE id=:id",
+            "DELETE FROM turns WHERE id=:id",
+        ]:
+            with pytest.raises(IntegrityError), sql.savepoint():
+                sql.run(statement, id=attempt)
+        sql.run("""INSERT INTO turns(id,conversation_id,actor_id,client_turn_id,generation,request_hash,
+                    target_kind,target_id,status,expires_at,prompt_version,modality,locale,voice_audio,
+                    voice_sha256,voice_mime,voice_session_id,voice_action_key,voice_metadata,voice_expires_at,safe_result)
+                  SELECT :new,conversation_id,actor_id,:new,generation,request_hash,target_kind,target_id,status,
+                         expires_at,prompt_version,modality,locale,voice_audio,voice_sha256,voice_mime,voice_session_id,
+                         :key,voice_metadata,clock_timestamp()-interval '1 year',safe_result FROM turns WHERE id=:id""",
+                new=expired,key=uuid4().hex,id=attempt)
+        assert hold(sql, expired, True)==1
+        purge(sql,1)
+        assert sql.one("SELECT voice_audio FROM turns WHERE id=:id",id=expired)["voice_audio"] is not None
+        assert hold(sql, expired, False)==1
+        assert purge(sql,1)==1
+        row=sql.one("SELECT * FROM turns WHERE id=:id",id=expired)
+        assert row["voice_audio"] is None and row["voice_metadata"] is None and row["voice_purged_at"]
+        assert row["safe_result"]==before["recorded_action_outcome"]
+        assert sql.one("SELECT voice_audio FROM turns WHERE id=:id",id=attempt)["voice_audio"] is not None
+        assert sql.one("SELECT count(*) n FROM activity_events WHERE entity_id=:id",id=expired)["n"]==3
+        connection.rollback()
+    assert seller.get(proposal_path+"/outcome").json()==before
+
+
+def test_upgrade_legacy_evidence_round_trip(monkeypatch):
+    from hashlib import sha256
+    from pathlib import Path
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from alembic.script import ScriptDirectory
+    from adapters import evidence as vault
+    from shared.core import canonical, Fault
+
+    migration = ScriptDirectory(str(Path(__file__).resolve().parents[2]/"migrations")).get_revision("006").module
+    original = wav()
+    owner, attempt = uuid4(), uuid4()
+    metadata = {"duplicate_audio":False, "normalized":"yes i approve", "review":{"hash":"a"*64}}
+    with engine.connect() as conn:
+        sql=Sql(conn)
+        # Only a temporary 005 projection is visible to the migration on this connection.
+        conn.exec_driver_sql("""CREATE TEMP TABLE turns (
+            id uuid PRIMARY KEY, actor_id uuid, voice_audio bytea, voice_mime text, voice_sha256 text,
+            voice_metadata jsonb, provider_transcript text, safe_result jsonb, modality text
+        ) ON COMMIT DROP""")
+        sql.run("""INSERT INTO turns VALUES (:id,:actor,:audio,'audio/wav',:sha,
+                CAST(:meta AS jsonb),'Yes I approve.',CAST(:result AS jsonb),'VOICE_DECISION')""",
+                id=attempt,actor=owner,audio=original,sha=sha256(original).hexdigest(),
+                meta=canonical(metadata),result=canonical({"status":"PUBLISHED"}))
+        with Operations.context(MigrationContext.configure(conn)):
+            with monkeypatch.context() as missing:
+                missing.delenv("VOICE_EVIDENCE_KEY_FILE")
+                with pytest.raises(Fault), sql.savepoint():
+                    migration.seal_existing()
+                assert bytes(sql.one("SELECT voice_audio FROM turns")["voice_audio"])==original
+            migration.seal_existing()
+            migration.seal_existing()
+        row=sql.one("SELECT * FROM turns")
+        stored=row["voice_metadata"]
+        capture=vault.restore(owner,attempt,"capture",stored["capture"])
+        result=vault.restore(owner,attempt,"interpretation",stored["interpretation"])
+        assert row["provider_transcript"] is None and bytes(row["voice_audio"])!=original
+        assert vault.unseal(owner,attempt,"audio",bytes(row["voice_audio"]),capture["audio_header"])==original
+        assert result["provider_transcript"]=="Yes I approve." and result["normalized"]=="yes i approve"
+        assert result["outcome"]==row["safe_result"] and capture["review"]==metadata["review"]
+        conn.rollback()
