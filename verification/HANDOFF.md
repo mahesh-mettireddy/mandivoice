@@ -19,6 +19,14 @@
 - **Command:** `python verification/run_all.py --module oracle`
 - **Codex Adapter Boundary:** Serialize C1 allocator inputs/outputs to the JSON schema in `verification/oracle/README.md` and run `python -m verification.oracle.comparator <batch.json>` or call `verification.oracle.compare_allocation_result(...)`.
 
+### Module 2 — Multilingual Extraction Verification (`verification/voice/`)
+- **Governing Clauses / Gate:** C09, B16, C15, Gate 02.
+- **Capabilities:**
+  - 42 synthetic multilingual transcript fixtures (`corpus.json`) across `en`, `hi`, `te`, `mixed`, covering all 5 frozen idioms, rice vs. paddy, bags/crates, fixed packs, negation, supplier exclusions, contextual edits, cancellation, stale generation protection, and unsupported auto-authorization requests.
+  - Strict schema validator (`schema.py`), NFC boundary source-quote & numeric-role evaluator (`evaluator.py`), and fluent-speaker review checklist (`REVIEW_CHECKLIST.md`).
+- **Command:** `python verification/run_all.py --module voice`
+- **Codex Adapter Boundary:** Export Wishu `ExtractionOutput` records to JSON and evaluate via `python -m verification.voice.evaluator --outputs <outputs.json>`.
+
 ## External Checks Still `NOT RUN`
 - Production C1 allocator comparison
 - Native-speaker multilingual review

@@ -1,0 +1,14 @@
+{
+  "toolkit_note": "Standalone verification toolkit checks only; external C1 integration checks remain separate.",
+  "results": [
+    {
+      "module": "voice",
+      "name": "Module 2 \u2014 Multilingual Extraction Verification",
+      "gate": "G02",
+      "execution_status": "PASS",
+      "exit_code": 0,
+      "command": "python -m unittest discover -s verification/voice -p test_*.py -v",
+      "implementation_status": "BUILT"
+    }
+  ]
+}

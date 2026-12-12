@@ -13,7 +13,7 @@ Independent, deterministic verification suite for MandiVoice Revision C1, residi
 | Module | Directory | Priority | Primary Gates | Governing Clauses | Status |
 |---|---|---|---|---|---|
 | 1. Independent Procurement Reference Oracle | `verification/oracle/` | P0 | G05 | C03, C08, C15 | VERIFIED |
-| 2. Multilingual Extraction Verification | `verification/voice/` | P0 | G02 | B16, C09, C15 | NOT_STARTED |
+| 2. Multilingual Extraction Verification | `verification/voice/` | P0 | G02 | B16, C09, C15 | VERIFIED |
 | 3. Off-Script Mentor Challenge Suite | `verification/challenges/` | P0 | G01–G11 | C03–C15 | NOT_STARTED |
 | 4. Market-Data Integrity Checker | `verification/market/` | P1 | G03 | C08 | NOT_STARTED |
 | 5. Acceptance Evidence & Reporting | `verification/reporting/` | P1 | G01–G11 | B16, C15 | NOT_STARTED |

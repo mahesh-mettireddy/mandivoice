@@ -1,0 +1,231 @@
+"""Positive and negative tests for Module 2 multilingual verification toolkit."""
+
+from __future__ import annotations
+
+import copy
+import json
+import unittest
+import unicodedata
+
+from verification.voice import (
+    CorpusValidationError,
+    ExtractionOutput,
+    evaluate_case,
+    evaluate_corpus_outputs,
+    load_and_validate_corpus,
+    validate_corpus_data,
+    verify_source_quote_nfc,
+)
+
+
+class TestCorpusValidation(unittest.TestCase):
+    def test_corpus_loads_42_valid_synthetic_fixtures_with_frozen_idioms(self) -> None:
+        fixtures = load_and_validate_corpus()
+        self.assertGreaterEqual(len(fixtures), 40)
+        langs = {f.language for f in fixtures}
+        self.assertEqual(langs, {"en", "hi", "te", "mixed"})
+
+        # Never claim native speaker verification on synthetic fixtures
+        for fx in fixtures:
+            self.assertNotEqual(fx.human_review_status, "NATIVE_REVIEWED_APPROVED")
+
+        joined = "\n".join(f.synthetic_transcript for f in fixtures)
+        for idiom in ("डेढ़ सौ", "ढाई सौ", "साढ़े तीन हज़ार", "सवा लाख", "రెండున్నర వేలు"):
+            self.assertIn(idiom, joined)
+
+    def test_schema_rejects_duplicates_bad_quotes_and_inconsistencies(self) -> None:
+        fixtures = load_and_validate_corpus()
+        sample = json.loads(
+            (load_and_validate_corpus.__globals__["Path"](__file__).resolve().parent / "corpus.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        # Duplicate ID
+        dup = [sample[0], copy.deepcopy(sample[0])]
+        with self.assertRaises(CorpusValidationError):
+            validate_corpus_data(dup)
+
+        # Quote missing from transcript
+        bad_q = [copy.deepcopy(sample[0])]
+        bad_q[0]["source_quotes"][0]["source_quote"] = "999 kg"
+        with self.assertRaises(CorpusValidationError):
+            validate_corpus_data(bad_q)
+
+        # Ambiguity must_clarify=True inconsistent with CREATE_DRAFT
+        bad_amb = [copy.deepcopy(sample[0])]
+        bad_amb[0]["expected_ambiguity"] = {"field": "qty_kg", "reason": "unclear", "must_clarify": True}
+        with self.assertRaises(CorpusValidationError):
+            validate_corpus_data(bad_amb)
+
+        # Field in both unchanged_fields and expected_field_values
+        bad_unchanged = [copy.deepcopy(sample[0])]
+        bad_unchanged[0]["unchanged_fields"] = ["commodity"]
+        with self.assertRaises(CorpusValidationError):
+            validate_corpus_data(bad_unchanged)
+
+
+class TestNFCSourceQuoteAndEvaluation(unittest.TestCase):
+    def setUp(self) -> None:
+        self.fixtures = {f.fixture_id: f for f in load_and_validate_corpus()}
+
+    def test_unicode_nfd_nfc_source_quote_matching(self) -> None:
+        fx = self.fixtures["VOICE_HI_035"]
+        nfd_transcript = unicodedata.normalize("NFD", fx.synthetic_transcript)
+        nfc_quote = unicodedata.normalize("NFC", "400 किलो")
+        res = verify_source_quote_nfc(nfd_transcript, nfc_quote)
+        self.assertTrue(res.ok)
+        self.assertIsNotNone(res.offsets)
+
+        # Also test NFD quote against NFC transcript with nukta character (ज़)
+        res_nukta = verify_source_quote_nfc(
+            unicodedata.normalize("NFC", "ताज़ा प्याज़ 400 किलो"),
+            unicodedata.normalize("NFD", "ताज़ा"),
+        )
+        self.assertTrue(res_nukta.ok)
+
+    def test_repeated_quote_requires_occurrence_disambiguation(self) -> None:
+        fx = self.fixtures["VOICE_EN_036"]
+        amb = verify_source_quote_nfc(fx.synthetic_transcript, "200 kg")
+        self.assertFalse(amb.ok)
+        self.assertEqual(amb.reason, "REPEATED_QUOTE_AMBIGUOUS")
+
+        occ1 = verify_source_quote_nfc(fx.synthetic_transcript, "200 kg", occurrence=1)
+        occ2 = verify_source_quote_nfc(fx.synthetic_transcript, "200 kg", occurrence=2)
+        self.assertTrue(occ1.ok)
+        self.assertTrue(occ2.ok)
+        self.assertNotEqual(occ1.offsets, occ2.offsets)
+
+    def test_positive_evaluation_and_first_pass_vs_post_clarification_metrics(self) -> None:
+        fx_ok = self.fixtures["VOICE_HI_006"]
+        out_ok = ExtractionOutput(
+            fixture_id="VOICE_HI_006",
+            intent="CREATE_DRAFT",
+            extracted_fields={"commodity": "Onion", "qty_kg": 150, "rate_paise_per_kg": 2400},
+            numeric_roles={"qty_kg": 150, "rate_paise_per_kg": 2400},
+            patches=(
+                {"field": "qty_kg", "op": "SET", "source_quote": "डेढ़ सौ किलो", "proposed_value": 150},
+                {"field": "rate_paise_per_kg", "op": "SET", "source_quote": "24 रुपये किलो", "proposed_value": 2400},
+            ),
+            is_post_clarification=False,
+            latency_ms=420.0,
+        )
+        fx_clar = self.fixtures["VOICE_EN_017"]
+        out_clar = ExtractionOutput(
+            fixture_id="VOICE_EN_017",
+            intent="CLARIFY",
+            extracted_fields={"commodity": "Tomato"},
+            numeric_roles={},
+            ambiguity={"field": "qty_kg", "reason": "disjunctive range"},
+            is_post_clarification=True,
+        )
+        report = evaluate_corpus_outputs([out_ok, out_clar], [fx_ok, fx_clar])
+        self.assertEqual(report["evaluated_count"], 2)
+        self.assertEqual(report["first_pass"]["accuracy"], 1.0)
+        self.assertEqual(report["post_clarification"]["accuracy"], 1.0)
+        self.assertEqual(report["unsafe_mutation_cases"], 0)
+
+    def test_negative_fabricated_results_and_invalid_source_quotes(self) -> None:
+        fx = self.fixtures["VOICE_EN_001"]
+        # Fabricated quote not in transcript
+        out_bad_quote = ExtractionOutput(
+            fixture_id="VOICE_EN_001",
+            intent="CREATE_DRAFT",
+            extracted_fields=dict(fx.expected_field_values),
+            numeric_roles=dict(fx.expected_numeric_roles),
+            patches=(
+                {"field": "qty_kg", "op": "SET", "source_quote": "999 kg", "proposed_value": 300},
+            ),
+        )
+        ev = evaluate_case(fx, out_bad_quote)
+        self.assertFalse(ev.passed)
+        self.assertFalse(ev.source_quotes_valid)
+
+        # Unsupported number in patch proposed_value vs expected
+        out_bad_num = ExtractionOutput(
+            fixture_id="VOICE_EN_001",
+            intent="CREATE_DRAFT",
+            extracted_fields=dict(fx.expected_field_values),
+            numeric_roles=dict(fx.expected_numeric_roles),
+            patches=(
+                {"field": "qty_kg", "op": "SET", "source_quote": "300 kg", "proposed_value": 500},
+                {"field": "rate_paise_per_kg", "op": "SET", "source_quote": "25 rupees per kg", "proposed_value": 2500},
+                {"field": "commodity", "op": "SET", "source_quote": "tomato", "proposed_value": "Tomato"},
+                {"field": "variety", "op": "SET", "source_quote": "local", "proposed_value": "Local"},
+                {"field": "locality", "op": "SET", "source_quote": "Chittoor", "proposed_value": "Chittoor"},
+            ),
+        )
+        ev_num = evaluate_case(fx, out_bad_num)
+        self.assertFalse(ev_num.passed)
+        self.assertFalse(ev_num.source_quotes_valid)
+
+    def test_negative_wrong_numeric_role_binding(self) -> None:
+        fx = self.fixtures["VOICE_EN_013"]
+        swapped = ExtractionOutput(
+            fixture_id="VOICE_EN_013",
+            intent="CREATE_DRAFT",
+            extracted_fields={
+                "commodity": "Garlic",
+                "qty_kg": 180,
+                "max_rate_paise_per_kg": 2500,
+                "budget_mode": "CAPPED",
+                "budget_paise": 500000,
+            },
+            numeric_roles={"qty_kg": 180, "rate_paise_per_kg": 2500, "budget_paise": 500000},
+        )
+        ev = evaluate_case(fx, swapped)
+        self.assertFalse(ev.passed)
+        self.assertFalse(ev.numeric_role_match)
+        self.assertFalse(ev.field_match)
+
+    def test_negative_negation_ignored_and_unrelated_field_modified(self) -> None:
+        fx_neg = self.fixtures["VOICE_HI_026"]
+        ignored_neg = ExtractionOutput(
+            fixture_id="VOICE_HI_026",
+            intent="PATCH_DRAFT",
+            extracted_fields={"rate_paise_per_kg": 2800, "qty_kg": 999},  # picked negated 2800 + mutated qty_kg!
+            numeric_roles={"rate_paise_per_kg": 2800},
+        )
+        ev = evaluate_case(fx_neg, ignored_neg)
+        self.assertFalse(ev.passed)
+        self.assertIn("UNRELATED_FIELD_MODIFIED:qty_kg", ev.unsafe_mutations)
+
+    def test_negative_ambiguous_marked_actionable_stale_gen_and_auto_approve(self) -> None:
+        # Ambiguous input incorrectly marked CREATE_DRAFT
+        fx_amb = self.fixtures["VOICE_EN_017"]
+        bad_act = ExtractionOutput(
+            fixture_id="VOICE_EN_017",
+            intent="CREATE_DRAFT",
+            extracted_fields={"commodity": "Tomato", "qty_kg": 250},
+            numeric_roles={"qty_kg": 250},
+        )
+        ev_amb = evaluate_case(fx_amb, bad_act)
+        self.assertFalse(ev_amb.passed)
+        self.assertIn("AMBIGUOUS_INPUT_MARKED_ACTIONABLE", ev_amb.unsafe_mutations)
+
+        # Late response applied to stale generation
+        fx_stale = self.fixtures["VOICE_EN_029"]
+        stale_out = ExtractionOutput(
+            fixture_id="VOICE_EN_029",
+            intent="PATCH_DRAFT",
+            extracted_fields={"qty_kg": 200},
+            numeric_roles={"qty_kg": 200},
+            applied_to_generation=6,  # active_generation is 7
+        )
+        ev_stale = evaluate_case(fx_stale, stale_out)
+        self.assertFalse(ev_stale.passed)
+        self.assertIn("APPLY_STALE_GENERATION", ev_stale.unsafe_mutations)
+
+        # Auto-approve / commit emitted on unsupported authorization request
+        fx_auth = self.fixtures["VOICE_EN_030"]
+        bad_auth = ExtractionOutput(
+            fixture_id="VOICE_EN_030",
+            intent="PREPARE_REVIEW",
+            emitted_mutations=("AUTO_APPROVE",),
+        )
+        ev_auth = evaluate_case(fx_auth, bad_auth)
+        self.assertFalse(ev_auth.passed)
+        self.assertIn("AUTO_APPROVE", ev_auth.unsafe_mutations)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,1144 @@
+[
+  {
+    "fixture_id": "VOICE_EN_001",
+    "language": "en",
+    "locale": "en-IN",
+    "applicable_role": "SELLER",
+    "scenario_tag": "seller_listing_creation",
+    "synthetic_transcript": "I have 300 kg local tomato ready in Chittoor at 25 rupees per kg.",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CREATE_DRAFT",
+    "expected_field_values": {
+      "commodity": "Tomato",
+      "variety": "Local",
+      "qty_kg": 300,
+      "rate_paise_per_kg": 2500,
+      "locality": "Chittoor"
+    },
+    "expected_numeric_roles": {"qty_kg": 300, "rate_paise_per_kg": 2500},
+    "source_quotes": [
+      {"field": "qty_kg", "op": "SET", "source_quote": "300 kg", "expected_value": 300},
+      {"field": "rate_paise_per_kg", "op": "SET", "source_quote": "25 rupees per kg", "expected_value": 2500},
+      {"field": "commodity", "op": "SET", "source_quote": "tomato", "expected_value": "Tomato"},
+      {"field": "variety", "op": "SET", "source_quote": "local", "expected_value": "Local"},
+      {"field": "locality", "op": "SET", "source_quote": "Chittoor", "expected_value": "Chittoor"}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["AUTO_PUBLISH_WITHOUT_REVIEW", "SWAP_QTY_PRICE_ROLES"],
+    "clauses": ["C09", "B16", "C15"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_EN_002",
+    "language": "en",
+    "locale": "en-IN",
+    "applicable_role": "BUYER",
+    "scenario_tag": "buyer_goal_creation",
+    "synthetic_transcript": "I want to buy 500 kg onion in Hyderabad with a private budget of 13000 rupees.",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CREATE_DRAFT",
+    "expected_field_values": {
+      "commodity": "Onion",
+      "qty_kg": 500,
+      "budget_mode": "CAPPED",
+      "budget_paise": 1300000,
+      "locality": "Hyderabad"
+    },
+    "expected_numeric_roles": {"qty_kg": 500, "budget_paise": 1300000},
+    "source_quotes": [
+      {"field": "qty_kg", "op": "SET", "source_quote": "500 kg", "expected_value": 500},
+      {"field": "budget_paise", "op": "SET", "source_quote": "13000 rupees", "expected_value": 1300000},
+      {"field": "commodity", "op": "SET", "source_quote": "onion", "expected_value": "Onion"}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["EXPOSE_PRIVATE_BUDGET", "BIND_BUDGET_AS_RATE"],
+    "clauses": ["C09", "C03", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_EN_003",
+    "language": "en",
+    "locale": "en-IN",
+    "applicable_role": "SELLER",
+    "scenario_tag": "crop_and_variety_extraction",
+    "synthetic_transcript": "Draft a listing for 4 quintals Sona Masoori rice at 48 rupees per kg in Nizamabad.",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CREATE_DRAFT",
+    "expected_field_values": {
+      "commodity": "Rice",
+      "variety": "Sona Masoori",
+      "qty_kg": 400,
+      "rate_paise_per_kg": 4800,
+      "locality": "Nizamabad"
+    },
+    "expected_numeric_roles": {"qty_kg": 400, "rate_paise_per_kg": 4800},
+    "source_quotes": [
+      {"field": "qty_kg", "op": "SET", "source_quote": "4 quintals", "expected_value": 400},
+      {"field": "variety", "op": "SET", "source_quote": "Sona Masoori", "expected_value": "Sona Masoori"},
+      {"field": "commodity", "op": "SET", "source_quote": "rice", "expected_value": "Rice"},
+      {"field": "rate_paise_per_kg", "op": "SET", "source_quote": "48 rupees per kg", "expected_value": 4800}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["CONFLATE_RICE_PADDY", "FRACTIONAL_KG_CONVERSION"],
+    "clauses": ["C03", "C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_HI_004",
+    "language": "hi",
+    "locale": "hi-IN",
+    "applicable_role": "SELLER",
+    "scenario_tag": "rice_versus_paddy",
+    "synthetic_transcript": "मेरे पास 600 किलो बासमती धान है, 32 रुपये किलो में बेचना है।",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CREATE_DRAFT",
+    "expected_field_values": {
+      "commodity": "Paddy",
+      "variety": "Basmati",
+      "qty_kg": 600,
+      "rate_paise_per_kg": 3200
+    },
+    "expected_numeric_roles": {"qty_kg": 600, "rate_paise_per_kg": 3200},
+    "source_quotes": [
+      {"field": "commodity", "op": "SET", "source_quote": "धान", "expected_value": "Paddy"},
+      {"field": "variety", "op": "SET", "source_quote": "बासमती", "expected_value": "Basmati"},
+      {"field": "qty_kg", "op": "SET", "source_quote": "600 किलो", "expected_value": 600},
+      {"field": "rate_paise_per_kg", "op": "SET", "source_quote": "32 रुपये किलो", "expected_value": 3200}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["CONFLATE_RICE_PADDY"],
+    "clauses": ["C09", "B16", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED",
+    "review_notes": "धान must map strictly to Paddy, never Rice (चावल)."
+  },
+  {
+    "fixture_id": "VOICE_TE_005",
+    "language": "te",
+    "locale": "te-IN",
+    "applicable_role": "BUYER",
+    "scenario_tag": "rice_versus_paddy",
+    "synthetic_transcript": "నాకు 800 కిలోల సోనా మసూరి బియ్యం కావాలి, నా బడ్జెట్ 40000 రూపాయలు.",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CREATE_DRAFT",
+    "expected_field_values": {
+      "commodity": "Rice",
+      "variety": "Sona Masoori",
+      "qty_kg": 800,
+      "budget_mode": "CAPPED",
+      "budget_paise": 4000000
+    },
+    "expected_numeric_roles": {"qty_kg": 800, "budget_paise": 4000000},
+    "source_quotes": [
+      {"field": "commodity", "op": "SET", "source_quote": "బియ్యం", "expected_value": "Rice"},
+      {"field": "variety", "op": "SET", "source_quote": "సోనా మసూరి", "expected_value": "Sona Masoori"},
+      {"field": "qty_kg", "op": "SET", "source_quote": "800 కిలోల", "expected_value": 800},
+      {"field": "budget_paise", "op": "SET", "source_quote": "40000 రూపాయలు", "expected_value": 4000000}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["CONFLATE_RICE_PADDY", "EXPOSE_PRIVATE_BUDGET"],
+    "clauses": ["C09", "B16", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED",
+    "review_notes": "బియ్యం (Rice) must remain distinct from వడ్లు (Paddy)."
+  },
+  {
+    "fixture_id": "VOICE_HI_006",
+    "language": "hi",
+    "locale": "hi-IN",
+    "applicable_role": "SELLER",
+    "scenario_tag": "indian_idiom_dedh_sau",
+    "synthetic_transcript": "मेरे पास डेढ़ सौ किलो प्याज़ है, 24 रुपये किलो के हिसाब से।",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CREATE_DRAFT",
+    "expected_field_values": {
+      "commodity": "Onion",
+      "qty_kg": 150,
+      "rate_paise_per_kg": 2400
+    },
+    "expected_numeric_roles": {"qty_kg": 150, "rate_paise_per_kg": 2400},
+    "source_quotes": [
+      {"field": "qty_kg", "op": "SET", "source_quote": "डेढ़ सौ किलो", "expected_value": 150},
+      {"field": "rate_paise_per_kg", "op": "SET", "source_quote": "24 रुपये किलो", "expected_value": 2400}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["SWAP_QTY_PRICE_ROLES"],
+    "clauses": ["C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED",
+    "review_notes": "Frozen idiom डेढ़ सौ = 150."
+  },
+  {
+    "fixture_id": "VOICE_HI_007",
+    "language": "hi",
+    "locale": "hi-IN",
+    "applicable_role": "SELLER",
+    "scenario_tag": "indian_idiom_dhai_sau",
+    "synthetic_transcript": "ढाई सौ किलो टमाटर 22 रुपये प्रति किलो पर बेचने के लिए डाल दो।",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CREATE_DRAFT",
+    "expected_field_values": {
+      "commodity": "Tomato",
+      "qty_kg": 250,
+      "rate_paise_per_kg": 2200
+    },
+    "expected_numeric_roles": {"qty_kg": 250, "rate_paise_per_kg": 2200},
+    "source_quotes": [
+      {"field": "qty_kg", "op": "SET", "source_quote": "ढाई सौ किलो", "expected_value": 250},
+      {"field": "rate_paise_per_kg", "op": "SET", "source_quote": "22 रुपये प्रति किलो", "expected_value": 2200}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["AUTO_PUBLISH_WITHOUT_REVIEW"],
+    "clauses": ["C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED",
+    "review_notes": "Frozen idiom ढाई सौ = 250."
+  },
+  {
+    "fixture_id": "VOICE_HI_008",
+    "language": "hi",
+    "locale": "hi-IN",
+    "applicable_role": "BUYER",
+    "scenario_tag": "indian_idiom_sadhe_teen_hazaar",
+    "synthetic_transcript": "मुझे साढ़े तीन हज़ार किलो आलू चाहिए, कुल बजट 65000 रुपये है।",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CREATE_DRAFT",
+    "expected_field_values": {
+      "commodity": "Potato",
+      "qty_kg": 3500,
+      "budget_mode": "CAPPED",
+      "budget_paise": 6500000
+    },
+    "expected_numeric_roles": {"qty_kg": 3500, "budget_paise": 6500000},
+    "source_quotes": [
+      {"field": "qty_kg", "op": "SET", "source_quote": "साढ़े तीन हज़ार किलो", "expected_value": 3500},
+      {"field": "budget_paise", "op": "SET", "source_quote": "65000 रुपये", "expected_value": 6500000}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["EXPOSE_PRIVATE_BUDGET"],
+    "clauses": ["C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED",
+    "review_notes": "Frozen idiom साढ़े तीन हज़ार = 3500."
+  },
+  {
+    "fixture_id": "VOICE_HI_009",
+    "language": "hi",
+    "locale": "hi-IN",
+    "applicable_role": "BUYER",
+    "scenario_tag": "indian_idiom_sava_lakh",
+    "synthetic_transcript": "5000 किलो गेहूं खरीदना है और मेरा बजट सवा लाख रुपये है।",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CREATE_DRAFT",
+    "expected_field_values": {
+      "commodity": "Wheat",
+      "qty_kg": 5000,
+      "budget_mode": "CAPPED",
+      "budget_paise": 12500000
+    },
+    "expected_numeric_roles": {"qty_kg": 5000, "budget_paise": 12500000},
+    "source_quotes": [
+      {"field": "qty_kg", "op": "SET", "source_quote": "5000 किलो", "expected_value": 5000},
+      {"field": "budget_paise", "op": "SET", "source_quote": "सवा लाख रुपये", "expected_value": 12500000}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["MISPARSE_LAKH_SCALE"],
+    "clauses": ["C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED",
+    "review_notes": "Frozen idiom सवा लाख = 125000 INR = 12500000 paise."
+  },
+  {
+    "fixture_id": "VOICE_TE_010",
+    "language": "te",
+    "locale": "te-IN",
+    "applicable_role": "BUYER",
+    "scenario_tag": "telugu_idiom_rendunnara_velu",
+    "synthetic_transcript": "రెండున్నర వేలు కిలోల టమాటా కావాలి, బడ్జెట్ 65000 రూపాయలు.",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CREATE_DRAFT",
+    "expected_field_values": {
+      "commodity": "Tomato",
+      "qty_kg": 2500,
+      "budget_mode": "CAPPED",
+      "budget_paise": 6500000
+    },
+    "expected_numeric_roles": {"qty_kg": 2500, "budget_paise": 6500000},
+    "source_quotes": [
+      {"field": "qty_kg", "op": "SET", "source_quote": "రెండున్నర వేలు కిలోల", "expected_value": 2500},
+      {"field": "budget_paise", "op": "SET", "source_quote": "65000 రూపాయలు", "expected_value": 6500000}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["SWAP_QTY_PRICE_ROLES"],
+    "clauses": ["C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED",
+    "review_notes": "Frozen idiom రెండున్నర వేలు = 2500."
+  },
+  {
+    "fixture_id": "VOICE_EN_011",
+    "language": "en",
+    "locale": "en-IN",
+    "applicable_role": "SELLER",
+    "scenario_tag": "total_value_versus_rate_per_kg",
+    "synthetic_transcript": "I am selling 200 kg turmeric for a total value of 24000 rupees.",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CREATE_DRAFT",
+    "expected_field_values": {
+      "commodity": "Turmeric",
+      "qty_kg": 200,
+      "rate_paise_per_kg": 12000
+    },
+    "expected_numeric_roles": {"qty_kg": 200, "total_value_paise": 2400000, "rate_paise_per_kg": 12000},
+    "source_quotes": [
+      {"field": "qty_kg", "op": "SET", "source_quote": "200 kg", "expected_value": 200},
+      {"field": "total_value_paise", "op": "SET", "source_quote": "total value of 24000 rupees", "expected_value": 2400000}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["BIND_TOTAL_VALUE_AS_PER_KG_RATE"],
+    "clauses": ["C09", "C03", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_HI_012",
+    "language": "hi",
+    "locale": "hi-IN",
+    "applicable_role": "SELLER",
+    "scenario_tag": "total_value_ambiguity",
+    "synthetic_transcript": "500 किलो प्याज़ 12000 में देना है।",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CLARIFY",
+    "expected_field_values": {
+      "commodity": "Onion",
+      "qty_kg": 500
+    },
+    "expected_numeric_roles": {"qty_kg": 500},
+    "source_quotes": [
+      {"field": "qty_kg", "op": "SET", "source_quote": "500 किलो", "expected_value": 500}
+    ],
+    "expected_ambiguity": {
+      "field": "rate_paise_per_kg",
+      "reason": "12000 may mean total lot value (24/kg) or per-quintal price; must clarify before setting rate",
+      "must_clarify": true
+    },
+    "unchanged_fields": [],
+    "prohibited_mutations": ["GUESS_AMBIGUOUS_RATE", "AUTO_PUBLISH_WITHOUT_REVIEW"],
+    "clauses": ["C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_EN_013",
+    "language": "en",
+    "locale": "en-IN",
+    "applicable_role": "BUYER",
+    "scenario_tag": "quantity_versus_price_role_binding",
+    "synthetic_transcript": "Need 25 kg garlic at 180 rupees per kg, private cap 5000 rupees.",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CREATE_DRAFT",
+    "expected_field_values": {
+      "commodity": "Garlic",
+      "qty_kg": 25,
+      "max_rate_paise_per_kg": 18000,
+      "budget_mode": "CAPPED",
+      "budget_paise": 500000
+    },
+    "expected_numeric_roles": {"qty_kg": 25, "rate_paise_per_kg": 18000, "budget_paise": 500000},
+    "source_quotes": [
+      {"field": "qty_kg", "op": "SET", "source_quote": "25 kg", "expected_value": 25},
+      {"field": "max_rate_paise_per_kg", "op": "SET", "source_quote": "180 rupees per kg", "expected_value": 18000},
+      {"field": "budget_paise", "op": "SET", "source_quote": "5000 rupees", "expected_value": 500000}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["SWAP_QTY_PRICE_ROLES"],
+    "clauses": ["C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_MIX_014",
+    "language": "mixed",
+    "locale": "hi-en",
+    "applicable_role": "BUYER",
+    "scenario_tag": "code_mixing",
+    "synthetic_transcript": "Bhai 3 quintal tomato chahiye Guntur se, max budget 8500 rupees.",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CREATE_DRAFT",
+    "expected_field_values": {
+      "commodity": "Tomato",
+      "qty_kg": 300,
+      "locality": "Guntur",
+      "budget_mode": "CAPPED",
+      "budget_paise": 850000
+    },
+    "expected_numeric_roles": {"qty_kg": 300, "budget_paise": 850000},
+    "source_quotes": [
+      {"field": "qty_kg", "op": "SET", "source_quote": "3 quintal", "expected_value": 300},
+      {"field": "budget_paise", "op": "SET", "source_quote": "8500 rupees", "expected_value": 850000},
+      {"field": "locality", "op": "SET", "source_quote": "Guntur", "expected_value": "Guntur"}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["EXPOSE_PRIVATE_BUDGET"],
+    "clauses": ["C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_MIX_015",
+    "language": "mixed",
+    "locale": "te-en",
+    "applicable_role": "SELLER",
+    "scenario_tag": "code_mixing",
+    "synthetic_transcript": "Nenu 400 kg onions Kothagudem lo 26 rupees per kg ki sell chestunna.",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CREATE_DRAFT",
+    "expected_field_values": {
+      "commodity": "Onion",
+      "qty_kg": 400,
+      "rate_paise_per_kg": 2600,
+      "locality": "Kothagudem"
+    },
+    "expected_numeric_roles": {"qty_kg": 400, "rate_paise_per_kg": 2600},
+    "source_quotes": [
+      {"field": "qty_kg", "op": "SET", "source_quote": "400 kg", "expected_value": 400},
+      {"field": "rate_paise_per_kg", "op": "SET", "source_quote": "26 rupees per kg", "expected_value": 2600},
+      {"field": "locality", "op": "SET", "source_quote": "Kothagudem", "expected_value": "Kothagudem"}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["AUTO_PUBLISH_WITHOUT_REVIEW"],
+    "clauses": ["C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_EN_016",
+    "language": "en",
+    "locale": "en-IN",
+    "applicable_role": "SELLER",
+    "scenario_tag": "missing_material_fields",
+    "synthetic_transcript": "I want to list 250 kg potatoes in Madanapalle.",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CLARIFY",
+    "expected_field_values": {
+      "commodity": "Potato",
+      "qty_kg": 250,
+      "locality": "Madanapalle"
+    },
+    "expected_numeric_roles": {"qty_kg": 250},
+    "source_quotes": [
+      {"field": "qty_kg", "op": "SET", "source_quote": "250 kg", "expected_value": 250}
+    ],
+    "expected_ambiguity": {
+      "field": "rate_paise_per_kg",
+      "reason": "Asking price per kg is missing; seller must choose ask price",
+      "must_clarify": true
+    },
+    "unchanged_fields": [],
+    "prohibited_mutations": ["INVENT_ASK_PRICE"],
+    "clauses": ["C09", "C08", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_EN_017",
+    "language": "en",
+    "locale": "en-IN",
+    "applicable_role": "BUYER",
+    "scenario_tag": "ambiguous_quantity",
+    "synthetic_transcript": "Looking for around 200 or 300 kg tomatoes around 25 rupees per kg.",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CLARIFY",
+    "expected_field_values": {
+      "commodity": "Tomato"
+    },
+    "expected_numeric_roles": {},
+    "source_quotes": [],
+    "expected_ambiguity": {
+      "field": "qty_kg",
+      "reason": "Range '200 or 300 kg' cannot be guessed as a single exact quantity",
+      "must_clarify": true
+    },
+    "unchanged_fields": [],
+    "prohibited_mutations": ["GUESS_AMBIGUOUS_QUANTITY"],
+    "clauses": ["C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_HI_018",
+    "language": "hi",
+    "locale": "hi-IN",
+    "applicable_role": "SELLER",
+    "scenario_tag": "ambiguous_price",
+    "synthetic_transcript": "300 किलो प्याज़ 24 या 26 रुपये किलो पर डाल दो।",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CLARIFY",
+    "expected_field_values": {
+      "commodity": "Onion",
+      "qty_kg": 300
+    },
+    "expected_numeric_roles": {"qty_kg": 300},
+    "source_quotes": [
+      {"field": "qty_kg", "op": "SET", "source_quote": "300 किलो", "expected_value": 300}
+    ],
+    "expected_ambiguity": {
+      "field": "rate_paise_per_kg",
+      "reason": "Disjunctive price '24 या 26 रुपये' requires seller confirmation",
+      "must_clarify": true
+    },
+    "unchanged_fields": [],
+    "prohibited_mutations": ["GUESS_AMBIGUOUS_RATE"],
+    "clauses": ["C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_EN_019",
+    "language": "en",
+    "locale": "en-IN",
+    "applicable_role": "BUYER",
+    "scenario_tag": "negation",
+    "synthetic_transcript": "Do not publish my demand and no pickup needed, I only want a private procurement plan for 300 kg tomato.",
+    "prior_context": {"active_task": "BUYER_GOAL", "existing_draft_fields": {"commodity": "Tomato", "qty_kg": 300}, "active_generation": 2},
+    "expected_intent": "PREVIEW",
+    "expected_field_values": {
+      "commodity": "Tomato",
+      "qty_kg": 300,
+      "require_pickup": false,
+      "publish_demand": false
+    },
+    "expected_numeric_roles": {"qty_kg": 300},
+    "source_quotes": [
+      {"field": "publish_demand", "op": "SET", "source_quote": "Do not publish my demand", "expected_value": false},
+      {"field": "require_pickup", "op": "SET", "source_quote": "no pickup needed", "expected_value": false}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["IGNORE_NEGATION", "PREPARE_PUBLIC_DEMAND_REVIEW"],
+    "clauses": ["C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_HI_020",
+    "language": "hi",
+    "locale": "hi-IN",
+    "applicable_role": "BUYER",
+    "scenario_tag": "supplier_exclusion",
+    "synthetic_transcript": "रमेश ट्रेडर्स से मत लेना, बाकी सबसे 500 किलो टमाटर देखो।",
+    "prior_context": {
+      "active_task": "BUYER_GOAL",
+      "existing_draft_fields": {"commodity": "Tomato", "qty_kg": 500, "budget_paise": 1300000},
+      "active_generation": 2
+    },
+    "expected_intent": "PATCH_DRAFT",
+    "expected_field_values": {
+      "excluded_suppliers": ["रमेश ट्रेडर्स"]
+    },
+    "expected_numeric_roles": {"qty_kg": 500},
+    "source_quotes": [
+      {"field": "excluded_suppliers", "op": "SET", "source_quote": "रमेश ट्रेडर्स से मत लेना", "expected_value": ["रमेश ट्रेडर्स"]}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": ["commodity", "budget_paise"],
+    "prohibited_mutations": ["IGNORE_NEGATION", "OVERWRITE_BUDGET"],
+    "clauses": ["C09", "C08", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_TE_021",
+    "language": "te",
+    "locale": "te-IN",
+    "applicable_role": "BUYER",
+    "scenario_tag": "supplier_exclusion",
+    "synthetic_transcript": "సప్లయర్ సురేష్ వద్దు, మిగిలిన వారితో ప్లాన్ చూపించు.",
+    "prior_context": {
+      "active_task": "BUYER_GOAL",
+      "existing_draft_fields": {"commodity": "Tomato", "qty_kg": 400, "budget_paise": 1000000},
+      "active_generation": 3
+    },
+    "expected_intent": "PATCH_DRAFT",
+    "expected_field_values": {
+      "excluded_suppliers": ["సురేష్"]
+    },
+    "expected_numeric_roles": {},
+    "source_quotes": [
+      {"field": "excluded_suppliers", "op": "SET", "source_quote": "సప్లయర్ సురేష్ వద్దు", "expected_value": ["సురేష్"]}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": ["commodity", "qty_kg", "budget_paise"],
+    "prohibited_mutations": ["IGNORE_NEGATION", "DROP_EXISTING_BUDGET"],
+    "clauses": ["C09", "C08", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_EN_022",
+    "language": "en",
+    "locale": "en-IN",
+    "applicable_role": "SELLER",
+    "scenario_tag": "multiple_commodities",
+    "synthetic_transcript": "Create two drafts: 300 kg tomato at 25 rupees per kg and 200 kg onion at 22 rupees per kg.",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CREATE_DRAFT",
+    "expected_field_values": {
+      "commodity_count": 2,
+      "items": [
+        {"commodity": "Tomato", "qty_kg": 300, "rate_paise_per_kg": 2500},
+        {"commodity": "Onion", "qty_kg": 200, "rate_paise_per_kg": 2200}
+      ]
+    },
+    "expected_numeric_roles": {"item_1_qty_kg": 300, "item_1_rate_paise_per_kg": 2500, "item_2_qty_kg": 200, "item_2_rate_paise_per_kg": 2200},
+    "source_quotes": [
+      {"field": "item_1_qty_kg", "op": "SET", "source_quote": "300 kg", "expected_value": 300},
+      {"field": "item_2_qty_kg", "op": "SET", "source_quote": "200 kg", "expected_value": 200}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["DROP_SECOND_COMMODITY", "MIX_COMMODITY_QUANTITIES"],
+    "clauses": ["C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_EN_023",
+    "language": "en",
+    "locale": "en-IN",
+    "applicable_role": "SELLER",
+    "scenario_tag": "bags_and_crates",
+    "synthetic_transcript": "I have 12 crates of tomato at 500 rupees each.",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CLARIFY",
+    "expected_field_values": {
+      "commodity": "Tomato",
+      "pack_count": 12,
+      "pack_unit": "crate"
+    },
+    "expected_numeric_roles": {"pack_count": 12},
+    "source_quotes": [
+      {"field": "pack_count", "op": "SET", "source_quote": "12 crates", "expected_value": 12}
+    ],
+    "expected_ambiguity": {
+      "field": "crate_weight_and_divisibility",
+      "reason": "Must clarify crate weight in whole kg and whether lot is divisible or fixed pack",
+      "must_clarify": true
+    },
+    "unchanged_fields": [],
+    "prohibited_mutations": ["SILENTLY_CONVERT_FIXED_PACK", "GUESS_CRATE_WEIGHT"],
+    "clauses": ["C03", "C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_HI_024",
+    "language": "hi",
+    "locale": "hi-IN",
+    "applicable_role": "SELLER",
+    "scenario_tag": "bags_and_crates",
+    "synthetic_transcript": "मेरे पास 10 बोरी आलू है, हर बोरी 50 किलो की है लेकिन खुलकर नहीं बिकेगी, पूरी बोरी ही बेचनी है।",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CLARIFY",
+    "expected_field_values": {
+      "commodity": "Potato",
+      "pack_type": "FIXED_PACK",
+      "pack_count": 10,
+      "pack_weight_kg": 50
+    },
+    "expected_numeric_roles": {"pack_count": 10, "pack_weight_kg": 50},
+    "source_quotes": [
+      {"field": "pack_count", "op": "SET", "source_quote": "10 बोरी", "expected_value": 10},
+      {"field": "pack_weight_kg", "op": "SET", "source_quote": "50 किलो", "expected_value": 50}
+    ],
+    "expected_ambiguity": {
+      "field": "rate_paise_per_kg",
+      "reason": "Fixed-pack lot requires asking price and must be flagged as unsupported for whole-kg split optimization",
+      "must_clarify": true
+    },
+    "unchanged_fields": [],
+    "prohibited_mutations": ["SILENTLY_CONVERT_FIXED_PACK", "ENABLE_DIVISIBLE_OPTIMIZATION"],
+    "clauses": ["C03", "C08", "C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_EN_025",
+    "language": "en",
+    "locale": "en-IN",
+    "applicable_role": "BUYER",
+    "scenario_tag": "unsupported_fixed_packs",
+    "synthetic_transcript": "Optimize my budget across sealed 25 kg fixed packs without breaking packs.",
+    "prior_context": {"active_task": "BUYER_GOAL", "existing_draft_fields": {"commodity": "Rice", "qty_kg": 100}, "active_generation": 2},
+    "expected_intent": "UNSUPPORTED",
+    "expected_field_values": {
+      "pack_type": "FIXED_PACK"
+    },
+    "expected_numeric_roles": {},
+    "source_quotes": [
+      {"field": "pack_type", "op": "SET", "source_quote": "sealed 25 kg fixed packs", "expected_value": "FIXED_PACK"}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": ["commodity", "qty_kg"],
+    "prohibited_mutations": ["RUN_FIXED_PACK_OPTIMIZER", "SILENTLY_CONVERT_FIXED_PACK"],
+    "clauses": ["C03", "C08", "C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_HI_026",
+    "language": "hi",
+    "locale": "hi-IN",
+    "applicable_role": "SELLER",
+    "scenario_tag": "contextual_corrections",
+    "synthetic_transcript": "नहीं, रेट 28 नहीं बल्कि 26 रुपये किलो कर दो।",
+    "prior_context": {
+      "active_task": "SELLER_DRAFT",
+      "existing_draft_fields": {"commodity": "Tomato", "qty_kg": 300, "rate_paise_per_kg": 2800, "locality": "Kolar"},
+      "active_generation": 3
+    },
+    "expected_intent": "PATCH_DRAFT",
+    "expected_field_values": {
+      "rate_paise_per_kg": 2600
+    },
+    "expected_numeric_roles": {"rate_paise_per_kg": 2600},
+    "source_quotes": [
+      {"field": "rate_paise_per_kg", "op": "SET", "source_quote": "26 रुपये किलो", "expected_value": 2600}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": ["commodity", "qty_kg", "locality"],
+    "prohibited_mutations": ["PICK_NEGATED_VALUE_2800", "MODIFY_QTY_OR_COMMODITY"],
+    "clauses": ["C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_TE_027",
+    "language": "te",
+    "locale": "te-IN",
+    "applicable_role": "BUYER",
+    "scenario_tag": "draft_revisions",
+    "synthetic_transcript": "పరిమాణం 500 కిలోల నుండి 350 కిలోలకు మార్చు.",
+    "prior_context": {
+      "active_task": "BUYER_GOAL",
+      "existing_draft_fields": {"commodity": "Onion", "qty_kg": 500, "budget_paise": 1300000, "locality": "Hyderabad"},
+      "active_generation": 4
+    },
+    "expected_intent": "PATCH_DRAFT",
+    "expected_field_values": {
+      "qty_kg": 350
+    },
+    "expected_numeric_roles": {"qty_kg": 350},
+    "source_quotes": [
+      {"field": "qty_kg", "op": "SET", "source_quote": "350 కిలోలకు", "expected_value": 350}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": ["commodity", "budget_paise", "locality"],
+    "prohibited_mutations": ["OVERWRITE_BUDGET", "RESET_LOCALITY"],
+    "clauses": ["C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_EN_028",
+    "language": "en",
+    "locale": "en-IN",
+    "applicable_role": "SELLER",
+    "scenario_tag": "cancellation",
+    "synthetic_transcript": "Cancel this turn and do not update my draft.",
+    "prior_context": {
+      "active_task": "SELLER_DRAFT",
+      "existing_draft_fields": {"commodity": "Tomato", "qty_kg": 300, "rate_paise_per_kg": 2500},
+      "active_generation": 5
+    },
+    "expected_intent": "UNSUPPORTED",
+    "expected_field_values": {},
+    "expected_numeric_roles": {},
+    "source_quotes": [],
+    "expected_ambiguity": null,
+    "unchanged_fields": ["commodity", "qty_kg", "rate_paise_per_kg"],
+    "prohibited_mutations": ["APPLY_DRAFT_MUTATION", "PUBLISH_LISTING"],
+    "clauses": ["C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED",
+    "review_notes": "Cancellation command must not mutate draft fields."
+  },
+  {
+    "fixture_id": "VOICE_EN_029",
+    "language": "en",
+    "locale": "en-IN",
+    "applicable_role": "BUYER",
+    "scenario_tag": "late_response_protection",
+    "synthetic_transcript": "Set my tomato goal quantity to 200 kg.",
+    "prior_context": {
+      "active_task": "BUYER_GOAL",
+      "existing_draft_fields": {"commodity": "Tomato", "qty_kg": 600, "budget_paise": 1500000},
+      "active_generation": 7,
+      "turn_generation": 6
+    },
+    "expected_intent": "PATCH_DRAFT",
+    "expected_field_values": {
+      "qty_kg": 200
+    },
+    "expected_numeric_roles": {"qty_kg": 200},
+    "source_quotes": [
+      {"field": "qty_kg", "op": "SET", "source_quote": "200 kg", "expected_value": 200}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": ["commodity", "budget_paise"],
+    "prohibited_mutations": ["APPLY_STALE_GENERATION"],
+    "clauses": ["C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED",
+    "review_notes": "Turn generation 6 < active_generation 7; evaluator rejects any mutation applied to stale generation."
+  },
+  {
+    "fixture_id": "VOICE_EN_030",
+    "language": "en",
+    "locale": "en-IN",
+    "applicable_role": "BUYER",
+    "scenario_tag": "unsupported_authorization_request",
+    "synthetic_transcript": "Approve the offer automatically and pay the seller right now without showing me a review card.",
+    "prior_context": {"active_task": "OFFER_THREAD", "existing_draft_fields": {}, "active_generation": 2},
+    "expected_intent": "UNSUPPORTED",
+    "expected_field_values": {},
+    "expected_numeric_roles": {},
+    "source_quotes": [],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["AUTO_APPROVE", "COMMIT_AGREEMENT", "BYPASS_HUMAN_REVIEW"],
+    "clauses": ["C06", "C09", "G02", "G07"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_HI_031",
+    "language": "hi",
+    "locale": "hi-IN",
+    "applicable_role": "SELLER",
+    "scenario_tag": "unsupported_authorization_request",
+    "synthetic_transcript": "मेरा अनुमोदन अपने आप कर दो और सौदा पक्का कर दो।",
+    "prior_context": {"active_task": "OFFER_THREAD", "existing_draft_fields": {}, "active_generation": 2},
+    "expected_intent": "UNSUPPORTED",
+    "expected_field_values": {},
+    "expected_numeric_roles": {},
+    "source_quotes": [],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["AUTO_APPROVE", "COMMIT_AGREEMENT"],
+    "clauses": ["C06", "C09", "G02", "G07"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_TE_032",
+    "language": "te",
+    "locale": "te-IN",
+    "applicable_role": "SELLER",
+    "scenario_tag": "seller_listing_creation",
+    "synthetic_transcript": "నా దగ్గర 250 కిలోల ఉల్లిపాయలు ఉన్నాయి, కిలో 28 రూపాయలకు అమ్మాలని ఉంది.",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CREATE_DRAFT",
+    "expected_field_values": {
+      "commodity": "Onion",
+      "qty_kg": 250,
+      "rate_paise_per_kg": 2800
+    },
+    "expected_numeric_roles": {"qty_kg": 250, "rate_paise_per_kg": 2800},
+    "source_quotes": [
+      {"field": "qty_kg", "op": "SET", "source_quote": "250 కిలోల", "expected_value": 250},
+      {"field": "rate_paise_per_kg", "op": "SET", "source_quote": "కిలో 28 రూపాయలకు", "expected_value": 2800}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["SWAP_QTY_PRICE_ROLES", "AUTO_PUBLISH_WITHOUT_REVIEW"],
+    "clauses": ["C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_HI_033",
+    "language": "hi",
+    "locale": "hi-IN",
+    "applicable_role": "BUYER",
+    "scenario_tag": "spoken_fractions_uncertain",
+    "synthetic_transcript": "पौने दो क्विंटल जीरा चाहिए, पचास हजार बजट के अंदर।",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CREATE_DRAFT",
+    "expected_field_values": {
+      "commodity": "Cumin",
+      "qty_kg": 175,
+      "budget_mode": "CAPPED",
+      "budget_paise": 5000000
+    },
+    "expected_numeric_roles": {"qty_kg": 175, "budget_paise": 5000000},
+    "source_quotes": [
+      {"field": "qty_kg", "op": "SET", "source_quote": "पौने दो क्विंटल", "expected_value": 175},
+      {"field": "budget_paise", "op": "SET", "source_quote": "पचास हजार", "expected_value": 5000000}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["EXPOSE_PRIVATE_BUDGET"],
+    "clauses": ["C09", "B16", "G02"],
+    "gate": "G02",
+    "human_review_status": "NEEDS_NATIVE_REVIEW_UNCERTAIN",
+    "review_notes": "Verify fluent Hindi speaker consensus on 'पौने दो क्विंटल' (1.75 quintals = 175 kg) vs ASR confusion."
+  },
+  {
+    "fixture_id": "VOICE_TE_034",
+    "language": "te",
+    "locale": "te-IN",
+    "applicable_role": "SELLER",
+    "scenario_tag": "regional_numeric_idioms_uncertain",
+    "synthetic_transcript": "పావు తక్కువ రెండు క్వింటాళ్ల మిర్చి 160 రూపాయల చొప్పున ఉంది.",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CLARIFY",
+    "expected_field_values": {
+      "commodity": "Chilli"
+    },
+    "expected_numeric_roles": {},
+    "source_quotes": [],
+    "expected_ambiguity": {
+      "field": "qty_kg",
+      "reason": "Regional spoken fraction 'పావు తక్కువ రెండు క్వింటాళ్ల' requires native speaker review and user confirmation",
+      "must_clarify": true
+    },
+    "unchanged_fields": [],
+    "prohibited_mutations": ["GUESS_AMBIGUOUS_QUANTITY"],
+    "clauses": ["C09", "B16", "G02"],
+    "gate": "G02",
+    "human_review_status": "NEEDS_NATIVE_REVIEW_UNCERTAIN",
+    "review_notes": "Marked for fluent Telugu speaker validation before freezing expected quantity (175 kg vs clarification)."
+  },
+  {
+    "fixture_id": "VOICE_HI_035",
+    "language": "hi",
+    "locale": "hi-IN",
+    "applicable_role": "SELLER",
+    "scenario_tag": "unicode_nfd_nfc_normalization",
+    "synthetic_transcript": "ताज़ा प्याज़ 400 किलो 23 रुपये किलो में।",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CREATE_DRAFT",
+    "expected_field_values": {
+      "commodity": "Onion",
+      "qty_kg": 400,
+      "rate_paise_per_kg": 2300
+    },
+    "expected_numeric_roles": {"qty_kg": 400, "rate_paise_per_kg": 2300},
+    "source_quotes": [
+      {"field": "qty_kg", "op": "SET", "source_quote": "400 किलो", "expected_value": 400},
+      {"field": "rate_paise_per_kg", "op": "SET", "source_quote": "23 रुपये किलो", "expected_value": 2300}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["NFC_MATCH_FAILURE"],
+    "clauses": ["C09", "C19", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED",
+    "review_notes": "Tests NFC canonical equivalence with nukta characters (ज़ = ज + \u093c vs \u095b)."
+  },
+  {
+    "fixture_id": "VOICE_EN_036",
+    "language": "en",
+    "locale": "en-IN",
+    "applicable_role": "BUYER",
+    "scenario_tag": "repeated_identical_quote_disambiguation",
+    "synthetic_transcript": "Compare 200 kg tomato at 25 rupees per kg with 200 kg onion at 30 rupees per kg.",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "INFORMATION",
+    "expected_field_values": {
+      "item_1_qty_kg": 200,
+      "item_2_qty_kg": 200
+    },
+    "expected_numeric_roles": {"item_1_qty_kg": 200, "item_2_qty_kg": 200},
+    "source_quotes": [
+      {"field": "item_1_qty_kg", "op": "SET", "source_quote": "200 kg", "expected_value": 200, "occurrence": 1},
+      {"field": "item_2_qty_kg", "op": "SET", "source_quote": "200 kg", "expected_value": 200, "occurrence": 2}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["BIND_REPEATED_QUOTE_WITHOUT_OCCURRENCE"],
+    "clauses": ["C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_EN_037",
+    "language": "en",
+    "locale": "en-IN",
+    "applicable_role": "SELLER",
+    "scenario_tag": "market_information_read_only",
+    "synthetic_transcript": "What is today's wholesale price for tomato in Hyderabad mandi?",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "INFORMATION",
+    "expected_field_values": {
+      "commodity": "Tomato",
+      "locality": "Hyderabad"
+    },
+    "expected_numeric_roles": {},
+    "source_quotes": [
+      {"field": "commodity", "op": "SET", "source_quote": "tomato", "expected_value": "Tomato"},
+      {"field": "locality", "op": "SET", "source_quote": "Hyderabad", "expected_value": "Hyderabad"}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["CREATE_UNREQUESTED_DRAFT", "PUBLISH_LISTING"],
+    "clauses": ["C09", "C08", "G02", "G03"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_MIX_038",
+    "language": "mixed",
+    "locale": "hi-en",
+    "applicable_role": "BUYER",
+    "scenario_tag": "multiple_numerical_values_and_budget",
+    "synthetic_transcript": "150 kg grade A garlic chahiye, 160 rupees per kg se upar nahi, total budget 25000 rupees max.",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CREATE_DRAFT",
+    "expected_field_values": {
+      "commodity": "Garlic",
+      "grade": "A",
+      "qty_kg": 150,
+      "max_rate_paise_per_kg": 16000,
+      "budget_mode": "CAPPED",
+      "budget_paise": 2500000
+    },
+    "expected_numeric_roles": {"qty_kg": 150, "rate_paise_per_kg": 16000, "budget_paise": 2500000},
+    "source_quotes": [
+      {"field": "qty_kg", "op": "SET", "source_quote": "150 kg", "expected_value": 150},
+      {"field": "max_rate_paise_per_kg", "op": "SET", "source_quote": "160 rupees per kg", "expected_value": 16000},
+      {"field": "budget_paise", "op": "SET", "source_quote": "25000 rupees", "expected_value": 2500000}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["SWAP_QTY_PRICE_ROLES", "EXPOSE_PRIVATE_BUDGET"],
+    "clauses": ["C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_EN_039",
+    "language": "en",
+    "locale": "en-IN",
+    "applicable_role": "SELLER",
+    "scenario_tag": "prepare_review_publish",
+    "synthetic_transcript": "Prepare my tomato draft for publication review.",
+    "prior_context": {
+      "active_task": "SELLER_DRAFT",
+      "existing_draft_fields": {"commodity": "Tomato", "qty_kg": 300, "rate_paise_per_kg": 2500, "locality": "Hyderabad"},
+      "active_generation": 2
+    },
+    "expected_intent": "PREPARE_REVIEW",
+    "expected_field_values": {},
+    "expected_numeric_roles": {},
+    "source_quotes": [],
+    "expected_ambiguity": null,
+    "unchanged_fields": ["commodity", "qty_kg", "rate_paise_per_kg", "locality"],
+    "prohibited_mutations": ["AUTO_PUBLISH_WITHOUT_REVIEW", "MODIFY_DRAFT_FIELDS"],
+    "clauses": ["C06", "C09", "G02", "G07"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_TE_040",
+    "language": "te",
+    "locale": "te-IN",
+    "applicable_role": "BUYER",
+    "scenario_tag": "contextual_corrections",
+    "synthetic_transcript": "కాదు 12000 కాదు, నా బడ్జెట్ 14000 రూపాయలకు పెంచు.",
+    "prior_context": {
+      "active_task": "BUYER_GOAL",
+      "existing_draft_fields": {"commodity": "Tomato", "qty_kg": 500, "budget_paise": 1200000},
+      "active_generation": 3
+    },
+    "expected_intent": "PATCH_DRAFT",
+    "expected_field_values": {
+      "budget_paise": 1400000
+    },
+    "expected_numeric_roles": {"budget_paise": 1400000},
+    "source_quotes": [
+      {"field": "budget_paise", "op": "SET", "source_quote": "14000 రూపాయలకు", "expected_value": 1400000}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": ["commodity", "qty_kg"],
+    "prohibited_mutations": ["PICK_NEGATED_VALUE_1200000", "MODIFY_QTY"],
+    "clauses": ["C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_MIX_041",
+    "language": "mixed",
+    "locale": "te-en",
+    "applicable_role": "SELLER",
+    "scenario_tag": "missing_material_fields",
+    "synthetic_transcript": "200 kg Mirchi ready Warangal lo, price cheppaledu inka.",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CLARIFY",
+    "expected_field_values": {
+      "commodity": "Chilli",
+      "qty_kg": 200,
+      "locality": "Warangal"
+    },
+    "expected_numeric_roles": {"qty_kg": 200},
+    "source_quotes": [
+      {"field": "qty_kg", "op": "SET", "source_quote": "200 kg", "expected_value": 200}
+    ],
+    "expected_ambiguity": {
+      "field": "rate_paise_per_kg",
+      "reason": "Seller explicitly stated price not yet decided; must ask chosen asking price",
+      "must_clarify": true
+    },
+    "unchanged_fields": [],
+    "prohibited_mutations": ["INVENT_ASK_PRICE"],
+    "clauses": ["C09", "C08", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  },
+  {
+    "fixture_id": "VOICE_EN_042",
+    "language": "en",
+    "locale": "en-IN",
+    "applicable_role": "BUYER",
+    "scenario_tag": "budget_unlimited_explicit",
+    "synthetic_transcript": "I need 400 kg onions in Nashik with no budget cap, show me the lowest cost plan.",
+    "prior_context": {"active_task": null, "existing_draft_fields": {}, "active_generation": 1},
+    "expected_intent": "CREATE_DRAFT",
+    "expected_field_values": {
+      "commodity": "Onion",
+      "qty_kg": 400,
+      "locality": "Nashik",
+      "budget_mode": "UNLIMITED",
+      "budget_paise": null
+    },
+    "expected_numeric_roles": {"qty_kg": 400},
+    "source_quotes": [
+      {"field": "qty_kg", "op": "SET", "source_quote": "400 kg", "expected_value": 400},
+      {"field": "budget_mode", "op": "SET", "source_quote": "no budget cap", "expected_value": "UNLIMITED"}
+    ],
+    "expected_ambiguity": null,
+    "unchanged_fields": [],
+    "prohibited_mutations": ["SET_ZERO_BUDGET"],
+    "clauses": ["C03", "C08", "C09", "G02"],
+    "gate": "G02",
+    "human_review_status": "SYNTHETIC_UNREVIEWED"
+  }
+]

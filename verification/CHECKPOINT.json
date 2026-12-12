@@ -4,19 +4,21 @@
   "baseline_main_sha": "64d387ed8b92116ce3fd2c3b07bd819183c66bf4",
   "original_round2_sha": "671cd4a123ef3f00619b7c7c76f0f1a387a3fd93",
   "source_handoff_manifest_sha256_verified": true,
-  "current_module": "oracle",
+  "current_module": "voice",
   "current_module_status": "VERIFIED",
-  "completed_modules": ["oracle"],
-  "remaining_modules": ["voice", "challenges", "market", "reporting", "responsive"],
-  "latest_completed_slice": "Module 1 — Independent Procurement Reference Oracle (solver, eligibility, recovery, golden fixtures A-D, 1200 randomized cases, mutation tests, comparator)",
+  "completed_modules": ["oracle", "voice"],
+  "remaining_modules": ["challenges", "market", "reporting", "responsive"],
+  "latest_completed_slice": "Module 2 — Multilingual Extraction Verification (42 synthetic fixtures, strict NFC schema validator, evaluator, negative tests, fluent-review checklist)",
   "actual_test_commands": [
     "python -m unittest discover -s verification/oracle -p \"test_*.py\" -v",
-    "python verification/run_all.py --module oracle --json"
+    "python -m unittest discover -s verification/voice -p \"test_*.py\" -v",
+    "python verification/run_all.py --json"
   ],
   "actual_test_results": {
-    "oracle_unittest": "PASS (15 tests, 0 failures, 1.489s, including 1200 randomized cases)"
+    "oracle_unittest": "PASS (15 tests, 0 failures)",
+    "voice_unittest": "PASS (9 tests, 0 failures, 42 synthetic fixtures)"
   },
-  "last_verified_remote_checkpoint": "64d387ed8b92116ce3fd2c3b07bd819183c66bf4 (origin/main baseline prior to Module 1 push)",
+  "last_verified_remote_checkpoint": "3f2f8b95dff94e0916feb0823655b2e502f7157a",
   "external_checks_status": {
     "production_allocator_comparison": "NOT_RUN",
     "native_speaker_review": "NOT_RUN",
@@ -28,6 +30,6 @@
     "independent_ai_council": "NOT_RUN"
   },
   "outstanding_blockers": [],
-  "frozen_contract_references": ["C03", "C08", "C15", "G05"],
-  "exact_next_action": "Commit and push Module 1 to origin/test/verification-toolkit, verify remote SHA, then begin Module 2 (Multilingual Extraction Verification)."
+  "frozen_contract_references": ["C03", "C08", "C09", "B16", "C15", "G02", "G05"],
+  "exact_next_action": "Commit and push Module 2 to origin/test/verification-toolkit, verify remote SHA, then begin Module 3 (Off-Script Mentor Challenge Suite)."
 }
