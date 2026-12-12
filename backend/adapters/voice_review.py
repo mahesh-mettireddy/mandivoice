@@ -101,7 +101,7 @@ def readback_state(p: Principal, id: UUID, h: str, *, read: bool, expected: Loca
 @router.post("/proposals/{id}/voice/readback")
 async def readback(id: UUID, data: Readback, p: Principal = Depends(principal)) -> Response:
     text,locale = await run_in_threadpool(readback_state, p, id, data.expected_hash, read=True)
-    require(len(text) <= 2000, "VOICE_READBACK_TOO_LONG", 422)
+    require(len(text) <= 2000 and len(text.encode("utf-8")) <= 5000, "VOICE_READBACK_TOO_LONG", 422)
     speaker = gateway.speaker
     require(speaker is not None, "VOICE_UNAVAILABLE", 503)
     assert speaker is not None

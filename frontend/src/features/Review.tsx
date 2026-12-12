@@ -1,3 +1,4 @@
+import words from '../../../backend/authorization/review_text.json'
 import {useT} from '../i18n'
 import {useRef,useState} from 'react'
 import {Failure,key,request,useAction,useQuery} from '../api'
@@ -7,17 +8,32 @@ import {RecordedReview} from './RecordedReview'
 export type Data = Record<string, any>
 export type Review = {id:string;action:string;canonical_display:Data;hash:string;expires_at:string;state:string;consequences:string}
 const human = (key:string) => key.replaceAll('_',' ').toLowerCase()
-function rendered(key:string,value:unknown):string {
+type Translate=ReturnType<typeof useT>
+function localized(t:Translate,labels:Record<string,string[]>,key:string){
+ const label=labels[key]
+ return label?t(label[0],label[1],label[2]):human(key)
+}
+function label(t:Translate,key:string){
+ const name=(words.aliases as Record<string,string>)[key]??key
+ return localized(t,words.fields,name)
+}
+function shown(key:string){
+ return key!=='id'&&!key.endsWith('_id')&&!key.endsWith('_hash')&&!key.endsWith('_ids')
+}
+function rendered(t:Translate,key:string,value:unknown):string {
  if(value==null)return '—'
- if(typeof value==='boolean')return value?'Yes':'No'
+ if(typeof value==='boolean')return value?t('Yes','हाँ','అవును'):t('No','नहीं','లేదు')
  if(typeof value==='number')return key.includes('paise')?money(value)+(key.endsWith('_kg')?'/kg':''):key.endsWith('_kg')?kg(value):String(value)
- if(typeof value==='object')return Object.entries(value).filter(([k])=>!k.endsWith('_id')&&!k.endsWith('_hash')).map(([k,v])=>human(k)+': '+rendered(k,v)).join(' · ')
+ if(Array.isArray(value))return value.map(item=>rendered(t,key,item)).join(' · ')
+ if(typeof value==='object')return Object.entries(value).filter(([k])=>shown(k)).map(([k,v])=>label(t,k)+' · '+rendered(t,k,v)).join(' · ')
  if(typeof value==='string'&&/^\d{4}-\d\d-\d\d/.test(value))return date(value)
+ if(typeof value==='string'&&['pickup_mode','mode'].includes(key)&&Object.hasOwn(words.values,value))return localized(t,words.values,value)
  return String(value)
 }
 export function Fields({data}:{data:Data}){
- return <dl className="facts">{Object.entries(data).filter(([k,v])=>v!=null&&!k.endsWith('_id')&&!k.endsWith('_hash')).map(([k,v])=>
- <div key={k}><dt>{human(k)}</dt><dd>{rendered(k,v)}</dd></div>)}</dl>
+ const t=useT()
+ return <dl className="facts">{Object.entries(data).filter(([k,v])=>v!=null&&shown(k)).map(([k,v])=>
+ <div key={k}><dt>{label(t,k)}</dt><dd>{rendered(t,k,v)}</dd></div>)}</dl>
 }
 export function ReviewDialog({initial,close,done}:{initial:Review;close:()=>void;done:(result:Data)=>void}){
  const query=useQuery<Review>('/proposals/'+initial.id), task=useAction()
@@ -59,15 +75,16 @@ export function ReviewDialog({initial,close,done}:{initial:Review;close:()=>void
  }
  const t=useT(),partial=view?.action==='PARTIAL_CONSENT'
  const expired=view&&Date.parse(view.expires_at)<=Date.now()
- return <Dialog title={human(initial.action)} close={close} locked={task.busy}>
+ return <Dialog title={localized(t,words.actions,initial.action)} close={close} locked={task.busy}>
   {query.loading&&<Loading/>}
   <ErrorBox error={query.error} retry={query.refresh}/>
-  {view&&<><p className="notice">{expired?'Review expired':human(view.state)} · {date(view.expires_at)}</p><Fields data={view.canonical_display}/>
-   {partial&&<p className="notice">{t('Allow this independent purchase even if the other lots fall through. This does not send an offer or approve an agreement.','अन्य सौदे न हों तब भी इस अलग खरीद की अनुमति दें। अभी खरीद या प्रस्ताव पक्का नहीं होगा।','ఇతర ఒప్పందాలు ఆగినా ఈ కొనుగోలుకు అనుమతి ఇవ్వండి. ఆఫర్ లేదా ఒప్పందం ఖరారు కాదు.')}</p>}
-   {view.action==='APPROVE_OFFER'&&<p>Both parties must approve the current terms before an agreement is recorded.</p>}</>}
+  {view&&<><p className="notice">{expired?t('Review expired','जाँच का समय समाप्त','సమీక్ష గడువు ముగిసింది'):localized(t,{
+    PENDING:['Pending','लंबित','పెండింగ్'],REJECTED:['Rejected','अस्वीकृत','తిరస్కరించారు'],STALE:['Changed','बदला हुआ','మారింది'],EXECUTED:['Completed','पूरा हुआ','పూర్తయింది']
+   },view.state)} · {date(view.expires_at)}</p><Fields data={view.canonical_display}/>
+   <p className="notice">{localized(t,words.effects,view.action)}</p></>}
   <ErrorBox error={task.error}/>
-  {pending&&<button disabled={task.busy} onClick={()=>void task.run(checkVoice)}>Check recording status</button>}
-  {uncertain&&<button disabled={task.busy} onClick={()=>void task.run(reconcile)}>Check recorded outcome</button>}
+  {pending&&<button disabled={task.busy} onClick={()=>void task.run(checkVoice)}>{t('Check recording status','रिकॉर्डिंग की स्थिति देखें','రికార్డింగ్ స్థితి చూడండి')}</button>}
+  {uncertain&&<button disabled={task.busy} onClick={()=>void task.run(reconcile)}>{t('Check recorded outcome','दर्ज परिणाम देखें','నమోదైన ఫలితం చూడండి')}</button>}
   {view?.state==='PENDING'&&!expired&&!pending&&!uncertain&&<RecordedReview onBusy={setVoiceBusy} key={view.hash} view={view} done={done} manualBusy={task.busy}/>}
   {view?.state==='PENDING'&&!expired&&<div className="row"><button className="primary" disabled={task.busy||voiceBusy||pending||attempt.current?.decision==='REJECT'} onClick={()=>decide('APPROVE')}>{partial?t('Allow independent offer','स्वतंत्र प्रस्ताव की अनुमति दें','వేరే ఆఫర్‌కు అనుమతించు'):t('Approve reviewed terms','जाँची गई शर्तें स्वीकार करें','పరిశీలించిన షరతులు ఆమోదించండి')}</button>
    <button disabled={task.busy||voiceBusy||pending||attempt.current?.decision==='APPROVE'} onClick={()=>decide('REJECT')}>{partial?t('Decline — keep plan','अस्वीकार करें, योजना रखें','తిరస్కరించి ప్రణాళిక ఉంచండి'):t('Reject','अस्वीकार करें','తిరస్కరించు')}</button></div>}

@@ -1,5 +1,9 @@
 # V1 candidate · recovered implementation baseline
 
+## S7 · A13 localized review coverage
+
+Parent 111d331. D04/41/47/48, R24/28. Counteroffers contained previous_terms outside the read-back vocabulary and eight actions lacked specific spoken consequences. A shared EN/HI/TE lexicon now supplies all 12 action effects and labels for manual and recorded review. Added previous terms, local month names, IST rollover and the immutable review deadline. Unknown terms require manual review and long UTF-8 input is bounded. Self-review included nested replacement and area lists, consent shortfall, counteroffer old/new values and unchanged hash authority. 46 unit and synthetic PG tests passed, including 36 action/locale combinations, 3 failure controls and 7 decision cases. Two Chromium checks passed for Hindi and Telugu manual rejection without publication. Scoped mypy, Ruff F/E9 and production build passed. Real STT/TTS audio and human language validation remain blocked.
+
 ## S7 · A04/A05/A09 consent linkage
 
 Parent 61c559f. G04–05. Wishu previously omitted the partial consent reference on the later offer. A separate explicit offer turn now resolves exactly one unbound valid grant by owner, goal and revision, remaining budget and quantity, lot version and pickup scope, requested quantity and authorized ceiling. Existing checks run again at execution. No grant is inferred when none or several match. No authority is passed to the model. Self-review challenged mixed requests, wrong quantities, ceiling, selected version, prior use and seller visibility. Two PG tests passed. Chromium initially targeted the normal approval label on the consent dialog. Using the exact distinct consent label and listing ID, a two-account run verified ₹914.55, no sent offer before second approval and one offer afterward. Build and scoped mypy/Ruff passed. Manual decisions with typed input only.

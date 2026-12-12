@@ -1,11 +1,11 @@
 import {expect,test,type Page,type Locator} from '@playwright/test'
 import {randomUUID} from 'node:crypto'
 
-async function register(page:Page,baseURL:string,role:'BUYER'|'SELLER'){
+async function register(page:Page,baseURL:string,role:'BUYER'|'SELLER',language='en'){
  const response=await page.request.post('/api/v1/auth/register',{
   headers:{Origin:new URL(baseURL).origin},
   data:{username:'wishu_'+randomUUID().replaceAll('-',''),password:randomUUID(),display_name:'Wishu browser fixture',
-   role,language:'en',declared_locality:{pin:'999999',office_name:'Fictional office',
+   role,language,declared_locality:{pin:'999999',office_name:'Fictional office',
     district:'Fixture district',state:'Fixture state',confirmed:true}},
  })
  expect(response.status()).toBe(200)
@@ -146,3 +146,28 @@ test('partial consent preserves the selected lot but requires a separate offer r
   expect((await (await supplier.request.get('/api/v1/offers')).json()).items).toHaveLength(1)
  }finally{await supplier.close()}
 })
+
+for(const [lang,submit,review,title,price,effect,reject] of [
+ ['hi','भेजें','विवरण जाँचें','उपज प्रकाशित करें','दाम','अभी बिक्री तय नहीं हुई है।','अस्वीकार करें'],
+ ['te','పంపండి','వివరాలు పరిశీలించండి','పంటను ప్రకటించండి','ధర','అమ్మకం ఇంకా ఖరారు కాలేదు.','తిరస్కరించు']
+]){
+ test('localized canonical review '+lang,async({page,baseURL})=>{
+  await page.setViewportSize({width:1440,height:900})
+  await register(page,baseURL!,'SELLER',lang)
+  const panel=page.getByRole('region',{name:'Wishu'})
+  for(const msg of ['Sell Tomato 37 kg at ₹24 per kg ready '+day(1)+' available through '+day(4)+' buyer pickup my locality divisible','publish']){
+   await panel.getByRole('textbox').fill(msg)
+   const result=page.waitForResponse(r=>r.url().endsWith('/wishu/turn'))
+   await panel.getByRole('button',{name:submit,exact:true}).click()
+   expect((await result).status()).toBe(200)
+  }
+  await panel.getByRole('button',{name:review}).click()
+  const dialog=page.getByRole('dialog',{name:title})
+  await expect(dialog.getByText(price,{exact:true})).toBeVisible()
+  await expect(dialog).toContainText('₹24/kg')
+  await expect(dialog).toContainText(effect)
+  await dialog.getByRole('button',{name:reject,exact:true}).click()
+  await expect(dialog).toHaveCount(0)
+  expect((await (await page.request.get('/api/v1/seller/listings')).json()).items).toHaveLength(0)
+ })
+}

@@ -3,6 +3,7 @@ WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN --mount=type=secret,id=mv_cloud_ca,required=false if [ -f /run/secrets/mv_cloud_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/mv_cloud_ca; fi; npm ci --no-audit --no-fund
 COPY frontend ./
+COPY backend/authorization/review_text.json /src/backend/authorization/review_text.json
 RUN npm run build
 
 FROM ghcr.io/astral-sh/uv:0.13.9 AS uv
