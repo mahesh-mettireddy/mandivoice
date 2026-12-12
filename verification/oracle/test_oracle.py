@@ -32,6 +32,7 @@ from verification.oracle import (
     compare_batch_payload,
     compute_recovery_preview,
     convert_qty_to_whole_kg,
+    normalize_plan_status,
     parse_rupees_to_paise,
     plan_procurement,
     plan_quotes,
@@ -440,6 +441,194 @@ class TestRandomizedAndMutationVerification(unittest.TestCase):
             report = compare_batch_payload(json.loads(p.read_text(encoding="utf-8")))
         self.assertEqual(report["total_cases"], 1)
         self.assertEqual(report["passed_cases"], 1)
+
+
+class TestHardenedComparatorV2(unittest.TestCase):
+    def test_or01_or02_executable_and_normalized_status_mismatches_caught(self) -> None:
+        lots = [ExecutableLot("A", "S1", 10, 2500)]
+
+        # OR-01: correct arithmetic, wrong executable=False on CAPPED plan
+        wrong_exec = ProductionAllocationResult("OR01", False, "OPTIMAL", 10, 25_000, {"A": 10})
+        out_exec = compare_allocation_result(
+            lots, 10, BudgetMode.CAPPED, 30_000, SplitMode.MULTI_LOT, wrong_exec
+        )
+        self.assertFalse(out_exec.passed)
+        self.assertEqual(out_exec.verdict, "EXECUTABLE_MISMATCH")
+
+        # OR-02: correct arithmetic, wrong normalized business status
+        wrong_status = ProductionAllocationResult(
+            "OR02", True, "PARTIAL_OR_SHORTFALL", 10, 25_000, {"A": 10}
+        )
+        out_st = compare_allocation_result(
+            lots, 10, BudgetMode.CAPPED, 30_000, SplitMode.MULTI_LOT, wrong_status
+        )
+        self.assertFalse(out_st.passed)
+        self.assertEqual(out_st.verdict, "STATUS_MISMATCH")
+
+        # Valid production alias (e.g. FULFILLED -> OPTIMAL) passes cleanly
+        alias_ok = ProductionAllocationResult("OR02_ALIAS", True, "FULFILLED", 10, 25_000, {"A": 10})
+        out_alias = compare_allocation_result(
+            lots, 10, BudgetMode.CAPPED, 30_000, SplitMode.MULTI_LOT, alias_ok
+        )
+        self.assertTrue(out_alias.passed)
+        self.assertEqual(normalize_plan_status("FULFILLED"), "OPTIMAL")
+
+        # Authorization boundary: oracle/planner output cannot claim COMMITTED or authorizes_commit=True
+        auth_viol = ProductionAllocationResult(
+            "OR01_AUTH", True, "COMMITTED", 10, 25_000, {"A": 10}, authorizes_commit=True
+        )
+        out_auth = compare_allocation_result(
+            lots, 10, BudgetMode.CAPPED, 30_000, SplitMode.MULTI_LOT, auth_viol
+        )
+        self.assertFalse(out_auth.passed)
+        self.assertEqual(out_auth.verdict, "CONSTRAINT_VIOLATION")
+
+    def test_or03_empty_batch_duplicates_and_missing_required_cases(self) -> None:
+        with self.assertRaises(OracleValidationError):
+            compare_batch_payload({"cases": []})
+
+        single_case = {
+            "lots": [{"lot_id": "A", "supplier_id": "S1", "stock_kg": 10, "rate_paise_per_kg": 2500}],
+            "requested_kg": 10,
+            "budget_mode": "CAPPED",
+            "budget_paise": 30_000,
+            "candidate_result": {
+                "case_id": "DUP_ID",
+                "executable": True,
+                "status": "OPTIMAL",
+                "allocated_kg": 10,
+                "total_cost_paise": 25_000,
+                "allocations": {"A": 10},
+            },
+        }
+        with self.assertRaises(OracleValidationError):
+            compare_batch_payload({"cases": [single_case, copy.deepcopy(single_case)]})
+
+        rep = compare_batch_payload(
+            {"cases": [single_case], "required_case_ids": ["DUP_ID", "GOLDEN_A"]}
+        )
+        self.assertFalse(rep["all_required_present"])
+        self.assertEqual(rep["missing_required_case_ids"], ["GOLDEN_A"])
+
+    def test_or04_or05_direct_dataclass_and_json_strict_validation(self) -> None:
+        with self.assertRaises(OracleValidationError):
+            ProductionAllocationResult("B1", True, "OPTIMAL", True, 0, {})  # type: ignore[arg-type]
+        with self.assertRaises(OracleValidationError):
+            ProductionAllocationResult("B2", True, "OPTIMAL", 10, 10.5, {"A": 10})  # type: ignore[arg-type]
+        with self.assertRaises(OracleValidationError):
+            ProductionAllocationResult("B3", True, "OPTIMAL", 10, 25_000, {"A": -1})
+        with self.assertRaises(OracleValidationError):
+            ProductionAllocationResult.from_dict(
+                {
+                    "case_id": "B4",
+                    "executable": True,
+                    "status": "OPTIMAL",
+                    "allocated_kg": 10,
+                    "total_cost_paise": 25_000,
+                    "allocations": {"A": True},
+                }
+            )
+
+        lots = [ExecutableLot("A", "S1", 10, 2500, version=2)]
+        unknown_lot = ProductionAllocationResult(
+            "UNK_LOT", True, "OPTIMAL", 10, 25_000, {"UNKNOWN": 10}
+        )
+        out_unk = compare_allocation_result(
+            lots, 10, BudgetMode.CAPPED, 30_000, SplitMode.MULTI_LOT, unknown_lot
+        )
+        self.assertEqual(out_unk.verdict, "CONSTRAINT_VIOLATION")
+
+    def test_or06_extended_recovery_version_supplier_consent_and_bounds_checks(self) -> None:
+        fixtures = get_golden_fixtures()
+        fx_c = fixtures["GOLDEN_C"]
+        elig = classify_candidates(list(fx_c.candidates), fx_c.goal)
+        oracle_c = solve_exhaustive_reference(
+            elig.executable_lots, fx_c.goal.requested_kg, fx_c.goal.budget_mode, fx_c.goal.budget_paise
+        )
+        prev_c = compute_recovery_preview(fx_c.candidates, fx_c.goal)
+
+        # Wrong additional budget (+108 INR instead of +100 INR) -> METADATA_MISMATCH
+        bad_extra = ProductionAllocationResult(
+            "C_BAD_EXTRA",
+            True,
+            "PARTIAL_OR_SHORTFALL",
+            496,
+            1_279_200,
+            {"LOT_A": 300, "LOT_C": 196},
+            shortfall_kg=4,
+            unused_budget_paise=800,
+            physical_shortfall_kg=0,
+            budget_shortfall_kg=4,
+            additional_budget_for_full_paise=10_800,
+            additional_budget_completes_goal=True,
+        )
+        out_extra = compare_allocation_result(
+            elig.executable_lots,
+            fx_c.goal.requested_kg,
+            fx_c.goal.budget_mode,
+            fx_c.goal.budget_paise,
+            fx_c.goal.split_mode,
+            bad_extra,
+            oracle_result=oracle_c,
+            recovery_preview=prev_c,
+        )
+        self.assertFalse(out_extra.passed)
+        self.assertEqual(out_extra.verdict, "METADATA_MISMATCH")
+
+        # Wrong selected_versions or selected_suppliers -> METADATA_MISMATCH
+        bad_ver = ProductionAllocationResult(
+            "C_BAD_VER",
+            True,
+            "PARTIAL_OR_SHORTFALL",
+            496,
+            1_279_200,
+            {"LOT_A": 300, "LOT_C": 196},
+            selected_versions={"LOT_A": 99, "LOT_C": 1},
+            selected_suppliers={"LOT_A": "WRONG_SUP", "LOT_C": "SUP_C"},
+            requires_partial_consent=False,  # False when partial consent IS required!
+        )
+        out_ver = compare_allocation_result(
+            elig.executable_lots,
+            fx_c.goal.requested_kg,
+            fx_c.goal.budget_mode,
+            fx_c.goal.budget_paise,
+            fx_c.goal.split_mode,
+            bad_ver,
+            oracle_result=oracle_c,
+            recovery_preview=prev_c,
+        )
+        self.assertFalse(out_ver.passed)
+        self.assertEqual(out_ver.verdict, "METADATA_MISMATCH")
+
+        # False global optimality claim on bounded subset -> CONSTRAINT_VIOLATION
+        bounded_oracle = solve_exhaustive_reference(
+            elig.executable_lots,
+            fx_c.goal.requested_kg,
+            fx_c.goal.budget_mode,
+            fx_c.goal.budget_paise,
+            bounded_subset=True,
+        )
+        false_global = ProductionAllocationResult(
+            "C_FALSE_GLOBAL",
+            True,
+            "PARTIAL_OR_SHORTFALL",
+            496,
+            1_279_200,
+            {"LOT_A": 300, "LOT_C": 196},
+            bounded_subset=True,
+            globally_optimal_claimed=True,
+        )
+        out_glob = compare_allocation_result(
+            elig.executable_lots,
+            fx_c.goal.requested_kg,
+            fx_c.goal.budget_mode,
+            fx_c.goal.budget_paise,
+            fx_c.goal.split_mode,
+            false_global,
+            oracle_result=bounded_oracle,
+        )
+        self.assertFalse(out_glob.passed)
+        self.assertEqual(out_glob.verdict, "CONSTRAINT_VIOLATION")
 
 
 if __name__ == "__main__":

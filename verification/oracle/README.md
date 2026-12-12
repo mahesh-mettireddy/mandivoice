@@ -31,10 +31,11 @@ Compare Codex's future C1 allocator outputs against the oracle without coupling 
 python -m verification.oracle.comparator path/to/batch.json
 ```
 
-Expected JSON batch schema:
+Expected JSON batch schema (core fields required; extended C08 recovery/version/consent metadata fields are verified whenever supplied):
 
 ```json
 {
+  "required_case_ids": ["GOLDEN_A"],
   "cases": [
     {
       "lots": [
@@ -50,12 +51,23 @@ Expected JSON batch schema:
         "status": "OPTIMAL",
         "allocated_kg": 500,
         "total_cost_paise": 1270000,
-        "allocations": {"LOT_A": 300, "LOT_B": 200}
+        "allocations": {"LOT_A": 300, "LOT_B": 200},
+        "requested_kg": 500,
+        "shortfall_kg": 0,
+        "unused_budget_paise": 30000,
+        "selected_versions": {"LOT_A": 1, "LOT_B": 1},
+        "selected_suppliers": {"LOT_A": "SUP_A", "LOT_B": "SUP_B"},
+        "requires_split_confirmation": false,
+        "requires_partial_consent": true,
+        "may_proceed_to_review": true,
+        "authorizes_commit": false
       }
     }
   ]
 }
 ```
+
+Status normalization accepts `OPTIMAL`/`FULFILLED`/`COMPLETE`, `PARTIAL_OR_SHORTFALL`/`PARTIAL`/`SHORTFALL`, `NEEDS_BUDGET_CONFIRMATION`/`NEEDS_BUDGET`/`UNKNOWN_BUDGET`, `NO_SUPPLY`/`EMPTY_SUPPLY`, and `ZERO_TARGET`. Authorization statuses (`COMMITTED`, `EXECUTED`, `APPROVED`) and `authorizes_commit=true` are rejected because no oracle/planner output may authorize an agreement.
 
 ## Running Tests
 

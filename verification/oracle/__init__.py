@@ -5,6 +5,7 @@ from verification.oracle.comparator import (
     ProductionAllocationResult,
     compare_allocation_result,
     compare_batch_payload,
+    normalize_plan_status,
 )
 from verification.oracle.eligibility import (
     EligibilityBucket,
@@ -71,6 +72,7 @@ __all__ = [
     "classify_candidates",
     "compare_allocation_result",
     "compare_batch_payload",
+    "normalize_plan_status",
     "compute_recovery_preview",
     "convert_qty_to_whole_kg",
     "parse_rupees_to_paise",
