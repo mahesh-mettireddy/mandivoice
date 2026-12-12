@@ -179,6 +179,99 @@ class CommercialConcurrencyAssertionTests(unittest.TestCase):
         with self.assertRaises(CommercialInvariantViolation):
             assert_comp_20_frozen_golden_partial_agreement(300, 300, 0, "SOLD_OUT", 750_000, 1_280_000, 300, 200, 1_280_000)
 
+    def test_t08_semantic_pg16_catalog_validation_positive_and_negative(self) -> None:
+        import copy
+        from verification.integration.c1_commercial_driver import (
+            REQUIRED_C05_TABLES,
+            REQUIRED_C05_INDEX_TABLES,
+            REQUIRED_COLUMN_TYPES,
+            REQUIRED_FOREIGN_KEYS,
+            REQUIRED_UNIQUE_SCOPES,
+            validate_c05_pg_catalog,
+        )
+
+        # Build a realistic compliant synthetic PG16 catalog fixture (without live PG16)
+        cols: dict[str, dict[str, dict[str, object]]] = {}
+        for tbl, cmap in REQUIRED_COLUMN_TYPES.items():
+            cols[tbl] = {col: {"data_type": types[0], "udt_name": types[0], "nullable": False} for col, types in cmap.items()}
+
+        indexes: dict[str, list[dict[str, object]]] = {}
+        for tbl, ucols in REQUIRED_UNIQUE_SCOPES:
+            indexes.setdefault(tbl, []).append({"unique": True, "primary": False, "columns": list(ucols), "predicate": None})
+        indexes.setdefault("partial_consents", []).append(
+            {
+                "unique": True,
+                "primary": False,
+                "columns": ["bound_offer_id", "bound_terms_version"],
+                "predicate": "(((state)::text = 'VALID'::text) AND (bound_offer_id IS NOT NULL))",
+            }
+        )
+        for tbl in REQUIRED_C05_INDEX_TABLES:
+            indexes.setdefault(tbl, []).append({"unique": False, "primary": False, "columns": ["id"], "predicate": None})
+
+        valid_catalog = {
+            "tables": list(REQUIRED_C05_TABLES) + ["alembic_version"],
+            "columns": cols,
+            "checks": {
+                "listings": [
+                    "CHECK ((remaining_qty_kg >= 0) AND (remaining_qty_kg <= initial_qty_kg))",
+                    "CHECK ((ask_rate_paise_per_kg > 0))",
+                ],
+                "buyer_goals": [
+                    "CHECK (((budget_mode = 'CAPPED') AND (budget_paise >= 0)) OR (budget_mode IN ('UNKNOWN','UNLIMITED')))",
+                ],
+                "offer_terms": [
+                    "CHECK ((qty_kg > 0) AND (rate_paise_per_kg > 0) AND (total_paise = qty_kg * rate_paise_per_kg))",
+                ],
+                "agreements": [
+                    "CHECK ((qty_kg > 0) AND (rate_paise_per_kg > 0) AND (total_paise = qty_kg * rate_paise_per_kg))",
+                ],
+                "partial_consents": [
+                    "CHECK (state IN ('VALID', 'INVALIDATED'))",
+                ],
+            },
+            "indexes": indexes,
+            "foreign_keys": [{"table": t, "ref_table": r, "delete_rule": "RESTRICT"} for t, r in REQUIRED_FOREIGN_KEYS],
+            "cascade_fks": [],
+            "alembic_revisions": ["0001_c05_initial"],
+        }
+
+        res_ok = validate_c05_pg_catalog(valid_catalog, expected_alembic_revision="0001_c05_initial")
+        self.assertTrue(res_ok["valid"], msg=f"Unexpected errors: {res_ok['errors']}")
+
+        # 1. Bogus/unrelated CHECK constraint on listings fails semantic check even though count >= 1
+        cat_bad_chk = copy.deepcopy(valid_catalog)
+        cat_bad_chk["checks"]["listings"] = ["CHECK ((1 = 1))"]
+        self.assertFalse(validate_c05_pg_catalog(cat_bad_chk)["valid"])
+
+        # 2. Incorrect money column type (double precision instead of bigint) fails
+        cat_float_col = copy.deepcopy(valid_catalog)
+        cat_float_col["columns"]["listings"]["ask_rate_paise_per_kg"] = {"data_type": "double precision", "udt_name": "float8"}
+        self.assertFalse(validate_c05_pg_catalog(cat_float_col)["valid"])
+
+        # 3. partial_consents unique index missing WHERE predicate fails
+        cat_no_pred = copy.deepcopy(valid_catalog)
+        for idx in cat_no_pred["indexes"]["partial_consents"]:
+            if idx["columns"] == ["bound_offer_id", "bound_terms_version"]:
+                idx["predicate"] = None
+        self.assertFalse(validate_c05_pg_catalog(cat_no_pred)["valid"])
+
+        # 4. Missing unique scope on agreements(offer_id) fails
+        cat_no_uniq_ag = copy.deepcopy(valid_catalog)
+        cat_no_uniq_ag["indexes"]["agreements"] = [i for i in cat_no_uniq_ag["indexes"]["agreements"] if not i.get("unique")]
+        self.assertFalse(validate_c05_pg_catalog(cat_no_uniq_ag)["valid"])
+
+        # 5. Multiple alembic heads or wrong expected revision fails
+        cat_multi_head = copy.deepcopy(valid_catalog)
+        cat_multi_head["alembic_revisions"] = ["0001_a", "0002_b"]
+        self.assertFalse(validate_c05_pg_catalog(cat_multi_head)["valid"])
+        self.assertFalse(validate_c05_pg_catalog(valid_catalog, expected_alembic_revision="0002_other")["valid"])
+
+        # 6. CASCADE FK fails
+        cat_casc = copy.deepcopy(valid_catalog)
+        cat_casc["cascade_fks"] = [{"table": "offers", "ref_table": "listings", "delete_rule": "CASCADE"}]
+        self.assertFalse(validate_c05_pg_catalog(cat_casc)["valid"])
+
 
 if __name__ == "__main__":
     unittest.main()
