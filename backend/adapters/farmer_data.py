@@ -15,6 +15,7 @@ from pathlib import Path
 import httpx
 import yaml
 
+from adapters.private_files import private_text
 from market.reference import INDIA, Record, normalized, paise_per_kg
 from shared.core import Uow, digest
 
@@ -38,7 +39,12 @@ class AgmarknetOfficial:
     """Bounded state and commodity lookup on the approved data.gov.in resource."""
 
     async def fetch(self, commodity: str, state: str) -> list[Record]:
-        key = os.getenv("AGMARKNET_API_KEY", "").strip()
+        if "AGMARKNET_API_KEY_FILE" in os.environ:
+            if "AGMARKNET_API_KEY" in os.environ:
+                raise ValueError("ambiguous market settings")
+            key = private_text("AGMARKNET_API_KEY_FILE")
+        else:
+            key = os.getenv("AGMARKNET_API_KEY", "").strip()
         if not key:
             raise ValueError("market credential unavailable")
         params = {"api-key": key, "format": "json", "filters[state.keyword]": state,

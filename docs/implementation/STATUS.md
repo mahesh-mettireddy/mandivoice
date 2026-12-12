@@ -1,5 +1,9 @@
 # V1 candidate · recovered implementation baseline
 
+## S7 · A01/A15 private runtime mounts
+
+Parent 1dadba8. D05/68–73, R01/19/20/59–61/63/64. Base Compose now references a database password file and constructs the connection URL internally. Optional overlays isolate ADC and market keys to app and the evidence key to app+migrate. Self-review covered rootless UID mapping, links, FIFO, permissions, length, ambiguity and inclusion of shared review vocabulary. A fresh image (5820af2e694c) and isolated rootless Compose stack reached healthy with PostgreSQL 16, migration 006 and seed. Verified mounted files read only and service-specific, no database URL, password or market key values in Docker Config.Env. Synthetic private files only. Four targeted tests, scoped typing and Ruff passed. See RUNBOOK.md for changed Compose variables. Provider entitlement, deployment host and storage controls remain unverified.
+
 ## S7 · A13 localized review coverage
 
 Parent 111d331. D04/41/47/48, R24/28. Counteroffers contained previous_terms outside the read-back vocabulary and eight actions lacked specific spoken consequences. A shared EN/HI/TE lexicon now supplies all 12 action effects and labels for manual and recorded review. Added previous terms, local month names, IST rollover and the immutable review deadline. Unknown terms require manual review and long UTF-8 input is bounded. Self-review included nested replacement and area lists, consent shortfall, counteroffer old/new values and unchanged hash authority. 46 unit and synthetic PG tests passed, including 36 action/locale combinations, 3 failure controls and 7 decision cases. Two Chromium checks passed for Hindi and Telugu manual rejection without publication. Scoped mypy, Ruff F/E9 and production build passed. Real STT/TTS audio and human language validation remain blocked.

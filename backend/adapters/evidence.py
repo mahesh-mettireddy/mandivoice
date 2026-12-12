@@ -4,15 +4,14 @@ from __future__ import annotations
 
 import json
 import os
-import stat
 from base64 import b64decode, b64encode
-from pathlib import Path
 from typing import Any
 from uuid import UUID
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from adapters.private_files import private_bytes
 from shared.core import Fault, canonical
 
 Row = dict[str, Any]
@@ -20,14 +19,7 @@ Row = dict[str, Any]
 
 def cipher() -> AESGCM:
     try:
-        path = Path(os.environ["VOICE_EVIDENCE_KEY_FILE"])
-        if not path.is_absolute():
-            raise ValueError
-        with path.open("rb") as stream:
-            mode = os.fstat(stream.fileno()).st_mode
-            if not stat.S_ISREG(mode) or mode & 0o077:
-                raise ValueError
-            key = stream.read(33)
+        key = private_bytes("VOICE_EVIDENCE_KEY_FILE", 32)
         if len(key) != 32:
             raise ValueError
         return AESGCM(key)

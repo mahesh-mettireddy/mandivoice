@@ -18,3 +18,9 @@ docs
 !/.env.example
 frontend/playwright-report
 frontend/test-results
+**/*.pem
+**/*.key
+**/*credentials*.json
+**/*service-account*.json
+**/.secrets
+**/secrets

@@ -1,0 +1,12 @@
+services:
+  migrate:
+    secrets: [evidence_key]
+    environment:
+      VOICE_EVIDENCE_KEY_FILE: /run/secrets/evidence_key
+  app:
+    secrets: [evidence_key]
+    environment:
+      VOICE_EVIDENCE_KEY_FILE: /run/secrets/evidence_key
+secrets:
+  evidence_key:
+    file: ${MV_EVIDENCE_KEY_FILE:?Use a private 32-byte evidence key file}

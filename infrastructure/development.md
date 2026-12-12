@@ -39,11 +39,11 @@ The historical Round 2 tests and their known results remain in the baseline ledg
 
 ## Compose
 
-Export POSTGRES_PASSWORD and COMPOSE_DATABASE_URL privately. The latter points to the db service on 5432 and uses the mandivoice database and role. Start with `docker compose up --build -d`. PostgreSQL becomes healthy before the one-shot Alembic migration and seed. The application is published on the local machine on port 8010 and retains Secure cookies. Open the loopback URL in a compatible browser. Stop with `docker compose down` to preserve the isolated database volume.
+Set MV_DB_PASSWORD_FILE to an absolute private file path following the [Compose runbook](../docs/implementation/RUNBOOK.md#private-compose-runtime). Start with `docker compose up --build -d`. PostgreSQL becomes healthy before the one-shot Alembic migration and seed. The application is published on the local machine on port 8010 and retains Secure cookies. Open the loopback URL in a compatible browser. Stop with `docker compose down` to preserve the isolated database volume.
 
 ## M01 schema and runtime notes
 
-The 26 C05 product tables are present. `auth_attempts` is a supporting security table for shared authentication throttling. It stores hashed scope/subject buckets, attempt counts and window timestamps. Authentication counts attempts before verifying passwords so failed authentication still consumes the limit. Successful login clears the username failure counter and retains the IP limit. The adapter opportunistically purges obsolete buckets. Alembic's own version table is separate. Neither table adds a product module or queue. Revision 003 remains the migration head.
+The 26 C05 product tables are present. `auth_attempts` is a supporting security table for shared authentication throttling. It stores hashed scope/subject buckets, attempt counts and window timestamps. Authentication counts attempts before verifying passwords so failed authentication still consumes the limit. Successful login clears the username failure counter and retains the IP limit. The adapter opportunistically purges obsolete buckets. Alembic's own version table is separate. Neither table adds a product module or queue. Revision 003 was the M01 baseline. The current evidence migration is 006.
 
 The earlier container exited 255 because files transferred from the owner-only Cloud workspace retained their mode in the image. The non-root migration user could not read /srv/alembic.ini. The image now makes its application sources and config readable, and Compose passes Alembic the exact config path. Keep database secrets out of the build context.
 

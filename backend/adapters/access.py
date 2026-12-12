@@ -5,12 +5,23 @@ import os
 from typing import Any
 from fastapi import Request
 from sqlalchemy import Connection, NestedTransaction,create_engine,text
+from sqlalchemy.engine import URL
+from adapters.private_files import private_text
 from shared.core import Principal,require
+
+def database_url() -> str | URL:
+    if "MV_DB_PASSWORD_FILE" in os.environ:
+        if "DATABASE_URL" in os.environ:
+            raise ValueError("Ambiguous database settings")
+        return URL.create("postgresql+psycopg",username="mandivoice",host="db",port=5432,
+                          database="mandivoice",password=private_text("MV_DB_PASSWORD_FILE"))
+    return os.environ["DATABASE_URL"]
+
 
 # Pooled psycopg connections can outlive a schema upgrade or switch search paths.
 # A server-prepared SELECT with an old row type fails with SQLSTATE 0A000, even
 # after a successful decision. Keep bound parameters, but replan each statement.
-engine=create_engine(os.environ["DATABASE_URL"], pool_size=5,max_overflow=2,pool_timeout=5,
+engine=create_engine(database_url(), pool_size=5,max_overflow=2,pool_timeout=5,
                      pool_pre_ping=True,hide_parameters=True,connect_args={"prepare_threshold":None,"options":"-c timezone=UTC -c lock_timeout=4000 -c statement_timeout=12000"})
 
 class Sql:

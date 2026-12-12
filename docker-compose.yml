@@ -4,7 +4,8 @@ services:
     environment:
       POSTGRES_DB: mandivoice
       POSTGRES_USER: mandivoice
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in a private shell}
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -14,19 +15,21 @@ services:
       retries: 30
   migrate:
     build: .
+    secrets: [db_password]
     depends_on:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: ${COMPOSE_DATABASE_URL:?Set COMPOSE_DATABASE_URL for db}
+      MV_DB_PASSWORD_FILE: /run/secrets/db_password
     command: ["sh","-c","alembic -c /srv/alembic.ini upgrade head && python -m adapters.farmer_data"]
   app:
     build: .
+    secrets: [db_password]
     depends_on:
       migrate:
         condition: service_completed_successfully
     environment:
-      DATABASE_URL: ${COMPOSE_DATABASE_URL:?Set COMPOSE_DATABASE_URL for db}
+      MV_DB_PASSWORD_FILE: /run/secrets/db_password
       COOKIE_SECURE: "1"
       GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:-}
       GOOGLE_MODEL_LOCATION: ${GOOGLE_MODEL_LOCATION:-}
@@ -38,6 +41,7 @@ services:
       STT_LOCALES: ${STT_LOCALES:-}
       TTS_PROVIDER: ${TTS_PROVIDER:-}
       TTS_VOICE: ${TTS_VOICE:-}
+      REVIEW_VOICE_VERIFIED_LOCALES: ${REVIEW_VOICE_VERIFIED_LOCALES:-}
       HISTORY_RETENTION_DAYS: ${HISTORY_RETENTION_DAYS:-30}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
       PORT: "8010"
@@ -50,3 +54,6 @@ services:
       retries: 5
 volumes:
   postgres_data:
+secrets:
+  db_password:
+    file: ${MV_DB_PASSWORD_FILE:?Use an absolute private database password file}
