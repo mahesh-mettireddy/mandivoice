@@ -19,7 +19,7 @@
       "risk": "P0",
       "owner": "AntiGravity (toolkit) + Codex (C1 boundary)",
       "required_env": "Python 3.11 stdlib",
-      "adapter_dependency": "None for standalone oracle; C1 JSON DTOs for production binding",
+      "adapter_dependency": "C1 DTO/JUnit result verifying bool/float/neg/bounds rejection at /seller/drafts, /buyer/goals, and /offers",
       "test_ref": "verification/oracle/test_oracle.py::TestNumericAndSchemaValidation::test_rejects_boolean_and_float_inputs",
       "expected_assertions": [
         "Reject bool/float/negative money/qty, enforce MAX_QTY_KG/MAX_RATE_PAISE/MAX_MONEY_PAISE/JS_MAX_SAFE_INTEGER"
@@ -29,7 +29,9 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
       "evidence_ref": "verification/evidence/toolkit_run.json",
-      "standalone_module_key": "oracle"
+      "standalone_module_key": "oracle",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "C1_UNIT_MONEY_BOUNDS"
     },
     {
       "obligation_id": "OBL_UNIT_DECIMAL_CONVERSION",
@@ -47,7 +49,7 @@
       "risk": "P0",
       "owner": "AntiGravity",
       "required_env": "Python 3.11 stdlib",
-      "adapter_dependency": "None",
+      "adapter_dependency": "C1 Decimal unit-conversion/rounding boundary report",
       "test_ref": "verification/oracle/test_oracle.py::TestNumericAndSchemaValidation::test_decimal_conversions_and_rounding_boundaries",
       "expected_assertions": [
         "1 quintal=100kg Decimal exact conversion; reject >2 decimal rupees; reject fractional trade kg"
@@ -57,7 +59,9 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
       "evidence_ref": "verification/evidence/toolkit_run.json",
-      "standalone_module_key": "oracle"
+      "standalone_module_key": "oracle",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "C1_UNIT_DECIMAL_CONVERSION"
     },
     {
       "obligation_id": "OBL_UNIT_ORACLE_EXHAUSTIVE_AND_GOLDEN",
@@ -74,7 +78,7 @@
       "risk": "P0",
       "owner": "AntiGravity",
       "required_env": "Python 3.11 stdlib",
-      "adapter_dependency": "Production allocator JSON batch comparator for C1 comparison",
+      "adapter_dependency": "C1 production allocator batch compared via verification/oracle/comparator.py::compare_batch_payload",
       "test_ref": "verification/oracle/test_oracle.py",
       "expected_assertions": [
         "max_qty -> min_cost -> min_lots -> canonical tie; cap+1; zero/unknown/unlimited budgets; split=MULTI_LOT/SINGLE_LOT/UNDECIDED; quote isolation; non-mutating recovery"
@@ -84,7 +88,9 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
       "evidence_ref": "verification/evidence/toolkit_run.json",
-      "standalone_module_key": "oracle"
+      "standalone_module_key": "oracle",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "C1_ORACLE_BATCH"
     },
     {
       "obligation_id": "OBL_UNIT_VOICE_NFC_IDIOMS",
@@ -101,7 +107,7 @@
       "risk": "P0",
       "owner": "AntiGravity (toolkit); Native reviewer + Codex (C1 output)",
       "required_env": "Python 3.11 stdlib",
-      "adapter_dependency": "Wishu ExtractionOutput export from C1",
+      "adapter_dependency": "C1 Wishu ExtractionOutput evaluation via verification/voice/evaluator.py::evaluate_corpus_outputs",
       "test_ref": "verification/voice/test_voice.py",
       "expected_assertions": [
         "42 synthetic fixtures validate; 5 frozen Hindi/Telugu idioms exact; missing quotes/wrong roles/contradictory patches/stale generation rejected"
@@ -111,7 +117,9 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
       "evidence_ref": "verification/evidence/toolkit_run.json",
-      "standalone_module_key": "voice"
+      "standalone_module_key": "voice",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "C1_VOICE_CORPUS_EVAL"
     },
     {
       "obligation_id": "OBL_UNIT_MARKET_PROVENANCE_AGGREGATION",
@@ -127,7 +135,7 @@
       "risk": "P1",
       "owner": "AntiGravity",
       "required_env": "Python 3.11 stdlib + local snapshot",
-      "adapter_dependency": "Live C1 MarketDataPort binding for integrated test",
+      "adapter_dependency": "C1 M04 market observation & aggregation check via verification/market/validator.py",
       "test_ref": "verification/market/test_market.py",
       "expected_assertions": [
         "5704 rows validated (5700 usable, 4 unusable flagged); no incompatible variety/grade merge; min<=modal<=max; broader geo disclosed"
@@ -137,7 +145,9 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
       "evidence_ref": "verification/evidence/market_snapshot_audit_2026_12_12.json",
-      "standalone_module_key": "market"
+      "standalone_module_key": "market",
+      "obligation_scope": "APPLICATION_INTEGRATED",
+      "live_case_id": "C1_MARKET_INTEGRATION"
     },
     {
       "obligation_id": "OBL_UNIT_REPORTING_AND_RUNNER",
@@ -158,7 +168,7 @@
       "risk": "P0",
       "owner": "AntiGravity",
       "required_env": "Python 3.11 stdlib",
-      "adapter_dependency": "None",
+      "adapter_dependency": "Standalone verification infrastructure obligation (satisfied by reporting + runner + 16/16 targeted mutants)",
       "test_ref": "verification/reporting/test_reporting.py;verification/test_runner_and_mutations.py",
       "expected_assertions": [
         "All-skipped JUnit != PASS; 1-of-6 != complete pass; 0-test/timeout fail closed; 16/16 targeted mutants detected"
@@ -168,7 +178,8 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "NOT_APPLICABLE_STANDALONE_TOOLKIT",
       "evidence_ref": "verification/evidence/runner_mutations_evidence.json",
-      "standalone_module_key": "reporting"
+      "standalone_module_key": "reporting",
+      "obligation_scope": "VERIFICATION_INFRASTRUCTURE_ONLY"
     },
     {
       "obligation_id": "OBL_COMP_01",
@@ -195,7 +206,8 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
       "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
-      "live_case_id": "COMP-01"
+      "live_case_id": "COMP-01",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMP_02",
@@ -224,7 +236,8 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
       "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
-      "live_case_id": "COMP-02"
+      "live_case_id": "COMP-02",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMP_03",
@@ -253,7 +266,8 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
       "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
-      "live_case_id": "COMP-03"
+      "live_case_id": "COMP-03",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMP_04",
@@ -282,7 +296,8 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
       "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
-      "live_case_id": "COMP-04"
+      "live_case_id": "COMP-04",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMP_05",
@@ -310,7 +325,8 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
       "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
-      "live_case_id": "COMP-05"
+      "live_case_id": "COMP-05",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMP_06",
@@ -340,7 +356,8 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
       "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
-      "live_case_id": "COMP-06"
+      "live_case_id": "COMP-06",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMP_07",
@@ -369,7 +386,8 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
       "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
-      "live_case_id": "COMP-07"
+      "live_case_id": "COMP-07",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMP_08",
@@ -398,7 +416,8 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
       "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
-      "live_case_id": "COMP-08"
+      "live_case_id": "COMP-08",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMP_09",
@@ -426,7 +445,8 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
       "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
-      "live_case_id": "COMP-09"
+      "live_case_id": "COMP-09",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMP_10",
@@ -454,7 +474,8 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
       "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
-      "live_case_id": "COMP-10"
+      "live_case_id": "COMP-10",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMP_11",
@@ -483,7 +504,8 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
       "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
-      "live_case_id": "COMP-11"
+      "live_case_id": "COMP-11",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMP_12",
@@ -512,7 +534,8 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
       "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
-      "live_case_id": "COMP-12"
+      "live_case_id": "COMP-12",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMP_13",
@@ -541,7 +564,8 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
       "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
-      "live_case_id": "COMP-13"
+      "live_case_id": "COMP-13",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMP_14",
@@ -569,7 +593,8 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
       "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
-      "live_case_id": "COMP-14"
+      "live_case_id": "COMP-14",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMP_15",
@@ -597,7 +622,8 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
       "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
-      "live_case_id": "COMP-15"
+      "live_case_id": "COMP-15",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMP_16",
@@ -627,7 +653,8 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
       "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
-      "live_case_id": "COMP-16"
+      "live_case_id": "COMP-16",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMP_17",
@@ -655,7 +682,8 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
       "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
-      "live_case_id": "COMP-17"
+      "live_case_id": "COMP-17",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMP_18",
@@ -683,7 +711,8 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
       "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
-      "live_case_id": "COMP-18"
+      "live_case_id": "COMP-18",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMP_19",
@@ -711,7 +740,8 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
       "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
-      "live_case_id": "COMP-19"
+      "live_case_id": "COMP-19",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMP_20",
@@ -739,7 +769,8 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
       "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
-      "live_case_id": "COMP-20"
+      "live_case_id": "COMP-20",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_DB_SCHEMA_MIGRATION",
@@ -767,7 +798,8 @@
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PG16_UNAVAILABLE",
       "evidence_ref": "verification/integration/test_comp_races_and_locks.py",
-      "live_case_id": "DB-SCHEMA"
+      "live_case_id": "DB-SCHEMA",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_AUTH_01",
@@ -794,7 +826,8 @@
       "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
-      "evidence_ref": "verification/integration/test_auth_privacy_api.py"
+      "evidence_ref": "verification/integration/test_auth_privacy_api.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_AUTH_02",
@@ -821,7 +854,8 @@
       "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
-      "evidence_ref": "verification/integration/test_auth_privacy_api.py"
+      "evidence_ref": "verification/integration/test_auth_privacy_api.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_AUTH_03",
@@ -850,7 +884,8 @@
       "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
-      "evidence_ref": "verification/integration/test_auth_privacy_api.py"
+      "evidence_ref": "verification/integration/test_auth_privacy_api.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_AUTH_04",
@@ -879,7 +914,8 @@
       "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
-      "evidence_ref": "verification/integration/test_auth_privacy_api.py"
+      "evidence_ref": "verification/integration/test_auth_privacy_api.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_AUTH_05",
@@ -906,7 +942,8 @@
       "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
-      "evidence_ref": "verification/integration/test_auth_privacy_api.py"
+      "evidence_ref": "verification/integration/test_auth_privacy_api.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_AUTH_06",
@@ -933,7 +970,8 @@
       "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
-      "evidence_ref": "verification/integration/test_auth_privacy_api.py"
+      "evidence_ref": "verification/integration/test_auth_privacy_api.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMM_01",
@@ -960,7 +998,8 @@
       "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
-      "evidence_ref": "verification/integration/test_commerce_and_market.py"
+      "evidence_ref": "verification/integration/test_commerce_and_market.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMM_02",
@@ -985,7 +1024,8 @@
       "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
-      "evidence_ref": "verification/integration/test_commerce_and_market.py"
+      "evidence_ref": "verification/integration/test_commerce_and_market.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMM_03",
@@ -1012,7 +1052,8 @@
       "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
-      "evidence_ref": "verification/integration/test_commerce_and_market.py"
+      "evidence_ref": "verification/integration/test_commerce_and_market.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMM_04",
@@ -1041,7 +1082,8 @@
       "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
-      "evidence_ref": "verification/integration/test_commerce_and_market.py"
+      "evidence_ref": "verification/integration/test_commerce_and_market.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_COMM_05",
@@ -1067,7 +1109,8 @@
       "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
-      "evidence_ref": "verification/integration/test_commerce_and_market.py"
+      "evidence_ref": "verification/integration/test_commerce_and_market.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_WISHU_01",
@@ -1093,7 +1136,8 @@
       "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PROVIDER_SEAM_UNAVAILABLE",
-      "evidence_ref": "verification/integration/test_wishu_and_providers.py"
+      "evidence_ref": "verification/integration/test_wishu_and_providers.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_WISHU_02",
@@ -1120,7 +1164,8 @@
       "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PROVIDER_SEAM_UNAVAILABLE",
-      "evidence_ref": "verification/integration/test_wishu_and_providers.py"
+      "evidence_ref": "verification/integration/test_wishu_and_providers.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_WISHU_03",
@@ -1147,7 +1192,8 @@
       "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_AND_PROVIDER_SEAM_UNAVAILABLE",
-      "evidence_ref": "verification/integration/test_wishu_and_providers.py"
+      "evidence_ref": "verification/integration/test_wishu_and_providers.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_MANUAL_NATIVE_SPEAKER_REVIEW",
@@ -1173,7 +1219,8 @@
       "standalone_test_status": "NOT_RUN",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "NATIVE_SPEAKER_REVIEW_NOT_PERFORMED",
-      "evidence_ref": "verification/voice/REVIEW_CHECKLIST.md"
+      "evidence_ref": "verification/voice/REVIEW_CHECKLIST.md",
+      "obligation_scope": "MANUAL_HUMAN"
     },
     {
       "obligation_id": "OBL_E2E_01",
@@ -1206,7 +1253,8 @@
       "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_FRONTEND_AND_SELECTORS_UNAVAILABLE",
-      "evidence_ref": "verification/integration/test_browser_e2e.py"
+      "evidence_ref": "verification/integration/test_browser_e2e.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_E2E_02",
@@ -1235,7 +1283,8 @@
       "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_FRONTEND_AND_SELECTORS_UNAVAILABLE",
-      "evidence_ref": "verification/integration/test_browser_e2e.py"
+      "evidence_ref": "verification/integration/test_browser_e2e.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_E2E_03",
@@ -1262,7 +1311,8 @@
       "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_FRONTEND_UNAVAILABLE",
-      "evidence_ref": "verification/evidence/module6_responsive_evidence.json"
+      "evidence_ref": "verification/evidence/module6_responsive_evidence.json",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_OPS_01",
@@ -1290,7 +1340,8 @@
       "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_INFRA_AND_PG16_UNAVAILABLE",
-      "evidence_ref": "verification/integration/test_ops_resilience_load.py"
+      "evidence_ref": "verification/integration/test_ops_resilience_load.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_OPS_02",
@@ -1316,7 +1367,8 @@
       "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_INFRA_AND_PG16_UNAVAILABLE",
-      "evidence_ref": "verification/integration/test_ops_resilience_load.py"
+      "evidence_ref": "verification/integration/test_ops_resilience_load.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_OPS_03",
@@ -1343,7 +1395,8 @@
       "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "C1_INFRA_AND_PG16_UNAVAILABLE",
-      "evidence_ref": "verification/integration/test_ops_resilience_load.py"
+      "evidence_ref": "verification/integration/test_ops_resilience_load.py",
+      "obligation_scope": "APPLICATION_INTEGRATED"
     },
     {
       "obligation_id": "OBL_MANUAL_GCP_PREFLIGHT",
@@ -1372,7 +1425,8 @@
       "standalone_test_status": "NOT_RUN",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "INTEGRATED_C1_PROVIDER_EVAL_NOT_RUN",
-      "evidence_ref": null
+      "evidence_ref": null,
+      "obligation_scope": "MANUAL_HUMAN"
     },
     {
       "obligation_id": "OBL_MANUAL_LIVE_DEPLOY",
@@ -1398,7 +1452,8 @@
       "standalone_test_status": "NOT_RUN",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "LIVE_CLOUD_DEPLOYMENT_NOT_EXECUTED",
-      "evidence_ref": "verification/acceptance/DEPLOYMENT_CHECKLIST.md"
+      "evidence_ref": "verification/acceptance/DEPLOYMENT_CHECKLIST.md",
+      "obligation_scope": "MANUAL_HUMAN"
     },
     {
       "obligation_id": "OBL_MANUAL_INDEPENDENT_EGM_AND_COUNCIL",
@@ -1425,7 +1480,8 @@
       "standalone_test_status": "NOT_RUN",
       "c1_execution_status": "NOT_RUN",
       "c1_blocker": "SINGLE_AGENT_EXECUTION_CONSTRAINT",
-      "evidence_ref": "verification/CHECKPOINT.json"
+      "evidence_ref": "verification/CHECKPOINT.json",
+      "obligation_scope": "MANUAL_HUMAN"
     }
   ]
 }

@@ -1,4 +1,4 @@
-"""Fail-closed full C1 acceptance orchestrator driven by validated execution evidence (B8-B9)."""
+"""Fail-closed full C1 acceptance orchestrator with separate toolkit & application revisions (T01/T02)."""
 
 from __future__ import annotations
 
@@ -35,8 +35,10 @@ def run_full_acceptance(
     *,
     c1_repo_root: Path | None = None,
     manual_evidence: Mapping[str, Mapping[str, Any]] | None = None,
+    external_adapter_suites: Mapping[str, Mapping[str, Any]] | None = None,
+    allow_dirty_workspace: bool = False,
 ) -> dict[str, Any]:
-    """Run all standalone checks + external C1 probes; derive acceptance solely from execution evidence."""
+    """Run standalone checks + external C1 probes; separate toolkit & C1 application SHAs."""
     cfg = config or load_target_config_from_env()
 
     toolkit = run_suite(quiet=True)
@@ -44,7 +46,8 @@ def run_full_acceptance(
     disposition = load_and_validate_disposition()
     matrix = load_and_validate_obligations()
 
-    tested_rev = cfg.expected_revision or toolkit["tested_revision"]
+    verification_rev = str(toolkit["tested_revision"])
+    application_rev = cfg.expected_revision
 
     pg_driver = C1CommercialDriver(config=cfg, pg=Postgres16Harness(cfg))
     ext_suites: dict[str, tuple[dict[str, Any], int]] = {
@@ -57,24 +60,32 @@ def run_full_acceptance(
     }
 
     ext_summaries = {name: s for name, (s, _) in ext_suites.items()}
+    if external_adapter_suites:
+        for k, v in external_adapter_suites.items():
+            ext_summaries[k] = dict(v)
     ext_codes = [ec for (_, ec) in ext_suites.values()]
 
     reconciled = reconcile_obligations_from_evidence(
         matrix,
-        target_revision=tested_rev,
+        verification_revision=verification_rev,
+        application_revision=application_rev,
+        expected_run_id=cfg.run_id,
+        expected_application_service=cfg.expected_service,
+        allow_dirty_workspace=allow_dirty_workspace,
         toolkit_summary=toolkit,
+        mutations_report=mutations,
         external_suites=ext_summaries,
         manual_evidence=manual_evidence,
     )
 
     standalone_ok = bool(toolkit.get("complete_toolkit_accepted")) and bool(mutations.get("passed"))
     any_ext_failed = any(ec == EXIT_FAIL for ec in ext_codes) or reconciled["c1_execution_counts"]["FAIL"] > 0
-    all_ext_passed = all(ec == EXIT_PASS for ec in ext_codes)
+    all_app_passed = reconciled["application_and_manual_passed"] == reconciled["application_and_manual_total"]
 
     if not standalone_ok or any_ext_failed:
         full_c1_status = "FAIL"
         exit_code = EXIT_FAIL
-    elif not all_ext_passed or reconciled["c1_execution_counts"]["PASS"] < reconciled["total_obligations"]:
+    elif not all_app_passed or any(ec == EXIT_BLOCKED for ec in ext_codes):
         full_c1_status = "NOT_RUN"
         exit_code = EXIT_BLOCKED
     else:
@@ -86,7 +97,10 @@ def run_full_acceptance(
         + matrix["implementation_counts"]["PARTIAL"]
     )
     return {
-        "tested_revision": tested_rev,
+        "verification_revision": verification_rev,
+        "application_revision": application_rev,
+        "tested_revision": application_rev or verification_rev,
+        "run_id": cfg.run_id,
         "c1_candidate_status": matrix["c1_candidate_status"],
         "derived_from_execution_evidence": reconciled["derived_from_execution_evidence"],
         "standalone_toolkit_status": "PASS" if standalone_ok else "FAIL",
@@ -98,14 +112,15 @@ def run_full_acceptance(
         "obligations_asset_coverage_pct": round((mapped_or_manual / reconciled["total_obligations"]) * 100.0, 2),
         "obligations_built_only_count": matrix["implementation_counts"]["BUILT"],
         "standalone_execution_counts": reconciled["standalone_execution_counts"],
-        "c1_acceptance_passed_count": reconciled["c1_execution_counts"]["PASS"],
+        "application_and_manual_total": reconciled["application_and_manual_total"],
+        "c1_acceptance_passed_count": reconciled["application_and_manual_passed"],
         "c1_execution_counts": reconciled["c1_execution_counts"],
         "c1_acceptance_pass_rate_pct": reconciled["c1_acceptance_pass_pct"],
         "full_c1_acceptance_status": full_c1_status,
         "exit_code": exit_code,
         "external_suites": ext_summaries,
         "reconciled_obligations": reconciled["obligations"],
-        "note": "Obligation outcomes derived strictly from validated revision-bound execution evidence; never from static obligations.json.",
+        "note": "Verification toolkit SHA and C1 application SHA are tracked separately; C1 acceptance rate covers application/manual obligations only.",
     }
 
 
@@ -113,17 +128,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run MandiVoice full C1 acceptance verification (fail-closed).")
     parser.add_argument("--json", action="store_true", help="Emit JSON output.")
     parser.add_argument("--c1-repo-root", type=Path, default=None, help="Optional isolated C1 checkout path.")
+    parser.add_argument("--allow-dirty", action="store_true", help="Explicitly disclose dirty workspace during local test runs.")
     args = parser.parse_args(argv)
 
-    rep = run_full_acceptance(c1_repo_root=args.c1_repo_root)
+    rep = run_full_acceptance(c1_repo_root=args.c1_repo_root, allow_dirty_workspace=args.allow_dirty)
     if args.json:
         print(json.dumps(rep, indent=2))
     else:
         print(
-            f"Standalone Toolkit: {rep['standalone_toolkit_status']} ({rep['standalone_module_tests_total']} module tests, "
-            f"{rep['targeted_mutants_detected']} targeted mutants) | "
-            f"Obligations Mapped/Built+Partial: {rep['obligations_asset_coverage_count']}/{rep['obligations_total']} ({rep['obligations_asset_coverage_pct']}%) | "
-            f"C1 Acceptance Pass Rate (evidence-derived): {rep['c1_acceptance_passed_count']}/{rep['obligations_total']} ({rep['c1_acceptance_pass_rate_pct']}%) | "
+            f"Standalone Toolkit: {rep['standalone_toolkit_status']} (tk_rev={rep['verification_revision'][:8]}, "
+            f"{rep['standalone_module_tests_total']} module tests, {rep['targeted_mutants_detected']} targeted mutants) | "
+            f"Obligations Mapped: {rep['obligations_asset_coverage_count']}/{rep['obligations_total']} ({rep['obligations_asset_coverage_pct']}%) | "
+            f"App/Manual C1 Pass: {rep['c1_acceptance_passed_count']}/{rep['application_and_manual_total']} ({rep['c1_acceptance_pass_rate_pct']}%) | "
             f"Full C1 Acceptance: {rep['full_c1_acceptance_status']} (exit={rep['exit_code']})"
         )
     return int(rep["exit_code"])

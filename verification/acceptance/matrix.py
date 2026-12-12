@@ -17,6 +17,7 @@ DEFAULT_DISPOSITION_PATH = VERIFICATION_DIR / "DISPOSITION_REGISTER.json"
 
 ALL_GATES = tuple(f"G{i:02d}" for i in range(1, 12))
 ALLOWED_LAYERS = frozenset({"UNIT", "CONTRACT_API", "POSTGRESQL", "BROWSER", "OPS_SECURITY_LOAD", "MANUAL_HUMAN"})
+ALLOWED_OBLIGATION_SCOPES = frozenset({"VERIFICATION_INFRASTRUCTURE_ONLY", "APPLICATION_INTEGRATED", "MANUAL_HUMAN"})
 ALLOWED_IMPL_STATUSES = frozenset({"BUILT", "PARTIAL", "PLANNED", "BLOCKED"})
 ALLOWED_EXEC_STATUSES = frozenset({"PASS", "FAIL", "NOT_RUN", "BLOCKED"})
 ALLOWED_RISKS = frozenset({"P0", "P1", "P2"})
@@ -194,6 +195,10 @@ def load_and_validate_obligations(
             raise MatrixValidationError(f"{oid}: invalid layer {layer!r}")
         by_layer[layer] += 1
 
+        scope = row.get("obligation_scope")
+        if scope is not None and scope not in ALLOWED_OBLIGATION_SCOPES:
+            raise MatrixValidationError(f"{oid}: invalid obligation_scope {scope!r}")
+
         if verify_test_refs:
             _validate_test_reference(oid, layer, row["test_ref"], repo_root=root, ast_cache=ast_cache)
 
@@ -258,34 +263,89 @@ def load_and_validate_obligations(
 def reconcile_obligations_from_evidence(
     matrix_data: Mapping[str, Any],
     *,
-    target_revision: str,
+    verification_revision: str,
+    application_revision: str | None = None,
+    expected_run_id: str | None = None,
+    expected_application_service: str = "mandivoice",
+    allow_dirty_workspace: bool = False,
     toolkit_summary: Mapping[str, Any],
+    mutations_report: Mapping[str, Any] | None = None,
     external_suites: Mapping[str, Mapping[str, Any]],
     manual_evidence: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Derive obligation acceptance counts dynamically from validated revision-bound execution evidence.
+    """Derive obligation acceptance counts dynamically using separate toolkit & application revisions.
 
-    Never trusts static c1_execution_status / standalone_test_status in obligations.json.
+    Never requires unrelated toolkit & C1 Git SHAs to match; never trusts static
+    obligations.json statuses; rejects stale, missing-revision, conflicting-run,
+    unrelated-service, and undisclosed dirty-workspace evidence.
     """
-    if not isinstance(target_revision, str) or not target_revision.strip():
-        raise MatrixValidationError("target_revision is required for obligation reconciliation")
-    rev = target_revision.strip()
+    if not isinstance(verification_revision, str) or not verification_revision.strip() or verification_revision.strip() == "UNKNOWN":
+        raise MatrixValidationError("verification_revision must be a valid non-empty revision")
+    tk_expected = verification_revision.strip()
+    app_expected = application_revision.strip() if isinstance(application_revision, str) and application_revision.strip() else None
 
     tk_rev = str(toolkit_summary.get("tested_revision", "")).strip()
-    if tk_rev != rev:
-        raise MatrixValidationError(f"Toolkit evidence revision mismatch: {tk_rev!r} != {rev!r}")
+    if not tk_rev or tk_rev != tk_expected:
+        raise MatrixValidationError(f"Toolkit evidence revision mismatch: {tk_rev!r} != {tk_expected!r}")
+    if toolkit_summary.get("workspace_dirty") is True and not (allow_dirty_workspace and toolkit_summary.get("dirty_workspace_disclosed")):
+        raise MatrixValidationError("Toolkit evidence came from undisclosed dirty workspace")
+
     mod_by_key = {r["module"]: r for r in toolkit_summary.get("results", []) if isinstance(r, Mapping) and "module" in r}
 
-    # Build verified case map across external suite outputs (checking tested_revision + non-empty assertions on PASS)
+    # Build verified case map across external suite outputs with separate revision, run_id & service checks
     ext_cases: dict[str, str] = {}
     for suite_name, suite_payload in external_suites.items():
-        s_rev = str(suite_payload.get("tested_revision", "")).strip()
-        if s_rev != rev:
+        s_run_id = suite_payload.get("run_id")
+        if not isinstance(s_run_id, str) or not s_run_id.strip():
+            raise MatrixValidationError(f"External suite {suite_name!r} missing run_id")
+        if expected_run_id and s_run_id.strip() != expected_run_id.strip():
             raise MatrixValidationError(
-                f"External suite {suite_name!r} revision mismatch: {s_rev!r} != target {rev!r}"
+                f"External suite {suite_name!r} run_id conflict: {s_run_id!r} != {expected_run_id!r}"
             )
+
+        if suite_payload.get("verification_workspace_dirty") is True or suite_payload.get("workspace_dirty") is True:
+            suite_cases_check = suite_payload.get("cases", [])
+            has_live_exec = any(c.get("status") in ("PASS", "FAIL") for c in suite_cases_check)
+            misrepresented_clean = suite_payload.get("claimed_clean") is True
+            if (has_live_exec or misrepresented_clean) and not (
+                allow_dirty_workspace and suite_payload.get("dirty_workspace_disclosed") is True
+            ):
+                raise MatrixValidationError(
+                    f"External suite {suite_name!r}: dirty workspace evidence rejected or misrepresented as clean"
+                )
+
+        if suite_payload.get("verification_revision") is not None:
+            s_tk_rev = str(suite_payload["verification_revision"]).strip()
+            if s_tk_rev != tk_expected:
+                raise MatrixValidationError(
+                    f"External suite {suite_name!r} toolkit revision mismatch: {s_tk_rev!r} != {tk_expected!r}"
+                )
+
+        svc = suite_payload.get("application_service")
+        if svc is not None and expected_application_service:
+            if str(svc).strip().casefold() != expected_application_service.strip().casefold():
+                raise MatrixValidationError(
+                    f"External suite {suite_name!r} came from unrelated service {svc!r} (expected {expected_application_service!r})"
+                )
+
+        suite_cases = suite_payload.get("cases", [])
+        has_live_pass_or_fail = any(c.get("status") in ("PASS", "FAIL") for c in suite_cases)
+        s_app_rev = suite_payload.get("application_revision") or suite_payload.get("tested_revision")
+        if app_expected or has_live_pass_or_fail:
+            s_app_str = str(s_app_rev).strip() if s_app_rev else ""
+            if not s_app_str or s_app_str == "UNKNOWN":
+                raise MatrixValidationError(f"External suite {suite_name!r}: missing application_revision for live results")
+            if app_expected and s_app_str != app_expected:
+                raise MatrixValidationError(
+                    f"External suite {suite_name!r} application revision mismatch: {s_app_str!r} != {app_expected!r}"
+                )
+            if has_live_pass_or_fail and (svc is None or str(svc).strip().casefold() != expected_application_service.casefold()):
+                raise MatrixValidationError(
+                    f"External suite {suite_name!r}: live PASS/FAIL requires verified application_service={expected_application_service!r}"
+                )
+
         seen_local: set[str] = set()
-        for c in suite_payload.get("cases", []):
+        for c in suite_cases:
             cid = str(c.get("case_id", "")).strip()
             st = str(c.get("status", "")).strip()
             if not cid or st not in ALLOWED_EXEC_STATUSES:
@@ -301,10 +361,14 @@ def reconcile_obligations_from_evidence(
     c1_counts = {k: 0 for k in ALLOWED_EXEC_STATUSES}
     standalone_counts = {k: 0 for k in ALLOWED_EXEC_STATUSES}
     reconciled_rows: list[dict[str, Any]] = []
+    mutations_ok = True if mutations_report is None else bool(mutations_report.get("passed"))
 
     for row in matrix_data["obligations"]:
         oid = row["obligation_id"]
         layer = row["layer"]
+        scope = row.get("obligation_scope") or (
+            "MANUAL_HUMAN" if layer == "MANUAL_HUMAN" else "APPLICATION_INTEGRATED"
+        )
 
         # Derive standalone status
         mod_key = row.get("standalone_module_key")
@@ -322,26 +386,29 @@ def reconcile_obligations_from_evidence(
         else:
             derived_standalone = "NOT_RUN"
 
-        # Derive C1 / external execution status (NEVER read static obligations.json status!)
+        # Derive acceptance status strictly by obligation_scope & revision-bound evidence
         live_id = row.get("live_case_id") or oid
-        if layer == "MANUAL_HUMAN":
+        if scope == "VERIFICATION_INFRASTRUCTURE_ONLY":
+            derived_c1 = "PASS" if (derived_standalone == "PASS" and mutations_ok) else (
+                "FAIL" if (derived_standalone == "FAIL" or not mutations_ok) else "NOT_RUN"
+            )
+        elif scope == "MANUAL_HUMAN":
             me = manual_map.get(oid)
             if me is not None:
-                if str(me.get("tested_revision", "")).strip() != rev:
-                    raise MatrixValidationError(f"Manual evidence for {oid} has stale/mismatched revision")
+                m_rev = str(me.get("application_revision") or me.get("verification_revision") or me.get("tested_revision") or "").strip()
+                if not m_rev or (app_expected and me.get("application_revision") and str(me["application_revision"]).strip() != app_expected) or (me.get("verification_revision") and str(me["verification_revision"]).strip() != tk_expected) or (not me.get("application_revision") and not me.get("verification_revision") and m_rev not in (tk_expected, app_expected or "")):
+                    raise MatrixValidationError(f"Manual evidence for {oid} has missing or stale revision: {m_rev!r}")
                 m_st = str(me.get("status", "NOT_RUN")).strip()
                 if m_st == "PASS":
                     if oid == "OBL_MANUAL_NATIVE_SPEAKER_REVIEW" and not me.get("native_reviewer_id"):
                         raise MatrixValidationError(f"{oid}: PASS requires native_reviewer_id")
-                    if not me.get("reviewer_id"):
-                        raise MatrixValidationError(f"{oid}: PASS requires reviewer_id")
+                    if not me.get("reviewer_id") or not me.get("procedure_ref"):
+                        raise MatrixValidationError(f"{oid}: PASS requires reviewer_id and procedure_ref")
                 derived_c1 = m_st if m_st in ALLOWED_EXEC_STATUSES else "NOT_RUN"
             else:
                 derived_c1 = "NOT_RUN"
-        elif layer == "UNIT":
-            # Unit obligations linked to external comparison when live_case_id exists, else NOT_RUN for live C1 app
-            derived_c1 = ext_cases.get(live_id, "NOT_RUN") if row.get("live_case_id") else "NOT_RUN"
         else:
+            # APPLICATION_INTEGRATED (never promotes standalone unit tests to C1 execution PASS!)
             derived_c1 = ext_cases.get(live_id, "NOT_RUN")
 
         standalone_counts[derived_standalone] += 1
@@ -350,19 +417,27 @@ def reconcile_obligations_from_evidence(
             {
                 "obligation_id": oid,
                 "layer": layer,
+                "obligation_scope": scope,
                 "derived_standalone_status": derived_standalone,
                 "derived_c1_status": derived_c1,
             }
         )
 
     total = len(reconciled_rows)
+    app_only_rows = [r for r in reconciled_rows if r["obligation_scope"] != "VERIFICATION_INFRASTRUCTURE_ONLY"]
+    app_passed = sum(1 for r in app_only_rows if r["derived_c1_status"] == "PASS")
     return {
-        "tested_revision": rev,
+        "verification_revision": tk_expected,
+        "application_revision": app_expected,
+        "tested_revision": app_expected or tk_expected,
+        "run_id": expected_run_id,
         "total_obligations": total,
+        "application_and_manual_total": len(app_only_rows),
+        "application_and_manual_passed": app_passed,
         "derived_from_execution_evidence": True,
         "standalone_execution_counts": standalone_counts,
         "c1_execution_counts": c1_counts,
-        "c1_acceptance_pass_pct": round((c1_counts["PASS"] / total) * 100.0, 2) if total else 0.0,
+        "c1_acceptance_pass_pct": round((app_passed / len(app_only_rows)) * 100.0, 2) if app_only_rows else 0.0,
         "obligations": reconciled_rows,
     }
 

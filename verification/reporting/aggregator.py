@@ -99,6 +99,8 @@ def build_acceptance_report(
     environment: Mapping[str, Any],
     commands: Sequence[Mapping[str, Any]],
     module_statuses: Mapping[str, Mapping[str, Any]],
+    verification_revision: str | None = None,
+    application_revision: str | None = None,
     toolkit_summary: Mapping[str, Any] | None = None,
     junit_pg_integration: Mapping[str, Any] | None = None,
     oracle_comparison: Mapping[str, Any] | None = None,
@@ -132,18 +134,25 @@ def build_acceptance_report(
             raise EvidenceValidationError(f"{mod_key}: invalid standalone_test_status {exec_st!r}")
         normalized_modules[mod_key] = dict(meta)
 
-    # Check stale revision consistency across ingested evidence
+    # Check revision consistency separately for verification toolkit vs C1 application artifacts (T01)
+    expected_toolkit_rev = (verification_revision or revision).strip()
+    expected_app_rev = (application_revision or revision).strip()
+    if toolkit_summary and toolkit_summary.get("tested_revision") is not None:
+        tk_rev = str(toolkit_summary["tested_revision"]).strip()
+        if tk_rev and tk_rev != expected_toolkit_rev:
+            raise EvidenceValidationError(
+                f"Stale toolkit revision mismatch in toolkit_summary: {tk_rev!r} != {expected_toolkit_rev!r}"
+            )
     for label, artifact in (
-        ("toolkit_summary", toolkit_summary),
         ("oracle_comparison", oracle_comparison),
         ("challenge_report", challenge_report),
         ("responsive_report", responsive_report),
     ):
         if artifact and artifact.get("tested_revision") is not None:
             art_rev = str(artifact["tested_revision"]).strip()
-            if art_rev and art_rev != revision.strip():
+            if art_rev and art_rev != expected_app_rev:
                 raise EvidenceValidationError(
-                    f"Stale revision mismatch in {label}: {art_rev!r} != target {revision!r}"
+                    f"Stale application revision mismatch in {label}: {art_rev!r} != target {expected_app_rev!r}"
                 )
 
     # Validate commands shape
@@ -360,6 +369,8 @@ def build_acceptance_report(
     report = {
         "schema_version": "1.1",
         "tested_revision": revision,
+        "verification_revision": expected_toolkit_rev,
+        "application_revision": application_revision,
         "verification_branch": branch,
         "environment": dict(environment),
         "commands": validated_cmds,

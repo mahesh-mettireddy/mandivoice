@@ -230,6 +230,27 @@ class TestHardenedReportingV2(unittest.TestCase):
                 toolkit_summary=tk_stale,
             )
 
+        # Separate verification_revision vs application_revision succeeds cleanly without forcing identical SHAs (T01)
+        tk_ok = parse_toolkit_summary_json(
+            {"tested_revision": "tk_sha_1", "results": [{"module": "oracle", "execution_status": "PASS", "exit_code": 0}]}
+        )
+        orc_ok = parse_oracle_comparison_json(
+            {"tested_revision": "app_sha_2", "total_cases": 1, "passed_cases": 1, "failed_cases": 0, "outcomes": [{"case_id": "c1", "passed": True}]}
+        )
+        sep_rep = build_acceptance_report(
+            revision="tk_sha_1",
+            verification_revision="tk_sha_1",
+            application_revision="app_sha_2",
+            branch="test/verification-toolkit",
+            environment={},
+            commands=[],
+            module_statuses={"oracle": {"implementation_status": "BUILT", "standalone_test_status": "PASS", "gates": ["G05"]}},
+            toolkit_summary=tk_ok,
+            oracle_comparison=orc_ok,
+        )
+        self.assertEqual(sep_rep["verification_revision"], "tk_sha_1")
+        self.assertEqual(sep_rep["application_revision"], "app_sha_2")
+
     def test_ev06_structured_sensitive_redaction_and_markdown_injection_safety(self) -> None:
         rep = build_acceptance_report(
             revision="rev1",

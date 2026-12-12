@@ -49,60 +49,158 @@ class AcceptanceRunnerAndControlsTests(unittest.TestCase):
         self.assertEqual(len(load_and_validate_viewports()["viewports"]), 5)
         self.assertEqual(len(load_and_validate_checklist()), 21)
 
-    def test_reconcile_ignores_static_json_status_and_enforces_revision_and_assertions(self) -> None:
+    def test_t01_t02_separate_revisions_unit_scopes_and_dirty_conflict_controls(self) -> None:
         mat = load_and_validate_obligations()
-        # Inject fake static PASS in memory copy — reconciliation MUST ignore it!
         foritled = dict(mat)
         foritled["obligations"] = [dict(r, c1_execution_status="PASS") for r in mat["obligations"]]
 
         toolkit = {
-            "tested_revision": "rev999",
+            "tested_revision": "tk_sha_111",
+            "workspace_dirty": False,
             "results": [
-                {"module": "oracle", "execution_status": "PASS", "tests_run": 19, "failures": 0, "errors": 0, "skipped": 0}
+                {"module": m, "execution_status": "PASS", "tests_run": 6, "failures": 0, "errors": 0, "skipped": 0}
+                for m in ("oracle", "voice", "challenges", "market", "reporting", "responsive")
             ],
         }
-        ext_not_run = {
+        # 1. Valid DIFFERENT toolkit revision vs C1 application revision succeeds!
+        ext_diff_rev = {
             "s1": {
-                "tested_revision": "rev999",
-                "cases": [{"case_id": "COMP-01", "status": "NOT_RUN", "assertions": []}],
+                "run_id": "run_xyz",
+                "verification_revision": "tk_sha_111",
+                "application_revision": "c1_app_sha_222",
+                "application_service": "mandivoice",
+                "workspace_dirty": False,
+                "cases": [
+                    {"case_id": "COMP-01", "status": "PASS", "assertions": ["race <= stock"]},
+                    {"case_id": "C1_UNIT_MONEY_BOUNDS", "status": "PASS", "assertions": ["422 on bool"]},
+                ],
             }
         }
         rec = reconcile_obligations_from_evidence(
             foritled,
-            target_revision="rev999",
+            verification_revision="tk_sha_111",
+            application_revision="c1_app_sha_222",
+            expected_run_id="run_xyz",
             toolkit_summary=toolkit,
-            external_suites=ext_not_run,
+            mutations_report={"passed": True},
+            external_suites=ext_diff_rev,
         )
-        self.assertTrue(rec["derived_from_execution_evidence"])
-        self.assertEqual(rec["c1_execution_counts"]["PASS"], 0)
-        self.assertEqual(rec["c1_acceptance_pass_pct"], 0.0)
+        self.assertEqual(rec["verification_revision"], "tk_sha_111")
+        self.assertEqual(rec["application_revision"], "c1_app_sha_222")
+        # Only COMP-01 & C1_UNIT_MONEY_BOUNDS executed on C1 -> app_and_manual_passed = 2; standalone domain unit PASS != C1 PASS!
+        self.assertEqual(rec["application_and_manual_passed"], 2)
+        # Meanwhile OBL_UNIT_REPORTING_AND_RUNNER (VERIFICATION_INFRASTRUCTURE_ONLY) passes cleanly from toolkit+mutations!
+        infra_row = next(r for r in rec["obligations"] if r["obligation_id"] == "OBL_UNIT_REPORTING_AND_RUNNER")
+        self.assertEqual(infra_row["derived_c1_status"], "PASS")
+        oracle_row = next(r for r in rec["obligations"] if r["obligation_id"] == "OBL_UNIT_ORACLE_EXHAUSTIVE_AND_GOLDEN")
+        self.assertEqual(oracle_row["derived_standalone_status"], "PASS")
+        self.assertEqual(oracle_row["derived_c1_status"], "NOT_RUN")
 
-        # Revision mismatch fails closed
+        # 2. Stale toolkit evidence rejected
         with self.assertRaises(MatrixValidationError):
             reconcile_obligations_from_evidence(
                 mat,
-                target_revision="rev999",
+                verification_revision="tk_new",
+                application_revision="c1_app_sha_222",
                 toolkit_summary=toolkit,
-                external_suites={"s1": {"tested_revision": "stale_rev", "cases": []}},
+                external_suites={},
             )
 
-        # External PASS without observed assertions fails closed
+        # 3. Stale application evidence rejected
         with self.assertRaises(MatrixValidationError):
             reconcile_obligations_from_evidence(
                 mat,
-                target_revision="rev999",
+                verification_revision="tk_sha_111",
+                application_revision="c1_app_newer",
+                expected_run_id="run_xyz",
                 toolkit_summary=toolkit,
-                external_suites={"s1": {"tested_revision": "rev999", "cases": [{"case_id": "COMP-01", "status": "PASS", "assertions": []}]}},
+                external_suites=ext_diff_rev,
             )
 
-        # Valid revision-bound external PASS updates only that verified obligation cleanly
-        rec_ok = reconcile_obligations_from_evidence(
-            mat,
-            target_revision="rev999",
-            toolkit_summary=toolkit,
-            external_suites={"s1": {"tested_revision": "rev999", "cases": [{"case_id": "COMP-01", "status": "PASS", "assertions": ["observed stock race <= remaining"]}]}},
-        )
-        self.assertEqual(rec_ok["c1_execution_counts"]["PASS"], 1)
+        # 4. Missing application revision rejected
+        with self.assertRaises(MatrixValidationError):
+            reconcile_obligations_from_evidence(
+                mat,
+                verification_revision="tk_sha_111",
+                application_revision="c1_app_sha_222",
+                expected_run_id="run_xyz",
+                toolkit_summary=toolkit,
+                external_suites={
+                    "s1": {
+                        "run_id": "run_xyz",
+                        "application_service": "mandivoice",
+                        "cases": [{"case_id": "COMP-01", "status": "PASS", "assertions": ["ok"]}],
+                    }
+                },
+            )
+
+        # 5. Conflicting run identity rejected
+        with self.assertRaises(MatrixValidationError):
+            reconcile_obligations_from_evidence(
+                mat,
+                verification_revision="tk_sha_111",
+                application_revision="c1_app_sha_222",
+                expected_run_id="expected_run_other",
+                toolkit_summary=toolkit,
+                external_suites=ext_diff_rev,
+            )
+
+        # 6. Evidence from unrelated application service rejected
+        with self.assertRaises(MatrixValidationError):
+            reconcile_obligations_from_evidence(
+                mat,
+                verification_revision="tk_sha_111",
+                application_revision="c1_app_sha_222",
+                expected_run_id="run_xyz",
+                toolkit_summary=toolkit,
+                external_suites={
+                    "s1": {
+                        "run_id": "run_xyz",
+                        "application_revision": "c1_app_sha_222",
+                        "application_service": "other_unrelated_app",
+                        "cases": [{"case_id": "COMP-01", "status": "PASS", "assertions": ["ok"]}],
+                    }
+                },
+            )
+
+        # 7. Dirty workspace presented as clean / undisclosed live PASS rejected
+        with self.assertRaises(MatrixValidationError):
+            reconcile_obligations_from_evidence(
+                mat,
+                verification_revision="tk_sha_111",
+                application_revision="c1_app_sha_222",
+                expected_run_id="run_xyz",
+                allow_dirty_workspace=False,
+                toolkit_summary=toolkit,
+                external_suites={
+                    "s1": {
+                        "run_id": "run_xyz",
+                        "application_revision": "c1_app_sha_222",
+                        "application_service": "mandivoice",
+                        "workspace_dirty": True,
+                        "claimed_clean": True,
+                        "cases": [{"case_id": "COMP-01", "status": "PASS", "assertions": ["ok"]}],
+                    }
+                },
+            )
+
+        # 8. External PASS without observed assertions rejected
+        with self.assertRaises(MatrixValidationError):
+            reconcile_obligations_from_evidence(
+                mat,
+                verification_revision="tk_sha_111",
+                application_revision="c1_app_sha_222",
+                expected_run_id="run_xyz",
+                toolkit_summary=toolkit,
+                external_suites={
+                    "s1": {
+                        "run_id": "run_xyz",
+                        "application_revision": "c1_app_sha_222",
+                        "application_service": "mandivoice",
+                        "cases": [{"case_id": "COMP-01", "status": "PASS", "assertions": []}],
+                    }
+                },
+            )
 
 
 if __name__ == "__main__":

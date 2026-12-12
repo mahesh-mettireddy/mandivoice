@@ -109,17 +109,28 @@ def _git_state(repo_root: Path) -> dict[str, Any]:
     return {"revision": rev, "dirty": dirty}
 
 
+def _compute_source_digest(files: Sequence[Path]) -> str:
+    h = hashlib.sha256()
+    for p in sorted(files):
+        if p.is_file():
+            h.update(p.name.encode("utf-8"))
+            h.update(hashlib.sha256(p.read_bytes()).hexdigest().encode("ascii"))
+    return h.hexdigest()[:16]
+
+
 @dataclass
 class SuiteRunRecorder:
-    """Records bounded, redacted acceptance run evidence into a run-scoped directory."""
+    """Records bounded, redacted acceptance run evidence with separate toolkit & app revisions."""
 
     suite_name: str
     scope: str
     run_id: str
     target_revision: str | None = None
+    application_service: str | None = None
     expected_case_ids: tuple[str, ...] = ()
     runs_dir: Path = DEFAULT_RUNS_DIR
     canary_values: tuple[str, ...] = ()
+    allow_dirty_workspace: bool = False
     _t0: float = field(default_factory=time.monotonic)
     _cases: list[dict[str, Any]] = field(default_factory=list)
     _seen_case_ids: set[str] = field(default_factory=set)
@@ -181,12 +192,19 @@ class SuiteRunRecorder:
             exit_code = EXIT_PASS
 
         repo_state = _git_state(VERIFICATION_DIR.parent)
+        src_digest = _compute_source_digest(sorted((VERIFICATION_DIR / "integration").glob("*.py")))
         payload = {
             "suite_name": self.suite_name,
             "scope": self.scope,
             "run_id": self.run_id,
+            "verification_revision": repo_state["revision"],
+            "verification_source_digest": src_digest,
+            "verification_workspace_dirty": repo_state["dirty"],
+            "application_revision": self.target_revision,
+            "application_service": self.application_service,
             "tested_revision": self.target_revision or repo_state["revision"],
             "workspace_dirty": repo_state["dirty"],
+            "dirty_workspace_disclosed": bool(repo_state["dirty"] and self.allow_dirty_workspace),
             "overall_status": overall,
             "exit_code": exit_code,
             "duration_s": duration_s,
