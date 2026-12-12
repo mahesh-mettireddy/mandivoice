@@ -38,6 +38,16 @@ python verification/run_all.py --module oracle
 # Run the runner & cross-module adversarial unit tests
 python -m unittest discover -s verification -p "test_runner_*.py" -v
 
+# Run isolated acceptance harness & C1 contract assertion tests
+python -m unittest discover -s verification/integration -p "test_*.py" -v
+
+# Validate 51 frozen G01-G11 obligations & 44-item Phase A disposition register
+python -m verification.acceptance.matrix
+python -m unittest discover -s verification/acceptance -p "test_*.py" -v
+
+# Run full fail-closed C1 acceptance orchestrator (exits 2 NOT_RUN when C1/PG16 unavailable)
+python -m verification.acceptance.runner
+
 # Run standalone targeted mutation checks
 python -m verification.mutation_suite
 ```

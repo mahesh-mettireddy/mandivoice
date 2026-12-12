@@ -1,5 +1,5 @@
 {
-  "tested_revision": "4595c1d6aadec5200b63a530c65a8ede36b9e2c9",
+  "tested_revision": "e86da6a37f8ecf6faf663ae9c4d34c93126c159b",
   "execution_scope": "FULL_SUITE",
   "required_modules": [
     "oracle",
@@ -21,7 +21,7 @@
   "total_failures": 0,
   "total_errors": 0,
   "total_skipped": 0,
-  "total_duration_s": 5.062,
+  "total_duration_s": 5.531,
   "stale_status_detected": false,
   "stale_status_modules": [],
   "complete_toolkit_accepted": true,
@@ -38,7 +38,7 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "duration_s": 1.625,
+      "duration_s": 1.844,
       "command": "python -m unittest discover -s verification/oracle -p test_*.py -v",
       "implementation_status": "BUILT",
       "stale_status_detected": false
@@ -53,7 +53,7 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "duration_s": 0.234,
+      "duration_s": 0.25,
       "command": "python -m unittest discover -s verification/voice -p test_*.py -v",
       "implementation_status": "BUILT",
       "stale_status_detected": false
@@ -68,7 +68,7 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "duration_s": 1.016,
+      "duration_s": 1.156,
       "command": "python -m unittest discover -s verification/challenges -p test_*.py -v",
       "implementation_status": "BUILT",
       "stale_status_detected": false
@@ -83,7 +83,7 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "duration_s": 0.531,
+      "duration_s": 0.594,
       "command": "python -m unittest discover -s verification/market -p test_*.py -v",
       "implementation_status": "BUILT",
       "stale_status_detected": false
@@ -98,7 +98,7 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "duration_s": 0.203,
+      "duration_s": 0.234,
       "command": "python -m unittest discover -s verification/reporting -p test_*.py -v",
       "implementation_status": "BUILT",
       "stale_status_detected": false

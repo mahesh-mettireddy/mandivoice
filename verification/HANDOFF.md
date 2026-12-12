@@ -24,7 +24,7 @@ Top-level JSON object:
 - `cases` (non-empty list of unique `case_id` objects):
   - `lots`: list of `ExecutableLot` dicts (`lot_id`, `supplier_id`, `stock_kg` int >=1, `rate_paise_per_kg` int >=1, `version` int >=1, `unit="kg"`, `pack_type="DIVISIBLE_KG"`, `source_kind="PUBLISHED_LISTING"`)
   - `requested_kg` (strict int >=0), `budget_mode` (`"CAPPED"`|`"`UNLIMITED`"`|`"`UNKNOWN`"`), `budget_paise` (strict int >=0 or `null`), `split_mode` (`"MULTI_LOT"`|`"`SINGLE_LOT`"`|`"`UNDECIDED`"`)
-  - `candidate`: `{case_id, executable (bool), status (non-empty normalized status; COMMITTED/CONFIRMED/AUTHORIZED rejected), allocated_kg (strict int >=0), total_cost_paise (strict int >=0), allocations ({lot_id: int_kg}), authorizes_commit: false}` plus optional C08 metadata (`requested_kg`, `shortfall_kg`, `physical_shortfall_kg`, `budget_shortfall_kg`, `unused_budget_paise`, `additional_budget_for_full_paise`, `additional_budget_completes_goal`, `considered_lot_ids`, `selected_versions`, `selected_suppliers`, `requires_split_confirmation`, `requires_partial_consent`, `bounded_subset`, `globally_optimal_claimed`, `may_proceed_to_review`)
+  - `candidate_result`: `{case_id, executable (bool), status (non-empty normalized status; COMMITTED/CONFIRMED/AUTHORIZED rejected), allocated_kg (strict int >=0), total_cost_paise (strict int >=0), allocations ({lot_id: int_kg}), authorizes_commit: false}` plus optional C08 metadata (`requested_kg`, `shortfall_kg`, `physical_shortfall_kg`, `budget_shortfall_kg`, `unused_budget_paise`, `additional_budget_for_full_paise`, `additional_budget_completes_goal`, `considered_lot_ids`, `selected_versions`, `selected_suppliers`, `requires_split_confirmation`, `requires_partial_consent`, `bounded_subset`, `globally_optimal_claimed`, `may_proceed_to_review`)
 
 ### 2. Wishu Extraction Results (`verification/voice/evaluator.py`)
 Invoke `evaluate_corpus_outputs(corpus, outputs, require_full_corpus=True)` or `python -m verification.voice.evaluator --outputs <outputs.json>`.
@@ -58,11 +58,25 @@ Command:
 `python -m verification.reporting.render --revision <git_sha> --branch test/verification-toolkit --toolkit-json <toolkit_run.json> [--oracle-json ...] [--voice-json ...] [--challenges-json ...] [--market-json ...] [--junit-xml ...] [--responsive-json ...] --out-dir verification/evidence`
 Outputs `acceptance_evidence.json`, `acceptance_evidence.html` (HTML-escaped), and `acceptance_evidence.md` (table-cell sanitized), preserving `complete_toolkit_acceptance` vs `declared_scope_toolkit_status` vs `overall_c1_application_acceptance` fail-closed.
 
+## Acceptance Obligations Matrix & Isolated C1 Integration Harness (Phase B0–B9)
+
+- **Disposition & Obligations Registers:** `verification/DISPOSITION_REGISTER.json` (`44/44 CONFIRMED_FIXED`), `verification/acceptance/obligations.json` (`51` frozen C1 obligations across `G01–G11`, `B16`, `C03–C15`), validated by `python -m verification.acceptance.matrix`.
+- **Integration & Concurrency Harness (`verification/integration/`, `verification/responsive/e2e_driver.py`):**
+  - Safe isolated target config (`TargetConfig` in `config.py`): rejects non-local targets without `MANDIVOICE_ALLOW_REMOTE_DISPOSABLE=true`, rejects SQLite/`:memory:`, requires `MANDIVOICE_DISPOSABLE_ENV=true` & `MANDIVOICE_ALLOW_MUTATIONS=true`, generates unique per-run `run_id` namespaces (`mvtest_*`), and restricts artifacts under `verification/evidence/runs/` with secret/canary redaction.
+  - Per-user isolated C11 HTTP/CSRF/cookie/Idempotency-Key client (`api_client.py`), disposable PostgreSQL 16 barrier harness (`pg_harness.py`), COMP-01..COMP-20 concurrency/lock-order/rollback/golden assertions (`comp_assertions.py`, `c1_commercial_driver.py`), auth/canary/OpenAPI checks (`auth_api_suite.py`), commerce/oracle-bridge/market fallback checks (`commerce_market_suite.py`), Wishu/provider resilience (`wishu_provider_suite.py`), two-role Playwright E2E driver with un-guessed `SelectorMap` (`e2e_driver.py`), Compose/Dockerfile/PG16-restore/bounded-load checks (`ops_security_load_suite.py`), and owner live-deploy procedure (`verification/acceptance/DEPLOYMENT_CHECKLIST.md`).
+- **Execution Commands:**
+  - Standalone 6-module toolkit: `python verification/run_all.py` (or `--json`, `--with-mutations`)
+  - Runner & targeted adversarial mutants: `python -m unittest discover -s verification -p "test_runner_*.py" -v`
+  - Harness & contract assertion suites (positive + negative controls): `python -m unittest discover -s verification/integration -p "test_*.py" -v`
+  - Obligations & acceptance negative controls: `python -m unittest discover -s verification/acceptance -p "test_*.py" -v`
+  - Full fail-closed C1 acceptance run (exits `2` NOT_RUN when C1/PG16 absent): `python -m verification.acceptance.runner`
+  - Live C1 + disposable PG16 env vars: `MANDIVOICE_TEST_BASE_URL`, `MANDIVOICE_TEST_PG_DSN` or `MANDIVOICE_TEST_PG_CONTAINER`, `MANDIVOICE_DISPOSABLE_ENV=true`, `MANDIVOICE_ALLOW_MUTATIONS=true`, `MANDIVOICE_EXPECTED_REVISION=<sha>`
+
 ## External Checks Still `NOT RUN`
+- C1 live backend/PostgreSQL 16 execution (`COMP-01`..`COMP-20`, `DB-SCHEMA`, `AUTH-01`..`06`, `COMM-01`..`05`, `WISHU-01`..`03`, `OPS-01`..`03`)
 - Production C1 allocator comparison (`production_allocator_comparison: NOT_RUN`)
 - Native-speaker multilingual review (`native_speaker_review: NOT_RUN`)
-- Google Cloud provider evaluation (`provider_feasibility_testing: NOT_RUN`)
-- PostgreSQL 16 concurrency integration tests (`integrated_postgresql_tests: NOT_RUN`)
-- C1 browser E2E evaluation (`real_browser_verification: NOT_RUN`)
+- Google Cloud provider evaluation integrated with C1 (`provider_feasibility_testing: NOT_RUN`; standalone S0 feasibility reported completed prior to mission)
+- Two-role C1 browser E2E evaluation across 21 checks × 5 viewports (`real_browser_verification: NOT_RUN`)
 - Live deployment verification (`actual_deployment_verification: NOT_RUN`)
 - Independent EGM and Independent AI Council reviews (`NOT RUN`)
