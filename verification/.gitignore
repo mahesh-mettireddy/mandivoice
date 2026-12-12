@@ -1,0 +1,2 @@
+# Disposable per-run integration logs (never commit runtime artifacts)
+evidence/runs/

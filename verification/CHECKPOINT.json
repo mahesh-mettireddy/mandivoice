@@ -4,11 +4,11 @@
   "baseline_main_sha": "64d387ed8b92116ce3fd2c3b07bd819183c66bf4",
   "original_round2_sha": "671cd4a123ef3f00619b7c7c76f0f1a387a3fd93",
   "source_handoff_manifest_sha256_verified": true,
-  "current_module": "acceptance_obligations_matrix",
+  "current_module": "B1_isolated_harness",
   "current_module_status": "VERIFIED",
-  "completed_modules": ["oracle", "voice", "challenges", "market", "reporting", "responsive", "runner_and_mutations", "acceptance_obligations_matrix"],
-  "remaining_modules": ["B1_isolated_harness", "B2_concurrency_and_commercial_integrity", "B3_auth_privacy_and_api", "B4_commerce_and_market", "B5_wishu_and_providers", "B6_browser_e2e", "B7_ops_security_load", "B8_B9_reconcile_and_handoff"],
-  "latest_completed_slice": "Checkpoint B0: 44-item Phase A Disposition Register and 51-obligation G01-G11/B16/C15 machine-readable matrix & validator (8/51 BUILT, 0/51 C1_PASS, C1_UNAVAILABLE_REMOTE)",
+  "completed_modules": ["oracle", "voice", "challenges", "market", "reporting", "responsive", "runner_and_mutations", "acceptance_obligations_matrix", "B1_isolated_harness"],
+  "remaining_modules": ["B2_concurrency_and_commercial_integrity", "B3_auth_privacy_and_api", "B4_commerce_and_market", "B5_wishu_and_providers", "B6_browser_e2e", "B7_ops_security_load", "B8_B9_reconcile_and_handoff"],
+  "latest_completed_slice": "Checkpoint B1: Isolated C11 HTTP/cookie/CSRF/Idempotency client, real PG16 barrier harness (SQLite rejected), sanitized private-canary SuiteRunRecorder (exit 0/1/2), and local test-double harness tests",
   "actual_test_commands": [
     "python -m unittest discover -s verification -p \"test_runner_*.py\" -v",
     "python -m verification.mutation_suite",
@@ -26,7 +26,7 @@
     "runner_and_mutations_unittest": "PASS (6 tests, 0 failures)",
     "targeted_adversarial_mutants": "PASS (16/16 detected, 0 surviving)"
   },
-  "last_verified_remote_checkpoint": "db074062ff717ce16f036111c95c1172e6ee6ef1",
+  "last_verified_remote_checkpoint": "c1b339833ba765393ec35759b9272e4244513908",
   "external_checks_status": {
     "production_allocator_comparison": "NOT_RUN",
     "native_speaker_review": "NOT_RUN",
@@ -39,5 +39,5 @@
   },
   "outstanding_blockers": [],
   "frozen_contract_references": ["C03", "C06", "C07", "C08", "C09", "C10", "C11", "C12", "C13", "C15", "B12", "B16", "Stitch_UI_UX", "G01-G11"],
-  "exact_next_action": "Execute Checkpoint B1: build isolated C11 acceptance API client, real PostgreSQL 16 barrier harness, and sanitized private-canary evidence contract under verification/integration/."
+  "exact_next_action": "Execute Checkpoint B2: add COMP-01..COMP-20 executable C1 transaction race, lock-order, idempotency replay, rollback, and PG16 schema/bounds tests under verification/integration/."
 }
