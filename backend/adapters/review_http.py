@@ -62,3 +62,25 @@ def action(key:str,p:Principal=Depends(principal)):
     if not row or row["outcome"] is None:
         raise Fault("ACTION_UNKNOWN",404)
     return reconcile(p,row["outcome"],True)
+
+
+@router.get("/reviews/recent")
+def recent_reviews(p: Principal = Depends(principal), u: Uow = Depends(snapshot)) -> review.Row:
+    """Reload recovery references without exposing keys, challenges or recorded bytes."""
+    rows = u.all(
+        """SELECT id,action_kind AS action,updated_at,execution_outcome->>'status' AS outcome
+           FROM proposals WHERE actor_id=:actor AND updated_at>clock_timestamp()-interval '24 hours'
+           ORDER BY updated_at DESC,id DESC LIMIT 25""",
+        actor=p.user_id,
+    )
+    return {"items": rows}
+
+
+@router.get("/proposals/{id}/outcome")
+def recorded_outcome(id: UUID, p: Principal = Depends(principal)) -> review.Row:
+    with engine.begin() as conn:
+        proposal = review.lookup(Sql(conn),p,id)
+        result = proposal["execution_outcome"]
+    if not result:
+        raise Fault("ACTION_UNKNOWN", 404)
+    return reconcile(p, result, True)

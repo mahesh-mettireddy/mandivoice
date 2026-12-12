@@ -1,6 +1,8 @@
 import {useEffect,useState,type FormEvent} from 'react'
 import {request,useAction,useQuery,type Page} from '../api'
 import {date,Dialog,ErrorBox,kg,Loading,money} from '../components/ui'
+import type {OpenReview} from './Goals'
+import type {Data,Review} from './Review'
 import {useT} from '../i18n'
 
 type Category='ALL'|'CONVERSATION'|'OFFER'|'DECISION'|'AGREEMENT'
@@ -18,14 +20,27 @@ type Details = {
 }
 type Entry={id:string;created_at:string;category:Exclude<Category,'ALL'>;details:Details}
 
-export function DialogueHistory(){
+export function DialogueHistory({review,done,epoch}:{review:OpenReview;done:(result:Data)=>void;epoch:number}){
  const t=useT(),task=useAction()
  const [search,setSearch]=useState(''),[query,setQuery]=useState(''),[cursor,setCursor]=useState('')
  const [category,setCategory]=useState<Category>('ALL'),[audio,setAudio]=useState<string>()
  const [selected,setSelected]=useState<Entry>()
  const params=new URLSearchParams({q:query,category})
  if(cursor)params.set('cursor',cursor)
- const history=useQuery<Page<Entry>>('/history/timeline?'+params)
+ const history=useQuery<Page<Entry>>('/history/timeline?'+params,epoch)
+ const recent=useQuery<{items:Data[]}>(category==='DECISION'?'/reviews/recent':null,epoch)
+ const [pending,setPending]=useState('')
+ async function recover(id:string){
+  const path='/proposals/'+id
+  const status=await request<Data>(path+'/voice/status',{})
+  if(status.pending){setPending(id);return}
+  setPending('')
+  const latest=await request<Review>(path)
+  if(latest.state==='PENDING'||latest.state==='STALE'||latest.state==='EXPIRED'){
+   review(latest);return
+  }
+  done(await request<Data>(path+'/outcome'))
+ }
  useEffect(()=>()=>{if(audio)URL.revokeObjectURL(audio)},[audio])
  function find(event:FormEvent){
   event.preventDefault()
@@ -53,6 +68,16 @@ export function DialogueHistory(){
     ['AGREEMENT',t('Agreements','समझौते','ఒప్పందాలు')],
    ] as const).map(([id,label])=><button key={id} aria-pressed={category===id} onClick={()=>{setCategory(id);setCursor('')}}>{label}</button>)}
   </div>
+  {category==='DECISION'&&<details className="card">
+   <summary>{t('Recover recent reviews','हाल की समीक्षाएँ देखें','ఇటీవలి సమీక్షలను చూడండి')}</summary>
+   <ErrorBox error={task.error}/>
+   <ErrorBox error={recent.error} retry={recent.refresh}/>
+   {recent.data?.items.map(item=><div key={item.id} className="stack">
+    <strong>{item.action.replaceAll('_',' ')} · {date(item.updated_at)}</strong>
+    {pending===item.id&&<p role="status">{t('Recording in progress. Check again shortly.','रिकॉर्डिंग जारी है। फिर जाँचें।','రికార్డింగ్ జరుగుతోంది. మళ్లీ చూడండి.')}</p>}
+    <button disabled={task.busy} onClick={()=>void task.run(()=>recover(item.id))}>{item.outcome??t('Check review','समीक्षा देखें','సమీక్ష చూడండి')}</button>
+   </div>)}
+  </details>}
   <ErrorBox error={history.error} retry={history.refresh}/>
   {history.loading&&<Loading/>}
   {history.data?.items.length===0&&<p>{category==='CONVERSATION'?t('No conversations found.','कोई बातचीत नहीं मिली।','సంభాషణలు దొరకలేదు.'):t('No records found.','कोई रिकॉर्ड नहीं मिला।','రికార్డులు దొరకలేదు.')}</p>}

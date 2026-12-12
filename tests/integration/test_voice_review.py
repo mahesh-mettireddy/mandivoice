@@ -110,6 +110,13 @@ def test_decision_evidence_is_bound_and_private(monkeypatch, utterance, confiden
     repeat = seller.post(path + "/voice/recording", headers=headers, content=audio)
     assert repeat.json()["recorded_action_outcome"] == response.json()["recorded_action_outcome"]
     assert repeat.json()["replayed"] is True
+    recent = seller.get("reviews/recent").json()["items"]
+    assert recent[0]["id"] == proposal["id"] and other.get("reviews/recent").json()["items"] == []
+    recovered = post(seller,path+"/voice/status",{"action_key":headers["Idempotency-Key"]})
+    assert recovered["result"]["recorded_action_outcome"] == response.json()["recorded_action_outcome"]
+    assert other.get(path+"/outcome").status_code == 404
+    if effective != "PENDING":
+        assert seller.get(path+"/outcome").json()["recorded_action_outcome"] == response.json()["recorded_action_outcome"]
     assert seller.post(path + "/voice/recording", headers=headers, content=wav(41)).status_code == 409
     assert seller.post(path + "/voice/recording", headers={**headers, "Idempotency-Key": uuid4().hex}, content=audio).status_code == 409
     with engine.begin() as conn:
@@ -134,3 +141,83 @@ def test_spoken_decision_requires_clear_supported_phrase():
     assert classify("yes I approve but no I reject", "en", .99)[0] is None
     assert classify("no I reject", "hi", .99)[0] is None
     assert classify("yes I approve", "en", .7)[0] is None
+
+
+def test_simultaneous_identical_captures_and_interrupted_recovery(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from types import SimpleNamespace
+    from uuid import UUID
+    from shared.core import Principal
+    from intelligence.contracts import AudioInput
+
+    class Speaker:
+        voices = {"en": "synthetic"}
+
+        async def synthesize(self, speech, locale, deadline):
+            return b"synthetic playback"
+
+    monkeypatch.setenv("APP_ENV", "local")
+    monkeypatch.setenv("COOKIE_SECURE", "0")
+    monkeypatch.setenv("REVIEW_VOICE_VERIFIED_LOCALES", "en")
+    # No transcription method. Recovery or status must never invoke recognition.
+    monkeypatch.setattr(voice_review.gateway, "listeners", (SimpleNamespace(locales={"en"}),))
+    monkeypatch.setattr(voice_review.gateway, "speaker", Speaker())
+    seller, alternate = client(), client()
+    login = {"username": "lease_" + uuid4().hex, "password": token_urlsafe(16)}
+    profile = post(seller, "auth/register", {**login, "role": "SELLER", "language": "en",
+        "display_name": "Synthetic lease owner", "declared_locality": {
+            "pin":"999999", "state":"Synthetic", "district":"Example", "office_name":"Testing", "confirmed":True}})
+    seller.headers["X-CSRF-Token"] = profile["csrf"]
+    with engine.begin() as conn:
+        row = Sql(conn).one("SELECT id,user_id FROM sessions WHERE user_id=:owner", owner=profile["user_id"])
+        owner = Principal(row["user_id"], "SELLER", row["id"])
+    alternate.headers["X-CSRF-Token"] = post(alternate, "auth/login", login)["csrf"]
+    crop = seller.get("commodities?query=tomato").json()["items"][0]["id"]
+    now = datetime.now(UTC)
+    attempts = []
+    for qty in (28, 37):
+        draft = post(seller, "seller/drafts", {"commodity_id":crop, "locality_id":profile["locality_id"],
+            "pickup_mode":"BUYER_PICKUP", "qty_kg":qty, "ask_rate_paise_per_kg":710, "divisible":True,
+            "ready_on":(now+timedelta(days=1)).date().isoformat(),"available_until":(now+timedelta(days=2)).isoformat()})
+        proposal = post(seller, f"seller/drafts/{draft['id']}/publication-review", {"expected_revision": draft["version"]})
+        path = "proposals/" + proposal["id"]
+        data = {"expected_hash":proposal["hash"]}
+        assert seller.post(path+"/voice/readback",json=data).status_code == 200
+        nonce = post(seller,path+"/voice/challenge",{**data,"consent_to_record":True})["nonce"]
+        attempts.append((UUID(proposal["id"]),uuid4().hex,nonce,proposal["hash"]))
+    audio = AudioInput(data=wav(), mime="audio/wav")
+    barrier = Barrier(2)
+
+    def capture(args):
+        pid,key,nonce,_ = args
+        barrier.wait(timeout=5)
+        return voice_review.capture(owner,pid,key,nonce,audio)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(capture, attempts))
+    assert sorted(bool(prior) for _,_,prior in results)==[False,True]
+    for (pid,key,nonce,h),(attempt,new,duplicate) in zip(attempts,results,strict=True):
+        assert new
+        path = f"proposals/{pid}"
+        status = path+"/voice/status"
+        assert post(seller,status,{})["pending"]
+        assert alternate.post(status,json={"action_key":key}).status_code==404
+        manual={"decision":"APPROVE","expected_hash":h}
+        assert seller.post(path+"/decision",json=manual,headers={"Idempotency-Key":uuid4().hex}).status_code==409
+        with engine.begin() as conn:
+            sql=Sql(conn)
+            row=sql.one("SELECT expires_at,voice_expires_at,voice_audio FROM turns WHERE id=:id",id=attempt)
+            assert row["expires_at"]+timedelta(days=29)<row["voice_expires_at"]
+            assert bytes(row["voice_audio"])==audio.data
+            if not duplicate:
+                sql.run("UPDATE turns SET expires_at=clock_timestamp()-interval '1 second' WHERE id=:id",id=attempt)
+        if duplicate:
+            voice_review.finalize(owner,pid,attempt,key,None,"VOICE_DUPLICATE_AUDIO")
+        expected="VOICE_DUPLICATE_AUDIO" if duplicate else "VOICE_INTERRUPTED"
+        recovered=post(seller,status,{"action_key":key})
+        assert not recovered["pending"]
+        assert recovered["result"]["recorded_action_outcome"]=={"status":expected}
+        assert voice_review.check_recording(owner,pid,key,nonce,audio)=={"status":expected}
+        assert seller.get(path).json()["state"]=="PENDING"
+        assert post(seller,path+"/decision",manual)["recorded_action_outcome"]["status"]=="PUBLISHED"

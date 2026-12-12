@@ -67,3 +67,30 @@ test('compact Wishu activates a real buyer goal and returns the computed plan',a
  await expect(panel).toHaveCount(0)
  await expect(page.getByRole('button',{name:'Speak to Wishu'})).toBeFocused()
 })
+
+test('after a lost decision response the owner recovers the recorded outcome without resubmitting',async({page,baseURL})=>{
+ await page.setViewportSize({width:1440,height:900})
+ await register(page,baseURL!,'SELLER')
+ const panel=page.getByRole('region',{name:'Wishu'})
+ await send(page,panel,'Sell Tomato 31 kg at ₹23 per kg ready '+day(1)+' available through '+day(4)+' buyer pickup my locality divisible','DRAFT')
+ await send(page,panel,'publish','APPROVAL_REQUIRED')
+ await panel.getByRole('button',{name:'Review details'}).click()
+ let submissions=0
+ await page.route('**/api/v1/proposals/*/decision',async route=>{
+  submissions++
+  const response=await route.fetch()
+  expect(response.status()).toBe(200)
+  await route.abort('failed')
+ })
+ const dialog=page.getByRole('dialog',{name:'publish listing'})
+ await dialog.getByRole('button',{name:'Approve reviewed terms'}).click()
+ await expect(dialog.getByRole('button',{name:'Check recorded outcome'})).toBeVisible()
+ await page.reload()
+ await page.getByRole('navigation',{name:'Workspace'}).getByRole('button',{name:'My History'}).click()
+ const history=page.getByRole('region',{name:'My History'})
+ await history.getByRole('button',{name:'Decisions'}).click()
+ await history.getByText('Recover recent reviews').click()
+ await history.getByRole('button',{name:'PUBLISHED',exact:true}).click()
+ await expect(page.getByTestId('action-outcome')).toContainText('PUBLISHED')
+ expect(submissions).toBe(1)
+})

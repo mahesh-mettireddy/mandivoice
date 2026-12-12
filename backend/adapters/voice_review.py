@@ -1,7 +1,7 @@
 """Consent, short-lived challenges and private decision evidence for the review dialog."""
 
 import os
-from datetime import timedelta
+from datetime import datetime, timedelta
 from hashlib import sha256
 from hmac import compare_digest
 from secrets import token_urlsafe
@@ -98,9 +98,12 @@ def readback_state(p: Principal, id: UUID, h: str, *, read: bool) -> str:
         require(available(u, p), "VOICE_UNAVAILABLE", 503)
         row = pending(u, p, id, h, locked=not read)
         binding = row["voice_review"] or {}
+        if not read:
+            resolve_capture(u, p, row)
+            binding = row["voice_review"] or {}
         # A new readback may supersede an unsubmitted challenge. A recording already being interpreted must finish or expire.
         now = u.now()
-        require(binding.get("phase") != "CAPTURED" or binding["expires"] <= now.isoformat(), "VOICE_CAPTURE_PENDING", 409)
+        require(binding.get("phase") != "CAPTURED" or datetime.fromisoformat(binding["expires"]) <= now, "VOICE_CAPTURE_PENDING", 409)
         if read:
             return speech_text(row)
         write_binding(u, id, {"phase": "READBACK", "hash": h, "session": p.session_id,
@@ -153,6 +156,11 @@ def capture(p: Principal, id: UUID, key: str, nonce: str, audio: AudioInput) -> 
     with engine.begin() as conn:
         u = Sql(conn)
         session(u, p)
+        # Distinct proposal locks cannot serialize a repeated recording. Take narrow
+        # transaction locks in a consistent order before checking either uniqueness rule.
+        for scope in ("key:" + key, "audio:" + fingerprint):
+            u.one("SELECT pg_advisory_xact_lock(hashtextextended(:scope, 0))",
+                  scope=f"review:{p.user_id}:{scope}")
         row = review.lookup(u, p, id, locked=True)
         prior = exact_replay(u, p, key, request_hash)
         if prior:
@@ -163,6 +171,7 @@ def capture(p: Principal, id: UUID, key: str, nonce: str, audio: AudioInput) -> 
         require(compare_digest(binding["nonce"], digest(nonce)), "VOICE_CHALLENGE_INACTIVE", 409)
         require(review.effective(u, p, row, handlers) == "PENDING", "REVIEW_CHANGED", 409)
         attempt = uuid4()
+        lease = min(datetime.fromisoformat(binding["expires"]), now + timedelta(seconds=20))
         duplicate = u.one("""SELECT 1 FROM turns WHERE actor_id=:actor AND voice_sha256=:sha LIMIT 1""",
                           actor=p.user_id, sha=fingerprint)
         metadata = {"locale": "en", "proposal_id": id, "review": review.view(row, "PENDING"),
@@ -175,12 +184,12 @@ def capture(p: Principal, id: UUID, key: str, nonce: str, audio: AudioInput) -> 
                SELECT :id,id,:actor,:id,generation,:request,'PROPOSAL',:proposal,'RUNNING',:expires,
                       'recorded-review-v1','VOICE_DECISION','en',:audio,:sha,:mime,:session,:key,CAST(:metadata AS jsonb),
                       :retention FROM conversations WHERE user_id=:actor""",
-            id=attempt, actor=p.user_id, request=request_hash, proposal=id, expires=now + timedelta(days=30),
+            id=attempt, actor=p.user_id, request=request_hash, proposal=id, expires=lease,
             audio=audio.data, sha=fingerprint, mime=audio.mime, session=p.session_id, key=key,
             metadata=canonical(metadata), retention=now + timedelta(days=30),
         )
         require(written == 1, "VOICE_EVIDENCE_UNAVAILABLE", 503)
-        write_binding(u, id, {**binding, "phase": "CAPTURED", "attempt": attempt})
+        write_binding(u, id, {**binding, "phase": "CAPTURED", "attempt": attempt, "expires": lease})
     return attempt, True, {"duplicate": True} if duplicate else None
 
 
@@ -197,11 +206,60 @@ def exact_replay(u: Uow, p: Principal, key: str, request_hash: str) -> review.Ro
     return prior
 
 
+def resolve_capture(u: Uow, p: Principal, proposal: review.Row) -> None:
+    """Proposal lock held. Never call a provider or execute a decision while recovering."""
+    binding = proposal["voice_review"] or {}
+    if binding.get("phase") != "CAPTURED":
+        return
+    row = u.one("""SELECT id, expires_at, status FROM turns WHERE actor_id=:actor AND target_id=:proposal
+                 AND modality='VOICE_DECISION' AND id=:attempt FOR UPDATE""",
+                 actor=p.user_id, proposal=proposal["id"], attempt=binding["attempt"])
+    if not row or row["status"] != "RUNNING":
+        raise Fault("VOICE_EVIDENCE_UNAVAILABLE", 503)
+    now = u.now()
+    if min(row["expires_at"], datetime.fromisoformat(binding["expires"])) > now:
+        return
+    u.run("""UPDATE turns SET status='FAILED', error_code='VOICE_INTERRUPTED',
+            safe_result=CAST(:result AS jsonb), voice_metadata=voice_metadata || CAST(:meta AS jsonb)
+            WHERE id=:attempt AND status='RUNNING'""",
+          attempt=row["id"], result=canonical({"status":"VOICE_INTERRUPTED"}),
+          meta=canonical({"finished_at":now,"decision":None,"reason":"VOICE_INTERRUPTED"}))
+    u.run("UPDATE proposals SET voice_review=NULL WHERE id=:proposal", proposal=proposal["id"])
+    proposal["voice_review"] = None
+
+
+class CheckAttempt(Body):
+    action_key: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{16,128}$")] | None = None
+
+
+@router.post("/proposals/{id}/voice/status")
+def recorded_status(id: UUID, data: CheckAttempt, p: Principal = Depends(principal)) -> review.Row:
+    with engine.begin() as conn:
+        u = Sql(conn)
+        session(u, p)
+        proposal = review.lookup(u, p, id, locked=True)
+        resolve_capture(u, p, proposal)
+        attempt = u.one("""SELECT status, safe_result FROM turns
+            WHERE actor_id=:actor AND voice_session_id=:session AND target_id=:proposal
+              AND modality='VOICE_DECISION' AND (CAST(:key AS text) IS NULL OR voice_action_key=:key)
+            ORDER BY created_at DESC, id DESC LIMIT 1""",
+            actor=p.user_id, session=p.session_id, proposal=id, key=data.action_key)
+        if data.action_key and not attempt:
+            raise Fault("ACTION_UNKNOWN", 404)
+        if (proposal["voice_review"] or {}).get("phase")=="CAPTURED" and not data.action_key:
+            return {"pending": True, "result": None}
+        if not attempt or attempt["status"] == "RUNNING":
+            return {"pending": bool(attempt), "result": None}
+        result = attempt["safe_result"]
+    return {"pending": False, "result": reconcile(p, result, True) if result else None}
+
+
 def check_recording(p: Principal, id: UUID, key: str, nonce: str, audio: AudioInput) -> review.Row | None:
     with engine.begin() as conn:
         u = Sql(conn)
         session(u, p)
-        proposal = review.lookup(u, p, id)
+        proposal = review.lookup(u, p, id, locked=True)
+        resolve_capture(u, p, proposal)
         prior = exact_replay(u, p, key, recording_hash(id, nonce, audio.mime, sha256(audio.data).hexdigest()))
         if prior is not None:
             return prior["safe_result"] or {"status": "VOICE_CAPTURE_PENDING"}
@@ -220,6 +278,16 @@ def finalize(p: Principal, id: UUID, attempt: UUID, key: str, recognized: Transc
     with engine.begin() as conn:
         u = Sql(conn)
         proposal = review.lookup(u, p, id)
+        prior = u.one("""SELECT status, safe_result, expires_at FROM turns WHERE actor_id=:actor
+                      AND voice_session_id=:session AND target_id=:proposal AND id=:attempt AND voice_action_key=:key""",
+                      actor=p.user_id, session=p.session_id, proposal=id, attempt=attempt, key=key)
+        if not prior:
+            raise Fault("NOT_FOUND", 404)
+        if prior["status"] != "RUNNING":
+            # No nested pool checkout. The caller can reconcile this terminal attempt by key.
+            raise Fault("VOICE_ATTEMPT_CHANGED", 409)
+        if prior["expires_at"] <= u.now():
+            reason = "VOICE_INTERRUPTED"
         if recognized is not None:
             decision, normalized = classify(recognized.raw_text or "", "en", recognized.confidence)
         if decision is not None and reason is None:
@@ -245,7 +313,9 @@ def finalize(p: Principal, id: UUID, attempt: UUID, key: str, recognized: Transc
                  voice_metadata=voice_metadata || CAST(:meta AS jsonb) WHERE id=:attempt AND status='RUNNING'""",
               attempt=attempt, result=canonical(recorded), text=recognized.raw_text if recognized else None,
               meta=canonical(meta))
-        require(updated == 1, "VOICE_EVIDENCE_UNAVAILABLE", 503)
+        if updated != 1:
+            # A concurrent status check may have expired the lease while waiting for parent locks.
+            raise Fault("VOICE_ATTEMPT_CHANGED", 409)
     return reconcile(p, recorded, False)
 
 

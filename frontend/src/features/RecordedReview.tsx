@@ -1,20 +1,20 @@
 import {useEffect,useRef,useState} from 'react'
-import {key,request,useAction,useQuery} from '../api'
+import {Failure,key,request,useAction,useQuery} from '../api'
 import {micSupport,useRecorder} from '../audio'
 import {ErrorBox} from '../components/ui'
 import type {Data,Review} from './Review'
 
-type Challenge = {nonce:string;expires_at:string}
+type Challenge = {nonce:string;expires_at:string;phrases:[string,string]}
 type Readback = {url:string;node:HTMLAudioElement}
 
-export function RecordedReview({view,done,manualBusy}:{view:Review;done:(result:Data)=>void;manualBusy:boolean}){
+export function RecordedReview({view,done,manualBusy,onBusy}:{onBusy:(busy:boolean)=>void;view:Review;done:(result:Data)=>void;manualBusy:boolean}){
  const path='/proposals/'+view.id+'/voice'
  const capability=useQuery<{available:boolean}>(path)
  const task=useAction()
  const active=useRef<AbortController|null>(null)
  const playback=useRef<Readback|null>(null)
  const capture=useRef<Challenge|null>(null)
- const previous=useRef<{id:string;blob:Blob;challenge:Challenge}|null>(null)
+ const previous=useRef<{id:string}|null>(null)
  const [played,setPlayed]=useState(false)
  const [playing,setPlaying]=useState(false)
  const [ready,setReady]=useState(false)
@@ -47,6 +47,7 @@ export function RecordedReview({view,done,manualBusy}:{view:Review;done:(result:
    if(signal?.aborted)return
    const url=URL.createObjectURL(blob),node=new Audio(url)
    playback.current={url,node}
+   node.onerror=()=>{if(playback.current?.node===node){releaseReadback();setPlaying(false);setMessage('Playback unavailable. Use manual review.')}}
    node.onended=()=>{if(playback.current?.node===node){releaseReadback();setPlaying(false);setPlayed(true)}}
    try{await node.play();if(playback.current?.node===node)setPlaying(true)}catch(error){releaseReadback();throw error}
   })
@@ -60,7 +61,20 @@ export function RecordedReview({view,done,manualBusy}:{view:Review;done:(result:
    setReady(true)
   })
  }
- function send(attempt:NonNullable<typeof previous.current>){
+ function checkOutcome(){
+  void task.run(async()=>{
+   const status=await request<Data>(path+'/status',{action_key:previous.current?.id},{signal:active.current?.signal})
+    .catch(async error=>{
+     if(!(error instanceof Failure)||error.code!=='ACTION_UNKNOWN')throw error
+     return request<Data>(path+'/status',{},{signal:active.current?.signal})
+    })
+   if(status.pending){setMessage('Still processing. Check again shortly.');return}
+   previous.current=null;setCanRetry(false)
+   if(status.result&&!status.result.recorded_action_outcome.status.startsWith('VOICE_'))done(status.result)
+   else setMessage('No decision recorded. Review again or use the manual controls.')
+  })
+ }
+ function send(attempt:{id:string;blob:Blob;challenge:Challenge}){
   void task.run(async()=>{
    const result=await request<Data>(path+'/recording',attempt.blob,{
     id:attempt.id,voiceChallenge:attempt.challenge.nonce,signal:active.current?.signal,
@@ -82,8 +96,12 @@ export function RecordedReview({view,done,manualBusy}:{view:Review;done:(result:
   if(!challenge)return
   attempts.current++
   const attempt={id:key(),blob,challenge}
-  previous.current=attempt;setCanRetry(true);send(attempt)
+  previous.current={id:attempt.id};setCanRetry(true);send(attempt)
  })
+ useEffect(()=>{
+  onBusy(task.busy||playing||recorder.pending||recorder.recording||canRetry)
+  return ()=>onBusy(false)
+ },[onBusy,task.busy,playing,recorder.pending,recorder.recording,canRetry])
  useEffect(()=>{
   if(manualBusy){recorder.discard();releaseReadback();setPlaying(false);setPlayed(false);setReady(false)}
  },[manualBusy,recorder.discard])
@@ -99,10 +117,10 @@ export function RecordedReview({view,done,manualBusy}:{view:Review;done:(result:
   {message&&<p role="status">{message}</p>}
   {recorder.error&&<p role="status">Microphone unavailable. You can still use the manual controls.</p>}
   {playing?<button onClick={()=>{releaseReadback();setPlaying(false)}}>Stop reading terms</button>:
-   !played&&!ready&&!recorder.recording&&attempts.current<2&&<button disabled={task.busy||manualBusy} onClick={readback}>Read terms aloud</button>}
+   !canRetry&&!played&&!ready&&!recorder.recording&&attempts.current<2&&<button disabled={task.busy||manualBusy} onClick={readback}>Read terms aloud</button>}
   {played&&!ready&&<><p>You can access the original decision recording privately for 30 days.</p>
    <button disabled={task.busy||manualBusy} onClick={consent}>Consent to recording</button></>}
-  {ready&&<p>Say “Yes I approve” or “No I reject”.</p>}
+  {ready&&<p>Say “{capture.current?.phrases[0]}” or “{capture.current?.phrases[1]}”.</p>}
   {ready&&(recorder.pending?<button onClick={recorder.discard}>Cancel microphone request</button>:
    recorder.recording?<><button onClick={recorder.stop}>Finish recording</button>
    <button onClick={recorder.discard}>Discard recording</button></>:
@@ -112,6 +130,6 @@ export function RecordedReview({view,done,manualBusy}:{view:Review;done:(result:
     }
     releaseReadback();void recorder.start()
    }}>Start decision recording</button>)}
-  {canRetry&&<button disabled={task.busy||manualBusy} onClick={()=>{if(previous.current)send(previous.current)}}>Check recorded outcome</button>}
+  {canRetry&&<button disabled={task.busy||manualBusy} onClick={checkOutcome}>Check recorded outcome</button>}
  </section>
 }

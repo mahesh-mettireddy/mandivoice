@@ -118,7 +118,7 @@ export default function Shell({me,onSession,logout}:ShellProps){
     {screen==='compare'&&<Compare me={me}/>}
     {screen==='activity'&&<Activity key="activity" go={go} epoch={epoch}/>}
     {screen==='orders'&&<Activity key="orders" go={go} epoch={epoch} orders/>}
-    {screen==='history'&&<DialogueHistory/>}
+    {screen==='history'&&<DialogueHistory epoch={epoch} review={show} done={done}/>}
    </main>
   </div>
   <nav className="bottom" aria-label="Workspace">{primary.slice(0,2).map(nav)}{!admin&&<button aria-label={voiceLabel} className="wishu-mobile" onClick={()=>speak()}><Mic size={23}/>Wishu</button>}{primary.slice(2).map(nav)}{!admin&&<button onClick={()=>toggleMore(true)}><Ellipsis size={20}/>{moreLabel}</button>}</nav>

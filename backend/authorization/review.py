@@ -121,8 +121,15 @@ def decide(u: Uow,p: Principal,id: UUID,key: str,decision: str,h: str,handlers: 
             if row["state"]=="PENDING" and decision=="APPROVE" and handler is not None:
                 handler.lock(u,p,row)
             row=lookup(u,p,id,locked=True)
-            if voice_attempt is not None:
-                binding = row["voice_review"] or {}
+            binding = row["voice_review"] or {}
+            if voice_attempt is None:
+                require(binding.get("phase") != "CAPTURED", "VOICE_CAPTURE_PENDING", 409)
+            else:
+                require(u.one("""SELECT id FROM turns WHERE actor_id=:actor AND voice_session_id=:session
+                        AND target_id=:proposal AND id=:attempt AND status='RUNNING' AND voice_action_key=:key
+                        AND voice_metadata->>'duplicate_audio'='false' AND expires_at>clock_timestamp()""",
+                        actor=p.user_id, session=p.session_id, proposal=id, attempt=voice_attempt, key=key),
+                        "VOICE_CHALLENGE_INACTIVE", 409)
                 assert_challenge(binding, p, "CAPTURED", u.now(), h)
                 require(binding.get("attempt")==str(voice_attempt) and row["state"]=="PENDING",
                         "VOICE_CHALLENGE_INACTIVE", 409)
@@ -150,7 +157,7 @@ def decide(u: Uow,p: Principal,id: UUID,key: str,decision: str,h: str,handlers: 
                     outcome=handler.execute(u,p,row)
                     state="EXECUTED"
     except Fault as problem:
-        if problem.code == "VOICE_CHALLENGE_INACTIVE" or problem.status not in (404,409,422):
+        if problem.code in {"VOICE_CHALLENGE_INACTIVE", "VOICE_CAPTURE_PENDING"} or problem.status not in (404,409,422):
             raise
         row=lookup(u,p,id,locked=True)
         if row["execution_outcome"] is not None:
