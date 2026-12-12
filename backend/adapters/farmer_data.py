@@ -56,6 +56,11 @@ def field(row: Record, key: str, optional: bool = False) -> str:
 
 
 def parse(row: Record, timestamp: datetime) -> Record:
+    # Both approved sources declare INR/quintal. Legacy snapshots omit the
+    # row field, but explicit contradictory metadata must never be converted.
+    for label in ("unit", "original_unit"):
+        if label in row and row[label] != UNIT:
+            raise ValueError("unsupported price unit")
     day = date.fromisoformat(field(row, "date"))
     if day > timestamp.astimezone(INDIA).date():
         raise ValueError("future observation")

@@ -1,12 +1,14 @@
 """G03/G04 deterministic observation and draft policy tests. All records are synthetic."""
 
-from datetime import date, timedelta, datetime, timezone
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+
 import pytest
 from pydantic import ValidationError
+
 from adapters.farmer_data import parse
 from commerce.supply import DraftFields
-from market.reference import summarize, paise_per_kg
+from market.reference import paise_per_kg, summarize
 
 TODAY = date(2026, 12, 12)
 
@@ -60,11 +62,20 @@ def test_prices_and_validation():
         "modal_price": 2001,
         "max_price": 3333,
     }
-    stamp = datetime(2026, 12, 12, tzinfo=timezone.utc)
+    stamp = datetime(2026, 12, 12, tzinfo=UTC)
     obs = parse(row, stamp)
     assert obs["low"] == 1234 and obs["rmin"] == "1234.4"
     assert parse({**row, "modal_price": 2002}, stamp)["record_key"] == obs["record_key"]
-    for change in [{"date": "2027-01-01"}, {"min_price": 2002}, {"max_price": 0}, {"modal_price": "NaN"}]:
+    assert parse({**row, "unit": "INR/quintal"}, stamp) == obs
+    for change in [
+        {"date": "2027-01-01"},
+        {"min_price": 2002},
+        {"max_price": 0},
+        {"modal_price": "NaN"},
+        {"unit": "INR/kg"},
+        {"original_unit": "USD/quintal"},
+        {"unit": None},
+    ]:
         with pytest.raises(ValueError):
             parse({**row, **change}, stamp)
 
