@@ -42,6 +42,35 @@ class AcceptanceObligationsAndDispositionTests(unittest.TestCase):
             with self.assertRaises(MatrixValidationError):
                 load_and_validate_obligations(p)
 
+    def test_rejects_broken_test_ref_file_missing_ast_symbol_or_non_md_manual(self) -> None:
+        raw = json.loads(
+            (Path(__file__).resolve().parent / "obligations.json").read_text(encoding="utf-8")
+        )
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "bad_ref.json"
+
+            # 1. Missing AST symbol
+            case_sym = json.loads(json.dumps(raw))
+            case_sym["obligations"][6]["test_ref"] = "verification/integration/comp_assertions.py::nonexistent_symbol"
+            p.write_text(json.dumps(case_sym), encoding="utf-8")
+            with self.assertRaises(MatrixValidationError):
+                load_and_validate_obligations(p)
+
+            # 2. Missing file
+            case_file = json.loads(json.dumps(raw))
+            case_file["obligations"][0]["test_ref"] = "verification/nonexistent_test.py"
+            p.write_text(json.dumps(case_file), encoding="utf-8")
+            with self.assertRaises(MatrixValidationError):
+                load_and_validate_obligations(p)
+
+            # 3. MANUAL_HUMAN pointing to .py instead of .md
+            case_man = json.loads(json.dumps(raw))
+            man_row = next(r for r in case_man["obligations"] if r["layer"] == "MANUAL_HUMAN")
+            man_row["test_ref"] = "verification/run_all.py"
+            p.write_text(json.dumps(case_man), encoding="utf-8")
+            with self.assertRaises(MatrixValidationError):
+                load_and_validate_obligations(p)
+
     def test_rejects_duplicate_obligation_id_or_missing_gate(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "dup.json"

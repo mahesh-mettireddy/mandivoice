@@ -5,6 +5,11 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+from verification.acceptance.matrix import (
+    MatrixValidationError,
+    load_and_validate_obligations,
+    reconcile_obligations_from_evidence,
+)
 from verification.acceptance.runner import run_full_acceptance
 from verification.challenges.schema import load_and_validate_scenarios
 from verification.integration.config import TargetConfig
@@ -43,6 +48,61 @@ class AcceptanceRunnerAndControlsTests(unittest.TestCase):
         self.assertEqual(len(load_snapshot(Path("data/snapshots/mandi-2026-11-29.jsonl.gz")).rows), 5704)
         self.assertEqual(len(load_and_validate_viewports()["viewports"]), 5)
         self.assertEqual(len(load_and_validate_checklist()), 21)
+
+    def test_reconcile_ignores_static_json_status_and_enforces_revision_and_assertions(self) -> None:
+        mat = load_and_validate_obligations()
+        # Inject fake static PASS in memory copy — reconciliation MUST ignore it!
+        foritled = dict(mat)
+        foritled["obligations"] = [dict(r, c1_execution_status="PASS") for r in mat["obligations"]]
+
+        toolkit = {
+            "tested_revision": "rev999",
+            "results": [
+                {"module": "oracle", "execution_status": "PASS", "tests_run": 19, "failures": 0, "errors": 0, "skipped": 0}
+            ],
+        }
+        ext_not_run = {
+            "s1": {
+                "tested_revision": "rev999",
+                "cases": [{"case_id": "COMP-01", "status": "NOT_RUN", "assertions": []}],
+            }
+        }
+        rec = reconcile_obligations_from_evidence(
+            foritled,
+            target_revision="rev999",
+            toolkit_summary=toolkit,
+            external_suites=ext_not_run,
+        )
+        self.assertTrue(rec["derived_from_execution_evidence"])
+        self.assertEqual(rec["c1_execution_counts"]["PASS"], 0)
+        self.assertEqual(rec["c1_acceptance_pass_pct"], 0.0)
+
+        # Revision mismatch fails closed
+        with self.assertRaises(MatrixValidationError):
+            reconcile_obligations_from_evidence(
+                mat,
+                target_revision="rev999",
+                toolkit_summary=toolkit,
+                external_suites={"s1": {"tested_revision": "stale_rev", "cases": []}},
+            )
+
+        # External PASS without observed assertions fails closed
+        with self.assertRaises(MatrixValidationError):
+            reconcile_obligations_from_evidence(
+                mat,
+                target_revision="rev999",
+                toolkit_summary=toolkit,
+                external_suites={"s1": {"tested_revision": "rev999", "cases": [{"case_id": "COMP-01", "status": "PASS", "assertions": []}]}},
+            )
+
+        # Valid revision-bound external PASS updates only that verified obligation cleanly
+        rec_ok = reconcile_obligations_from_evidence(
+            mat,
+            target_revision="rev999",
+            toolkit_summary=toolkit,
+            external_suites={"s1": {"tested_revision": "rev999", "cases": [{"case_id": "COMP-01", "status": "PASS", "assertions": ["observed stock race <= remaining"]}]}},
+        )
+        self.assertEqual(rec_ok["c1_execution_counts"]["PASS"], 1)
 
 
 if __name__ == "__main__":

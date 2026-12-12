@@ -1,8 +1,9 @@
-"""Validator and traceability metrics for Frozen Acceptance Obligations & Disposition Register."""
+"""Validator, AST reference auditor, and revision-bound reconciliation for Frozen Acceptance Obligations."""
 
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import sys
 from pathlib import Path
@@ -10,6 +11,7 @@ from typing import Any, Mapping
 
 ACCEPTANCE_DIR = Path(__file__).resolve().parent
 VERIFICATION_DIR = ACCEPTANCE_DIR.parent
+REPO_ROOT = VERIFICATION_DIR.parent
 DEFAULT_OBLIGATIONS_PATH = ACCEPTANCE_DIR / "obligations.json"
 DEFAULT_DISPOSITION_PATH = VERIFICATION_DIR / "DISPOSITION_REGISTER.json"
 
@@ -30,7 +32,75 @@ ALLOWED_DISPOSITIONS = frozenset(
 
 
 class MatrixValidationError(ValueError):
-    """Raised when obligations.json or DISPOSITION_REGISTER.json fails schema/invariant checks."""
+    """Raised when obligations.json, DISPOSITION_REGISTER.json, or execution evidence fails checks."""
+
+
+def _ast_symbols(py_path: Path, cache: dict[Path, set[str]]) -> set[str]:
+    if py_path not in cache:
+        try:
+            tree = ast.parse(py_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            raise MatrixValidationError(f"Failed to parse {py_path}: {exc}") from exc
+        syms: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                syms.add(node.name)
+            elif isinstance(node, ast.Assign):
+                for tgt in node.targets:
+                    if isinstance(tgt, ast.Name):
+                        syms.add(tgt.id)
+        # Also record Class.method exact pairs
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef):
+                for sub in node.body:
+                    if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        syms.add(f"{node.name}::{sub.name}")
+        cache[py_path] = syms
+    return cache[py_path]
+
+
+def _validate_test_reference(
+    oid: str,
+    layer: str,
+    test_ref: str,
+    *,
+    repo_root: Path,
+    ast_cache: dict[Path, set[str]],
+) -> None:
+    """Verify every semicolon-separated test_ref points to real files/AST symbols or documented .md procedures."""
+    refs = [r.strip() for r in test_ref.split(";") if r.strip()]
+    if not refs:
+        raise MatrixValidationError(f"{oid}: empty test_ref")
+
+    for ref in refs:
+        parts = [p.strip() for p in ref.split("::")]
+        rel_file = parts[0]
+        target_path = (repo_root / rel_file).resolve()
+        try:
+            target_path.relative_to(repo_root.resolve())
+        except ValueError as exc:
+            raise MatrixValidationError(f"{oid}: test_ref escapes repo root: {ref!r}") from exc
+        if not target_path.is_file():
+            raise MatrixValidationError(f"{oid}: referenced file does not exist: {rel_file!r}")
+
+        if layer == "MANUAL_HUMAN":
+            if target_path.suffix.casefold() != ".md":
+                raise MatrixValidationError(
+                    f"{oid}: MANUAL_HUMAN obligation must reference a documented Markdown procedure (.md), got {rel_file!r}"
+                )
+            continue
+
+        if target_path.suffix == ".py" and len(parts) >= 2:
+            syms = _ast_symbols(target_path, ast_cache)
+            if len(parts) == 2:
+                if parts[1] not in syms:
+                    raise MatrixValidationError(f"{oid}: symbol {parts[1]!r} not found in {rel_file!r}")
+            elif len(parts) == 3:
+                pair = f"{parts[1]}::{parts[2]}"
+                if pair not in syms:
+                    raise MatrixValidationError(f"{oid}: class/method {pair!r} not found in {rel_file!r}")
+            else:
+                raise MatrixValidationError(f"{oid}: invalid '::' symbol format in {ref!r}")
 
 
 def load_and_validate_disposition(path: Path | None = None) -> dict[str, Any]:
@@ -79,8 +149,14 @@ def load_and_validate_disposition(path: Path | None = None) -> dict[str, Any]:
     return dict(data)
 
 
-def load_and_validate_obligations(path: Path | None = None) -> dict[str, Any]:
+def load_and_validate_obligations(
+    path: Path | None = None,
+    *,
+    repo_root: Path | None = None,
+    verify_test_refs: bool = True,
+) -> dict[str, Any]:
     target = path or DEFAULT_OBLIGATIONS_PATH
+    root = repo_root or REPO_ROOT
     try:
         data = json.loads(target.read_text(encoding="utf-8"))
     except Exception as exc:
@@ -97,6 +173,7 @@ def load_and_validate_obligations(path: Path | None = None) -> dict[str, Any]:
     c1_counts = {k: 0 for k in ALLOWED_EXEC_STATUSES}
     standalone_counts = {k: 0 for k in ALLOWED_EXEC_STATUSES}
     by_layer: dict[str, int] = {k: 0 for k in ALLOWED_LAYERS}
+    ast_cache: dict[Path, set[str]] = {}
 
     for idx, row in enumerate(rows):
         if not isinstance(row, Mapping):
@@ -116,6 +193,9 @@ def load_and_validate_obligations(path: Path | None = None) -> dict[str, Any]:
         if layer not in ALLOWED_LAYERS:
             raise MatrixValidationError(f"{oid}: invalid layer {layer!r}")
         by_layer[layer] += 1
+
+        if verify_test_refs:
+            _validate_test_reference(oid, layer, row["test_ref"], repo_root=root, ast_cache=ast_cache)
 
         risk = row.get("risk")
         if risk not in ALLOWED_RISKS:
@@ -175,6 +255,118 @@ def load_and_validate_obligations(path: Path | None = None) -> dict[str, Any]:
     }
 
 
+def reconcile_obligations_from_evidence(
+    matrix_data: Mapping[str, Any],
+    *,
+    target_revision: str,
+    toolkit_summary: Mapping[str, Any],
+    external_suites: Mapping[str, Mapping[str, Any]],
+    manual_evidence: Mapping[str, Mapping[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Derive obligation acceptance counts dynamically from validated revision-bound execution evidence.
+
+    Never trusts static c1_execution_status / standalone_test_status in obligations.json.
+    """
+    if not isinstance(target_revision, str) or not target_revision.strip():
+        raise MatrixValidationError("target_revision is required for obligation reconciliation")
+    rev = target_revision.strip()
+
+    tk_rev = str(toolkit_summary.get("tested_revision", "")).strip()
+    if tk_rev != rev:
+        raise MatrixValidationError(f"Toolkit evidence revision mismatch: {tk_rev!r} != {rev!r}")
+    mod_by_key = {r["module"]: r for r in toolkit_summary.get("results", []) if isinstance(r, Mapping) and "module" in r}
+
+    # Build verified case map across external suite outputs (checking tested_revision + non-empty assertions on PASS)
+    ext_cases: dict[str, str] = {}
+    for suite_name, suite_payload in external_suites.items():
+        s_rev = str(suite_payload.get("tested_revision", "")).strip()
+        if s_rev != rev:
+            raise MatrixValidationError(
+                f"External suite {suite_name!r} revision mismatch: {s_rev!r} != target {rev!r}"
+            )
+        seen_local: set[str] = set()
+        for c in suite_payload.get("cases", []):
+            cid = str(c.get("case_id", "")).strip()
+            st = str(c.get("status", "")).strip()
+            if not cid or st not in ALLOWED_EXEC_STATUSES:
+                raise MatrixValidationError(f"Invalid case entry in {suite_name!r}: {c!r}")
+            if cid in seen_local or cid in ext_cases:
+                raise MatrixValidationError(f"Duplicate live case_id {cid!r} across external evidence")
+            seen_local.add(cid)
+            if st == "PASS" and not c.get("assertions"):
+                raise MatrixValidationError(f"{suite_name}.{cid}: PASS without observed assertions rejected")
+            ext_cases[cid] = st
+
+    manual_map = manual_evidence or {}
+    c1_counts = {k: 0 for k in ALLOWED_EXEC_STATUSES}
+    standalone_counts = {k: 0 for k in ALLOWED_EXEC_STATUSES}
+    reconciled_rows: list[dict[str, Any]] = []
+
+    for row in matrix_data["obligations"]:
+        oid = row["obligation_id"]
+        layer = row["layer"]
+
+        # Derive standalone status
+        mod_key = row.get("standalone_module_key")
+        if mod_key and mod_key in mod_by_key:
+            mr = mod_by_key[mod_key]
+            derived_standalone = (
+                "PASS"
+                if mr.get("execution_status") == "PASS"
+                and int(mr.get("tests_run", 0)) > 0
+                and int(mr.get("failures", 0)) == 0
+                and int(mr.get("errors", 0)) == 0
+                and int(mr.get("skipped", 0)) == 0
+                else ("FAIL" if mr.get("execution_status") in ("FAIL", "TIMEOUT") else "NOT_RUN")
+            )
+        else:
+            derived_standalone = "NOT_RUN"
+
+        # Derive C1 / external execution status (NEVER read static obligations.json status!)
+        live_id = row.get("live_case_id") or oid
+        if layer == "MANUAL_HUMAN":
+            me = manual_map.get(oid)
+            if me is not None:
+                if str(me.get("tested_revision", "")).strip() != rev:
+                    raise MatrixValidationError(f"Manual evidence for {oid} has stale/mismatched revision")
+                m_st = str(me.get("status", "NOT_RUN")).strip()
+                if m_st == "PASS":
+                    if oid == "OBL_MANUAL_NATIVE_SPEAKER_REVIEW" and not me.get("native_reviewer_id"):
+                        raise MatrixValidationError(f"{oid}: PASS requires native_reviewer_id")
+                    if not me.get("reviewer_id"):
+                        raise MatrixValidationError(f"{oid}: PASS requires reviewer_id")
+                derived_c1 = m_st if m_st in ALLOWED_EXEC_STATUSES else "NOT_RUN"
+            else:
+                derived_c1 = "NOT_RUN"
+        elif layer == "UNIT":
+            # Unit obligations linked to external comparison when live_case_id exists, else NOT_RUN for live C1 app
+            derived_c1 = ext_cases.get(live_id, "NOT_RUN") if row.get("live_case_id") else "NOT_RUN"
+        else:
+            derived_c1 = ext_cases.get(live_id, "NOT_RUN")
+
+        standalone_counts[derived_standalone] += 1
+        c1_counts[derived_c1] += 1
+        reconciled_rows.append(
+            {
+                "obligation_id": oid,
+                "layer": layer,
+                "derived_standalone_status": derived_standalone,
+                "derived_c1_status": derived_c1,
+            }
+        )
+
+    total = len(reconciled_rows)
+    return {
+        "tested_revision": rev,
+        "total_obligations": total,
+        "derived_from_execution_evidence": True,
+        "standalone_execution_counts": standalone_counts,
+        "c1_execution_counts": c1_counts,
+        "c1_acceptance_pass_pct": round((c1_counts["PASS"] / total) * 100.0, 2) if total else 0.0,
+        "obligations": reconciled_rows,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Validate Frozen Acceptance Obligations & Disposition Register.")
     parser.add_argument("--json", action="store_true", help="Emit JSON summary.")
@@ -199,7 +391,7 @@ def main(argv: list[str] | None = None) -> int:
             f"Disposition: {summary['disposition_confirmed_fixed']}/{summary['disposition_total']} CONFIRMED_FIXED | "
             f"Obligations: {summary['total_obligations']} across {len(summary['gates_covered'])}/11 gates | "
             f"Built Assets: {summary['implementation_counts']['BUILT']}/{summary['total_obligations']} ({summary['test_asset_built_pct']}%) | "
-            f"C1 Acceptance Pass: {summary['c1_execution_counts']['PASS']}/{summary['total_obligations']} ({summary['c1_acceptance_pass_pct']}%)"
+            f"C1 Acceptance Pass (declared baseline): {summary['c1_execution_counts']['PASS']}/{summary['total_obligations']} ({summary['c1_acceptance_pass_pct']}%)"
         )
     return 0
 

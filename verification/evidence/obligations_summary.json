@@ -3,15 +3,15 @@
   "disposition_confirmed_fixed": 44,
   "total_obligations": 51,
   "implementation_counts": {
-    "BLOCKED": 0,
+    "PARTIAL": 41,
     "PLANNED": 0,
-    "BUILT": 10,
-    "PARTIAL": 41
+    "BLOCKED": 0,
+    "BUILT": 10
   },
   "test_asset_built_pct": 19.61,
   "c1_execution_counts": {
-    "BLOCKED": 0,
     "NOT_RUN": 51,
+    "BLOCKED": 0,
     "FAIL": 0,
     "PASS": 0
   },
