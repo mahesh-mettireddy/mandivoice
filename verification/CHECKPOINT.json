@@ -4,11 +4,11 @@
   "baseline_main_sha": "64d387ed8b92116ce3fd2c3b07bd819183c66bf4",
   "original_round2_sha": "671cd4a123ef3f00619b7c7c76f0f1a387a3fd93",
   "source_handoff_manifest_sha256_verified": true,
-  "current_module": "B1_isolated_harness",
+  "current_module": "B2_concurrency_and_commercial_integrity",
   "current_module_status": "VERIFIED",
-  "completed_modules": ["oracle", "voice", "challenges", "market", "reporting", "responsive", "runner_and_mutations", "acceptance_obligations_matrix", "B1_isolated_harness"],
-  "remaining_modules": ["B2_concurrency_and_commercial_integrity", "B3_auth_privacy_and_api", "B4_commerce_and_market", "B5_wishu_and_providers", "B6_browser_e2e", "B7_ops_security_load", "B8_B9_reconcile_and_handoff"],
-  "latest_completed_slice": "Checkpoint B1: Isolated C11 HTTP/cookie/CSRF/Idempotency client, real PG16 barrier harness (SQLite rejected), sanitized private-canary SuiteRunRecorder (exit 0/1/2), and local test-double harness tests",
+  "completed_modules": ["oracle", "voice", "challenges", "market", "reporting", "responsive", "runner_and_mutations", "acceptance_obligations_matrix", "B1_isolated_harness", "B2_concurrency_and_commercial_integrity"],
+  "remaining_modules": ["B3_auth_privacy_and_api", "B4_commerce_and_market", "B5_wishu_and_providers", "B6_browser_e2e", "B7_ops_security_load", "B8_B9_reconcile_and_handoff"],
+  "latest_completed_slice": "Checkpoint B2: COMP-01..COMP-20 commercial concurrency, C07 lock hierarchy, idempotency replay, rollback, partial consent & golden ledger assertions + C1CommercialDriver PG16 schema checker (assertion suite PASS; live C1+PG16 NOT_RUN)",
   "actual_test_commands": [
     "python -m unittest discover -s verification -p \"test_runner_*.py\" -v",
     "python -m verification.mutation_suite",
@@ -26,7 +26,7 @@
     "runner_and_mutations_unittest": "PASS (6 tests, 0 failures)",
     "targeted_adversarial_mutants": "PASS (16/16 detected, 0 surviving)"
   },
-  "last_verified_remote_checkpoint": "c1b339833ba765393ec35759b9272e4244513908",
+  "last_verified_remote_checkpoint": "d17076f4c0e23e93f1d6621c09989928d74c699d",
   "external_checks_status": {
     "production_allocator_comparison": "NOT_RUN",
     "native_speaker_review": "NOT_RUN",
@@ -39,5 +39,5 @@
   },
   "outstanding_blockers": [],
   "frozen_contract_references": ["C03", "C06", "C07", "C08", "C09", "C10", "C11", "C12", "C13", "C15", "B12", "B16", "Stitch_UI_UX", "G01-G11"],
-  "exact_next_action": "Execute Checkpoint B2: add COMP-01..COMP-20 executable C1 transaction race, lock-order, idempotency replay, rollback, and PG16 schema/bounds tests under verification/integration/."
+  "exact_next_action": "Execute Checkpoint B3: add C11 identity, RBAC, CSRF/session isolation, private budget canary across channels, prompt-injection/tool allowlist, and OpenAPI contract tests."
 }
