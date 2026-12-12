@@ -1,3 +1,5 @@
+import {Mic} from 'lucide-react'
+import {Voice} from '../features/Voice'
 import {useState,useEffect} from 'react'
 import {Sprout,House,ChartNoAxesCombined,Handshake,UserRound,ShoppingBasket,Target,Wallet,History,Store,NotebookText,Ellipsis,ArrowRight,RefreshCw} from 'lucide-react'
 import {Brand,Languages,ErrorBox,Dialog,date,money,kg,Loading} from '../components/ui'
@@ -75,12 +77,14 @@ export default function Shell({me,onSession,logout}:ShellProps){
  const moreLabel=t('More','और','మరిన్ని')
  function nav(r:typeof routes[number]){return <button key={r.id} aria-current={screen===r.id?'page':undefined} onClick={()=>go(r.id)}><r.Icon size={20}/>{r.label}</button>}
  const links=[...routes]; if(seller)[links[2],links[3]]=[links[3],links[2]]
+ const [voice,setVoice]=useState(false)
+ const voiceLabel=t('Speak to Wishu','Wishu से बोलें','Wishu తో మాట్లాడండి')
  const role=admin?'Admin':seller?t('Farmer','किसान','రైతు'):t('Buyer','खरीदार','కొనుగోలుదారు')
  return <div className="workspace-shell">
   <aside className="sidebar"><Brand/><nav aria-label="Workspace">{links.map(nav)}</nav><div className="self"><strong>{me.display_name}</strong><small>{role} · {me.locality?.office_name}</small></div></aside>
   <div className="workspace-main">
    <header className="spread"><div className="mobile-brand"><Brand/></div><div className="desktop-info"><strong>{role}</strong> · {me.locality?.district}</div>
-   <div className="row"><Languages lang={me.language} set={language}/><nav aria-label="Account"><button className="avatar" aria-label={routes.at(-1)!.label} onClick={()=>go('profile')}>{me.display_name.slice(0,2).toUpperCase()}</button></nav></div></header>
+   <div className="row"><Languages lang={me.language} set={language}/>{!admin&&<button className="wishu-desktop primary" onClick={()=>setVoice(true)}><Mic size={18}/>{voiceLabel}</button>}<nav aria-label="Account"><button className="avatar" aria-label={routes.at(-1)!.label} onClick={()=>go('profile')}>{me.display_name.slice(0,2).toUpperCase()}</button></nav></div></header>
    <main className="page stack">
     <ErrorBox error={task.error}/>
     {outcome&&<div role="status" data-testid="action-outcome" className={'notice '+(outcome.current_state_status==='UNKNOWN'||['EXPIRED','STALE'].includes(outcome.recorded_action_outcome.status)?'':'success')}>
@@ -98,8 +102,9 @@ export default function Shell({me,onSession,logout}:ShellProps){
     {screen==='activity'&&<Activity go={go} epoch={epoch}/>}
    </main>
   </div>
-  <nav className="bottom" aria-label="Workspace">{routes.slice(0,admin?1:3).map(nav)}{!admin&&<button onClick={()=>toggleMore(true)}><Ellipsis size={20}/>{moreLabel}</button>}</nav>
+  <nav className="bottom" aria-label="Workspace">{routes.slice(0,admin?1:3).map(nav)}{!admin&&<button aria-label={voiceLabel} className="wishu-mobile" onClick={()=>setVoice(true)}><Mic size={23}/>Wishu</button>}{!admin&&<button onClick={()=>toggleMore(true)}><Ellipsis size={20}/>{moreLabel}</button>}</nav>
   {more&&<Dialog title={moreLabel} close={()=>toggleMore(false)}>{routes.slice(3).map(nav)}</Dialog>}
+  {voice&&!admin&&<Voice me={me} close={()=>setVoice(false)}/>}
   {review&&<ReviewDialog initial={review.view} close={()=>setReview(undefined)} done={done}/>}
  </div>
 }

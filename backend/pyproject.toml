@@ -19,7 +19,6 @@ dependencies = [
 
 [project.optional-dependencies]
 voice = [
-    "boto3>=1.35",
     "google-auth[requests]>=2.36",
     "google-genai>=1.40,<3",
 ]

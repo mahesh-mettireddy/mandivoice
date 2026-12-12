@@ -1,4 +1,5 @@
 """Versioned Wishu inbound adapters. No transaction spans interpretation or speech."""
+
 from __future__ import annotations
 
 import asyncio
@@ -14,154 +15,233 @@ from starlette.datastructures import UploadFile
 
 from adapters import wishu_store as store
 from adapters.access import Sql, database, engine, principal
+from adapters.google_speech import configure_voice
 from intelligence.contracts import (
-    REGISTRY, AgentTurnResult, Answer, AudioInput, CanonicalSpeech, Clarify, ModelRequest,
-    ProviderError, Target, Task, TurnRequest,
+    REGISTRY,
+    AgentTurnResult,
+    Answer,
+    AudioInput,
+    CanonicalSpeech,
+    Clarify,
+    ModelRequest,
+    ProviderError,
+    Target,
+    Task,
+    TurnRequest,
 )
 from intelligence.dialogue import clarification, tr
 from intelligence.gateway import Gateway
-from intelligence.numbers import mentions,validate_interpretation
+from intelligence.numbers import mentions, validate_interpretation
 from intelligence.tools import execute
 from shared.core import Fault, Principal, Uow, require
 
-router=APIRouter(tags=["Wishu"])
-gateway=Gateway()
-MAX_BYTES=5*1024*1024
+router = APIRouter(tags=["Wishu"])
+gateway = Gateway()
+configure_voice(gateway)
+MAX_BYTES = 5 * 1024 * 1024
 
 
 @router.get("/capabilities")
-def capabilities(p:Principal=Depends(principal))->dict[str,Any]:
-    require(p.role in REGISTRY,"WISHU_ROLE",403)
-    return {"llm":bool(gateway.models),"stt":bool(gateway.listeners),"tts":bool(gateway.speaker),
-            "locales":["en","hi","te"],"mode":"ASSISTED" if gateway.models else "STRUCTURED"}
+def capabilities(p: Principal = Depends(principal)) -> dict[str, Any]:
+    require(p.role in REGISTRY, "WISHU_ROLE", 403)
+    return {
+        "llm": bool(gateway.models),
+        "stt": bool(gateway.listeners),
+        "tts": bool(gateway.speaker),
+        "locales": ["en", "hi", "te"],
+        "recognition_locales": sorted(
+            {tag for listener in gateway.listeners for tag in getattr(listener, "locales", ())}
+        ),
+        "speech_locales": sorted(getattr(gateway.speaker, "voices", {})),
+        "mode": "ASSISTED" if gateway.models else "STRUCTURED",
+    }
 
 
 @router.get("/wishu/tasks")
-def tasks(cursor:UUID|None=None,p:Principal=Depends(principal),u:Uow=Depends(database))->dict[str,Any]:
-    return store.tasks(u,p,cursor)
+def tasks(
+    cursor: UUID | None = None, p: Principal = Depends(principal), u: Uow = Depends(database)
+) -> dict[str, Any]:
+    return store.tasks(u, p, cursor)
 
 
 @router.post("/wishu/tasks/{id}/resume")
-def resume(id:UUID,task:Task,p:Principal=Depends(principal),u:Uow=Depends(database))->dict[str,Any]:
-    require(task.id==id,"NOT_FOUND",404)
-    return store.resume(u,p,task)
+def resume(
+    id: UUID, task: Task, p: Principal = Depends(principal), u: Uow = Depends(database)
+) -> dict[str, Any]:
+    require(task.id == id, "NOT_FOUND", 404)
+    return store.resume(u, p, task)
 
 
 @router.get("/wishu/turns/{id}")
-def get_turn(id:UUID,p:Principal=Depends(principal),u:Uow=Depends(database))->AgentTurnResult:
-    return store.status(u,p,id)
+def get_turn(id: UUID, p: Principal = Depends(principal), u: Uow = Depends(database)) -> AgentTurnResult:
+    return store.status(u, p, id)
 
 
 @router.post("/wishu/turns/{id}/cancel")
-def cancel(id:UUID,p:Principal=Depends(principal),u:Uow=Depends(database))->AgentTurnResult:
-    return store.status(u,p,id,True)
+def cancel(id: UUID, p: Principal = Depends(principal), u: Uow = Depends(database)) -> AgentTurnResult:
+    return store.status(u, p, id, True)
 
 
-def _claim(p:Principal,r:TurnRequest,audio:AudioInput|None)->store.Claim|AgentTurnResult:
+def _claim(p: Principal, r: TurnRequest, audio: AudioInput | None) -> store.Claim | AgentTurnResult:
     with engine.begin() as conn:
-        return store.claim(Sql(conn),p,r,audio)
+        return store.claim(Sql(conn), p, r, audio)
 
 
-def _finish(p:Principal,t:store.Claim,answer:Answer|None,tool:str|None,deadline:float)->AgentTurnResult:
+def _finish(
+    p: Principal, t: store.Claim, answer: Answer | None, tool: str | None, deadline: float
+) -> AgentTurnResult:
     for attempt in range(3):
         try:
             with engine.begin() as conn:
                 conn.exec_driver_sql("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-                u=Sql(conn)
-                prior=store.generation_check(u,p,t)
-                if prior: return prior
+                u = Sql(conn)
+                prior = store.generation_check(u, p, t)
+                if prior:
+                    return prior
                 if answer is None:
                     try:
                         with u.savepoint():
                             if t.task:
-                                require(store.owned(u,p,t.task)==t.task,"STALE_TASK",409)
-                            profile=u.one("""SELECT p.language,p.locality_id,l.district,l.state,l.office_name
-                                  FROM profiles p JOIN localities l ON l.id=p.locality_id WHERE p.user_id=:actor""",actor=p.user_id)
-                            if not profile: raise Fault("SESSION_EXPIRED",401)
-                            result=execute(u,p,t.request,t.task,t.locale,profile,tool)
+                                require(store.owned(u, p, t.task) == t.task, "STALE_TASK", 409)
+                            profile = u.one(
+                                """SELECT p.language,p.locality_id,l.district,l.state,l.office_name
+                                  FROM profiles p JOIN localities l ON l.id=p.locality_id WHERE p.user_id=:actor""",
+                                actor=p.user_id,
+                            )
+                            if not profile:
+                                raise Fault("SESSION_EXPIRED", 401)
+                            result = execute(u, p, t.request, t.task, t.locale, profile, tool)
                     except Clarify as exc:
-                        result=clarification(t.locale,str(exc))
+                        result = clarification(t.locale, str(exc))
                     except ValidationError:
-                        result=clarification(t.locale,"ambiguous")
+                        result = clarification(t.locale, "ambiguous")
                     except Fault as exc:
-                        if exc.status==401: raise
-                        result=Answer(outcome="CLARIFICATION",text=tr(t.locale,"target" if exc.status in (403,404,409) else "ambiguous"),error_code=exc.code)
+                        if exc.status == 401:
+                            raise
+                        result = Answer(
+                            outcome="CLARIFICATION",
+                            text=tr(t.locale, "target" if exc.status in (403, 404, 409) else "ambiguous"),
+                            error_code=exc.code,
+                        )
                 else:
-                    result=answer
-                if monotonic()>deadline and result.outcome!="FAILED":
-                    raise Fault("EXPIRED_TURN",409)
-                return store.save(u,p,t,result,bool(gateway.speaker))
+                    result = answer
+                if monotonic() > deadline and result.outcome != "FAILED":
+                    raise Fault("EXPIRED_TURN", 409)
+                return store.save(u, p, t, result, bool(gateway.speaker))
         except DBAPIError as exc:
-            if attempt==2 or getattr(exc.orig,"sqlstate",None) not in {"40001","40P01"}:raise
-    raise Fault("TURN_UNAVAILABLE",503)
+            if attempt == 2 or getattr(exc.orig, "sqlstate", None) not in {"40001", "40P01"}:
+                raise
+    raise Fault("TURN_UNAVAILABLE", 503)
 
 
-async def process(p:Principal,r:TurnRequest,audio:AudioInput|None=None)->AgentTurnResult:
-    deadline=monotonic()+gateway.turn_seconds
-    claim=await run_in_threadpool(_claim,p,r,audio)
-    if isinstance(claim,AgentTurnResult): return claim
-    answer=None
-    tool=None
+async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None) -> AgentTurnResult:
+    deadline = monotonic() + gateway.turn_seconds
+    claim = await run_in_threadpool(_claim, p, r, audio)
+    if isinstance(claim, AgentTurnResult):
+        return claim
+    answer = None
+    tool = None
     try:
         if audio:
-            recognized=await gateway.call(gateway.listeners,lambda provider:provider.transcribe(audio,claim.locale,deadline),deadline)
-            answer=Answer(outcome="INFORMATION",text=tr(claim.locale,"request"),transcript=recognized.text,
-                          transcript_mode=recognized.mode,transcript_provider=recognized.provider)
+            recognized = await gateway.call(
+                gateway.listeners,
+                lambda provider: provider.transcribe(audio, claim.locale, deadline),
+                deadline,
+            )
+            answer = Answer(
+                outcome="INFORMATION",
+                text=tr(claim.locale, "request"),
+                transcript=recognized.text,
+                transcript_mode=recognized.mode,
+                transcript_provider=recognized.provider,
+            )
         elif gateway.models:
-            target=Target(kind=claim.task.kind,id=claim.task.id) if claim.task else Target(kind="NONE")
-            model_req=ModelRequest(role="BUYER" if p.role=="BUYER" else "SELLER",locale=claim.locale,
-                   allowed_tools=sorted(REGISTRY[p.role]),transcript=r.text or "",target=target)
-            until=min(deadline,monotonic()+gateway.model_seconds)
-            interpretation=await gateway.call(gateway.models,lambda model:model.interpret(model_req,until),until)
-            validate_interpretation(model_req,interpretation,mentions(r.text or ""))
-            tool=interpretation.requested_tool
+            target = Target(kind=claim.task.kind, id=claim.task.id) if claim.task else Target(kind="NONE")
+            model_req = ModelRequest(
+                role="BUYER" if p.role == "BUYER" else "SELLER",
+                locale=claim.locale,
+                allowed_tools=sorted(REGISTRY[p.role]),
+                transcript=r.text or "",
+                target=target,
+            )
+            until = min(deadline, monotonic() + gateway.model_seconds)
+            interpretation = await gateway.call(
+                gateway.models, lambda model: model.interpret(model_req, until), until
+            )
+            validate_interpretation(model_req, interpretation, mentions(r.text or ""))
+            tool = interpretation.requested_tool
     except Clarify as exc:
-        answer=clarification(claim.locale,str(exc))
+        answer = clarification(claim.locale, str(exc))
     except ProviderError as exc:
-        answer=Answer(outcome="FAILED",text=tr(claim.locale,"unavailable"),error_code=exc.code)
-    return await run_in_threadpool(_finish,p,claim,answer,tool,deadline)
+        answer = Answer(outcome="FAILED", text=tr(claim.locale, "unavailable"), error_code=exc.code)
+    return await run_in_threadpool(_finish, p, claim, answer, tool, deadline)
 
 
-async def _parse(request:Request)->tuple[TurnRequest,AudioInput|None]:
+async def _parse(request: Request) -> tuple[TurnRequest, AudioInput | None]:
     try:
-        if request.headers.get("content-type","").startswith("multipart/form-data"):
-            async with request.form(max_files=1,max_fields=8,max_part_size=16384) as form:
-                fields=dict(form)
-                part=fields.pop("audio",None)
-                if not isinstance(part,UploadFile): raise Fault("AUDIO_REQUIRED")
-                data=await part.read(MAX_BYTES+1)
-                require(0<len(data)<=MAX_BYTES,"AUDIO_SIZE",413)
-                mime=(part.content_type or "").split(";")[0].lower()
-                require(mime in {"audio/webm","audio/ogg","audio/wav","audio/mp4","audio/mpeg"},"INVALID_AUDIO")
-                return TurnRequest.model_validate(fields),AudioInput(data=data,mime=mime)
-        body=await request.body()
-        require(len(body)<=32768,"INVALID_TURN",413)
-        return TurnRequest.model_validate_json(body),None
+        if request.headers.get("content-type", "").startswith("multipart/form-data"):
+            async with request.form(max_files=1, max_fields=8, max_part_size=16384) as form:
+                fields = dict(form)
+                part = fields.pop("audio", None)
+                if not isinstance(part, UploadFile):
+                    raise Fault("AUDIO_REQUIRED")
+                data = await part.read(MAX_BYTES + 1)
+                require(0 < len(data) <= MAX_BYTES, "AUDIO_SIZE", 413)
+                mime = (part.content_type or "").split(";")[0].lower()
+                require(
+                    mime in {"audio/webm", "audio/ogg", "audio/wav", "audio/mp4", "audio/mpeg"},
+                    "INVALID_AUDIO",
+                )
+                return TurnRequest.model_validate(fields), AudioInput(data=data, mime=mime)
+        body = await request.body()
+        require(len(body) <= 32768, "INVALID_TURN", 413)
+        return TurnRequest.model_validate_json(body), None
     except ValidationError as exc:
         raise Fault("INVALID_TURN") from exc
 
 
-@router.post("/wishu/turn",openapi_extra={"requestBody":{"required":True,"content":{"application/json":{"schema":TurnRequest.model_json_schema()},"multipart/form-data":{"schema":{"type":"object","properties":{"audio":{"type":"string","format":"binary"},"client_turn_id":{"type":"string","format":"uuid"},"modality":{"type":"string","enum":["AUDIO"]}}}}}}})
-async def turn(request:Request,p:Principal=Depends(principal))->AgentTurnResult:
-    r,audio=await _parse(request)
-    return await process(p,r,audio)
+@router.post(
+    "/wishu/turn",
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {"schema": TurnRequest.model_json_schema()},
+                "multipart/form-data": {
+                    "schema": {
+                        "type": "object",
+                        "properties": {
+                            "audio": {"type": "string", "format": "binary"},
+                            "client_turn_id": {"type": "string", "format": "uuid"},
+                            "modality": {"type": "string", "enum": ["AUDIO"]},
+                        },
+                    }
+                },
+            },
+        }
+    },
+)
+async def turn(request: Request, p: Principal = Depends(principal)) -> AgentTurnResult:
+    r, audio = await _parse(request)
+    return await process(p, r, audio)
 
 
-def _speech_source(p:Principal,id:UUID)->tuple[CanonicalSpeech,Any]:
+def _speech_source(p: Principal, id: UUID) -> tuple[CanonicalSpeech, Any]:
     with engine.begin() as conn:
-        u=Sql(conn)
-        saved=store.status(u,p,id)
-        require(saved.speech_status=="AVAILABLE" and not saved.transcript,"SPEECH_UNAVAILABLE",503)
-        info=store.lookup(u,p,id)["safe_result"]
-        return CanonicalSpeech(text=saved.text),info["locale"]
+        u = Sql(conn)
+        saved = store.status(u, p, id)
+        require(saved.speech_status == "AVAILABLE" and not saved.transcript, "SPEECH_UNAVAILABLE", 503)
+        info = store.lookup(u, p, id)["safe_result"]
+        return CanonicalSpeech(text=saved.text), info["locale"]
 
 
 @router.post("/wishu/turns/{id}/speech")
-async def speech(id:UUID,p:Principal=Depends(principal))->Response:
-    text,locale=await run_in_threadpool(_speech_source,p,id)
-    if not gateway.speaker: raise Fault("SPEECH_UNAVAILABLE",503)
+async def speech(id: UUID, p: Principal = Depends(principal)) -> Response:
+    text, locale = await run_in_threadpool(_speech_source, p, id)
+    if not gateway.speaker:
+        raise Fault("SPEECH_UNAVAILABLE", 503)
     try:
-        audio=await asyncio.wait_for(gateway.speaker.synthesize(text,locale,monotonic()+10),10)
-    except (TimeoutError,ProviderError) as exc:
-        raise Fault("SPEECH_UNAVAILABLE",503) from exc
-    return Response(audio,media_type="audio/mpeg",headers={"Cache-Control":"no-store"})
+        audio = await asyncio.wait_for(gateway.speaker.synthesize(text, locale, monotonic() + 10), 10)
+    except (TimeoutError, ProviderError) as exc:
+        raise Fault("SPEECH_UNAVAILABLE", 503) from exc
+    return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})

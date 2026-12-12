@@ -72,7 +72,12 @@ export function useRecorder(maxSeconds: number, onDone: (blob: Blob) => void) {
       }
       stream.current = st;
       const mime = MIMES.find((m) => MediaRecorder.isTypeSupported(m));
-      const mr = new MediaRecorder(st, mime ? { mimeType: mime } : undefined);
+      if (!mime) {
+        discard();
+        setError("unsupported");
+        return;
+      }
+      const mr = new MediaRecorder(st, { mimeType: mime });
       const chunks: Blob[] = [];
       mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
       mr.onstop = () => {
@@ -83,7 +88,7 @@ export function useRecorder(maxSeconds: number, onDone: (blob: Blob) => void) {
         rec.current = null;
         stream.current = null;
         setRecording(false);
-        const blob = new Blob(chunks, { type: mr.mimeType || "audio/webm" });
+        const blob = new Blob(chunks, { type: mr.mimeType || mime });
         if (blob.size > 0) onDone(blob);
       };
       rec.current = mr;

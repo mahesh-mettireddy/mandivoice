@@ -128,3 +128,6 @@ summary{cursor:pointer;font-weight:600;min-height:44px;line-height:44px}
  .workspace-main>header .brand span{height:36px;width:36px}
  .workspace-main>header .language{font-size:13px;padding:4px}
 }
+
+.wishu-mobile{min-width:56px;min-height:56px;background:var(--sage);color:var(--deep)}
+@media(max-width:767px){.wishu-desktop{display:none}}
