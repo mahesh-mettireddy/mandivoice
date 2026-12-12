@@ -83,7 +83,7 @@ export default function Shell({me,onSession,logout}:ShellProps){
    <div className="row"><Languages lang={me.language} set={language}/><nav aria-label="Account"><button className="avatar" aria-label={routes.at(-1)!.label} onClick={()=>go('profile')}>{me.display_name.slice(0,2).toUpperCase()}</button></nav></div></header>
    <main className="page stack">
     <ErrorBox error={task.error}/>
-    {outcome&&<div role="status" className={'notice '+(outcome.current_state_status==='UNKNOWN'||['EXPIRED','STALE'].includes(outcome.recorded_action_outcome.status)?'':'success')}>
+    {outcome&&<div role="status" data-testid="action-outcome" className={'notice '+(outcome.current_state_status==='UNKNOWN'||['EXPIRED','STALE'].includes(outcome.recorded_action_outcome.status)?'':'success')}>
     {outcome.current_state_status==='NOT_APPLICABLE'?outcome.recorded_action_outcome.status:<div><strong>{t('Current offer','वर्तमान प्रस्ताव','ప్రస్తుత ఆఫర్')} · {outcome.current_offer_state?.state??t('Unknown','अज्ञात','తెలియదు')}</strong><small>{t('Recorded action','दर्ज कार्रवाई','నమోదైన చర్య')} · {outcome.recorded_action_outcome.status}</small></div>}</div>}
     {screen==='home'&&(admin?<Admin/>:<Home me={me} epoch={epoch} go={go} review={show}/>)}
     {screen==='produce'&&<Produce me={me} epoch={epoch} review={show}/>}

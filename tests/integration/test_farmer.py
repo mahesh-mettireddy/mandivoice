@@ -14,10 +14,11 @@ from market.reference import reference
 
 @pytest.fixture()
 def actors(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "local")
     monkeypatch.setenv("COOKIE_SECURE", "0")
     clients = []
     for role in ("SELLER", "BUYER", "SELLER"):
-        c = TestClient(app, headers={"Origin": "http://testserver"})
+        c = TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 50000), headers={"Origin": "http://127.0.0.1"})
         user = call(
             c,
             "/auth/register",

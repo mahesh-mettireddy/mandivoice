@@ -17,6 +17,8 @@ COPY migrations migrations
 COPY alembic.ini .
 COPY data/snapshots data/snapshots
 COPY --from=web /src/frontend/dist frontend/dist
+# Cloud checkouts may store source files and directories owner-only.
+RUN chmod -R a+rX /srv/backend /srv/migrations /srv/data /srv/frontend /srv/alembic.ini
 USER 10001:10001
 EXPOSE 8010
-CMD ["sh","-c","exec uvicorn bootstrap.app:app --host 0.0.0.0 --port \"${PORT:-8010}\" --workers 1 --no-access-log"]
+CMD ["python","-m","bootstrap.serve","--host","0.0.0.0"]

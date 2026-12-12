@@ -7,11 +7,12 @@ from fastapi.testclient import TestClient
 from bootstrap.app import app
 
 def test_listing_and_bilateral_commit(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "local")
     monkeypatch.setenv("COOKIE_SECURE","0")
-    headers={"Origin":"http://testserver"}
-    seller=TestClient(app,headers=headers)
-    buyer=TestClient(app,headers=headers)
-    other=TestClient(app,headers=headers)
+    headers={"Origin":"http://127.0.0.1"}
+    seller=TestClient(app,base_url="http://127.0.0.1",client=("127.0.0.1",50000),headers=headers)
+    buyer=TestClient(app,base_url="http://127.0.0.1",client=("127.0.0.1",50000),headers=headers)
+    other=TestClient(app,base_url="http://127.0.0.1",client=("127.0.0.1",50000),headers=headers)
 
     def invoke(client,path,body=None,**kwargs):
         if body is None:

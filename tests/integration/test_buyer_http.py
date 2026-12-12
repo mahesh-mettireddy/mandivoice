@@ -20,7 +20,7 @@ def call(client, path, body=None, *, edit=False, status=200, key=None):
 
 
 def account(role):
-    client = TestClient(app, headers={"Origin": "http://testserver"})
+    client = TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 50000), headers={"Origin": "http://127.0.0.1"})
     user = call(
         client,
         "/auth/register",
@@ -52,6 +52,7 @@ def decide(client, proposal, decision="APPROVE"):
 
 
 def test_procurement_recovery_privacy_commit_and_demand(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "local")
     monkeypatch.setenv("COOKIE_SECURE", "0")
     buyer, _ = account("BUYER")
     outsider, _ = account("BUYER")
@@ -156,6 +157,7 @@ def test_procurement_recovery_privacy_commit_and_demand(monkeypatch):
 
 
 def test_quote_private_and_non_executable(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "local")
     monkeypatch.setenv("COOKIE_SECURE", "0")
     buyer, _ = account("BUYER")
     other, _ = account("BUYER")

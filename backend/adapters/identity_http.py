@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request, Response
 
 from adapters.access import Sql, database, engine, principal
+from adapters.http_boundary import local_cookie_transport
 from adapters.identity_store import ArgonPasswords, Directory, Sessions, Users, clear_failures, consume
 from identity import service
 from identity.contracts import Credentials, Localities, Me, Pin, PinLookup, Registration, Update
@@ -43,8 +44,8 @@ def _secure(request: Request) -> bool:
     # Development opt-out applies only to HTTP loopback. Never downgrade a hosted cookie.
     return (
         os.getenv("COOKIE_SECURE") != "0"
-        or request.url.scheme != "http"
-        or request.url.hostname not in {"localhost", "127.0.0.1", "::1", "testserver"}
+        or os.getenv("APP_ENV") != "local"
+        or not local_cookie_transport(request)
         or bool(os.getenv("K_SERVICE") or os.getenv("PUBLIC_BASE_URL", "").startswith("https://"))
     )
 

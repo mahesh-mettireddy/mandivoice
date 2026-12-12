@@ -33,7 +33,7 @@ test('register, publish produce, reload and sign out',async({page})=>{
  const dialog=page.getByRole('dialog')
  await expect(dialog.getByText('37 kg',{exact:true})).toBeVisible()
  await dialog.getByRole('button',{name:'Approve reviewed terms'}).click()
- await expect(page.getByRole('status')).toHaveText('PUBLISHED')
+ await expect(page.getByTestId('action-outcome')).toHaveText('PUBLISHED')
  await page.reload()
  await page.getByRole('navigation').getByRole('button',{name:'Produce',exact:true}).click()
  await expect(page.getByText(/37 kg available/)).toBeVisible()
@@ -41,4 +41,49 @@ test('register, publish produce, reload and sign out',async({page})=>{
  await page.getByRole('navigation').getByRole('button',{name:'Profile',exact:true}).click()
  await page.getByRole('button',{name:'Sign out',exact:true}).click()
  await expect(page.getByRole('heading',{name:'Welcome back'})).toBeVisible()
+})
+
+test('separate buyer and farmer sessions and switch accounts without private state', async ({ browser, baseURL }) => {
+ const sellerContext = await browser.newContext({ baseURL })
+ const buyerContext = await browser.newContext({ baseURL })
+ const seller = await sellerContext.newPage()
+ const buyer = await buyerContext.newPage()
+
+ const password = randomUUID()
+ async function account(context: typeof sellerContext, name: string, role: 'SELLER' | 'BUYER') {
+  const username = 'id_' + randomUUID().replaceAll('-', '')
+  const response = await context.request.post('/api/v1/auth/register', {
+   headers: { Origin: new URL(baseURL!).origin },
+   data: { username, password, display_name: name, role, language: 'en',
+    declared_locality: { pin: '999999', office_name: 'Fictional Office', district: 'Example District',
+     state: 'Synthetic', confirmed: true } }
+  })
+  expect(response.status()).toBe(200)
+  return username
+ }
+
+ try {
+  await account(sellerContext, 'Seller isolation fixture', 'SELLER')
+  const buyerUsername = await account(buyerContext, 'Buyer isolation fixture', 'BUYER')
+  await Promise.all([seller.goto('/'), buyer.goto('/')])
+  await expect(seller.getByRole('heading', { name: /Welcome, Seller isolation fixture/ })).toBeVisible()
+  await expect(buyer.getByRole('heading', { name: /Welcome, Buyer isolation fixture/ })).toBeVisible()
+  expect((await buyer.request.get('/api/v1/admin/stats')).status()).toBe(403)
+  expect((await buyer.request.get('/api/v1/seller/drafts')).status()).toBe(403)
+
+  await seller.getByRole('navigation', { name: 'Account' }).getByRole('button', { name: 'Profile', exact: true }).click()
+  await seller.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(seller.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
+  expect((await seller.request.get('/api/v1/me')).status()).toBe(401)
+  await seller.getByLabel('Username').fill(buyerUsername)
+  await seller.getByLabel('Password', { exact: true }).fill(password)
+  await seller.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(seller.getByRole('heading', { name: /Welcome, Buyer isolation fixture/ })).toBeVisible()
+  await expect(seller.getByText('Seller isolation fixture', { exact: true })).toHaveCount(0)
+  await expect(seller.getByRole('navigation', { name: 'Workspace' }).getByRole('button', { name: 'Produce', exact: true })).toHaveCount(0)
+  await expect(buyer.getByRole('heading', { name: /Welcome, Buyer isolation fixture/ })).toBeVisible()
+ } finally {
+  await sellerContext.close()
+  await buyerContext.close()
+ }
 })

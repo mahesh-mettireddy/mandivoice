@@ -19,7 +19,7 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: ${COMPOSE_DATABASE_URL:?Set COMPOSE_DATABASE_URL for db}
-    command: ["sh","-c","alembic upgrade head && python -m adapters.farmer_data"]
+    command: ["sh","-c","alembic -c /srv/alembic.ini upgrade head && python -m adapters.farmer_data"]
   app:
     build: .
     depends_on:
@@ -27,7 +27,7 @@ services:
         condition: service_completed_successfully
     environment:
       DATABASE_URL: ${COMPOSE_DATABASE_URL:?Set COMPOSE_DATABASE_URL for db}
-      COOKIE_SECURE: ${COOKIE_SECURE:-0}
+      COOKIE_SECURE: "1"
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
       PORT: "8010"
     ports:

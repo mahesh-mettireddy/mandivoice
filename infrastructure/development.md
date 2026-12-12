@@ -7,17 +7,17 @@ From the repository root:
 ```bash
 (cd backend && uv sync --frozen)
 (cd frontend && npm ci)
-alembic upgrade head
+alembic -c alembic.ini upgrade head
 (cd backend && python -m adapters.farmer_data)
 ```
 
 The seed imports bundled dated market observations. Structured locality declarations are supported when no directory entry is available. The optional PIN directory importer requires source version and matching checksum. Run `python -m adapters.identity_cli --help` from backend for details.
 
-In separate terminals, retaining their process handles:
+For the local demo, build the frontend with `(cd frontend && npm run build)` and run the API below. Open `http://127.0.0.1:8010` to use the built frontend and API at one origin. For live development only, start Vite in a separate terminal with the second command.
 
 ```bash
 cd backend
-uvicorn bootstrap.app:app --host 127.0.0.1 --port 8010 --no-access-log
+APP_ENV=local COOKIE_SECURE=0 python -m bootstrap.serve --host 127.0.0.1 --port 8010
 ```
 
 ```bash
@@ -25,18 +25,24 @@ cd frontend
 npm run dev -- --host 127.0.0.1
 ```
 
-Use the same origin for cookies, browser requests and the Vite proxy. For local HTTP set COOKIE_SECURE=0 in the server shell. The server defaults to secure cookies. An HTTPS preview requires an explicit PUBLIC_BASE_URL and the matching Vite host configuration. Use owner-only Cloud previews. The liveness route is /api/v1/health/live. After signing in, /api/v1/health/ready checks the database. Shut down the frontend and API with Ctrl-C in their terminals. Stop the development database container through the setup that started it.
+Use the same origin for cookies, browser requests and the Vite proxy. Native loopback HTTP may set APP_ENV=local and COOKIE_SECURE=0 in the server shell. The exception checks the request scheme, Host and immediate peer. Bind the service to 127.0.0.1 and disable proxy headers. The server defaults to secure cookies. An HTTPS preview requires an explicit PUBLIC_BASE_URL and the matching Vite host configuration. Use owner-only Cloud previews. The liveness route is /api/v1/health/live. After signing in, /api/v1/health/ready checks the database. Shut down the frontend and API with Ctrl-C in their terminals. Stop the development database container through the setup that started it.
 
 Run the dedicated C1 checks against the disposable test database, with market seed loaded:
 
 ```bash
 (cd backend && PYTHONPATH=. pytest ../tests/integration -q)
 (cd frontend && npm run build)
-(cd frontend && npm exec playwright test -- --config playwright.c1.config.ts)
+(cd frontend && BASE_URL=http://127.0.0.1:8010 npm exec playwright test -- --config playwright.c1.config.ts c1-flow.spec.ts)
 ```
 
 The historical Round 2 tests and their known results remain in the baseline ledger. Use the legacy dependency group only for their isolated workflow. C1 does not run local inference.
 
 ## Compose
 
-Export POSTGRES_PASSWORD and COMPOSE_DATABASE_URL privately. The latter points to the db service on 5432 and uses the mandivoice database and role. Start with `docker compose up --build -d`. PostgreSQL becomes healthy before the one-shot Alembic migration and seed. The application binds to the local machine on port 8010. Stop with `docker compose down` to preserve the isolated database volume.
+Export POSTGRES_PASSWORD and COMPOSE_DATABASE_URL privately. The latter points to the db service on 5432 and uses the mandivoice database and role. Start with `docker compose up --build -d`. PostgreSQL becomes healthy before the one-shot Alembic migration and seed. The application is published on the local machine on port 8010 and retains Secure cookies. Open the loopback URL in a compatible browser. Stop with `docker compose down` to preserve the isolated database volume.
+
+## M01 schema and runtime notes
+
+The 26 C05 product tables are present. `auth_attempts` is a supporting security table for shared authentication throttling. It stores hashed scope/subject buckets, attempt counts and window timestamps. Authentication counts attempts before verifying passwords so failed authentication still consumes the limit. Successful login clears the username failure counter and retains the IP limit. The adapter opportunistically purges obsolete buckets. Alembic's own version table is separate. Neither table adds a product module or queue. Revision 003 remains the migration head.
+
+The earlier container exited 255 because files transferred from the owner-only Cloud workspace retained their mode in the image. The non-root migration user could not read /srv/alembic.ini. The image now makes its application sources and config readable, and Compose passes Alembic the exact config path. Keep database secrets out of the build context.

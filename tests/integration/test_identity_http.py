@@ -1,7 +1,7 @@
 """Gate G01, synthetic accounts on PostgreSQL with per-test transaction rollback."""
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from hashlib import sha256
 from pathlib import Path
 from secrets import token_urlsafe
@@ -235,6 +235,7 @@ def test_load_directory_strict_checksum_and_repeat(context: Context, tmp_path: P
 
 def test_hosted_cookies_cannot_be_downgraded(context: Context, monkeypatch: pytest.MonkeyPatch) -> None:
     c, _ = context
+    monkeypatch.setenv("APP_ENV", "local")
     monkeypatch.setenv("COOKIE_SECURE", "0")
     r = c.post("auth/register", json=account())
     assert "Secure" in r.headers["set-cookie"]
@@ -275,3 +276,29 @@ def test_pin_correction_and_preference_clearing(context: Context) -> None:
         r = c.patch("me/preferences", json={"expected_version": 3, "patch": attempt}, headers=headers)
         assert r.status_code == 422 and canary not in r.text
     assert c.get("me").json() == saved.json()
+
+
+def test_http_origin_and_loopback_cookie(context: Context, monkeypatch: pytest.MonkeyPatch) -> None:
+    _, _db = context
+    monkeypatch.setenv("APP_ENV", "local")
+    monkeypatch.setenv("COOKIE_SECURE", "0")
+    monkeypatch.setattr(bootstrap, "public", "")
+    payload = account()
+    origin = "http://127.0.0.1:8010"
+    with closing(TestClient(bootstrap.app, base_url=origin, client=("127.0.0.1", 50001))) as local:
+        path = "/api/v1/auth/register"
+        assert local.post(path, json=payload).status_code == 403
+        assert local.post(path, json=payload, headers={"Origin": "http://localhost:8010"}).status_code == 403
+        response = local.post(path, json=payload, headers={"Origin": origin})
+        assert response.status_code == 200
+        assert "Secure" not in response.headers["set-cookie"]
+        assert "HttpOnly" in response.headers["set-cookie"]
+        assert local.get("/api/v1/me").json()["username"] == payload["username"]
+    with closing(TestClient(bootstrap.app, base_url=origin, client=("192.0.2.10", 50001))) as bridged:
+        response = bridged.post(path, json=account(), headers={"Origin": origin})
+        assert response.status_code == 200
+        assert "Secure" in response.headers["set-cookie"]
+    with closing(
+        TestClient(bootstrap.app, base_url="http://192.0.2.10:8010", client=("192.0.2.10", 50001))
+    ) as lan:
+        assert lan.get("/api/v1/health/live").status_code == 403
