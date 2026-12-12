@@ -7,12 +7,20 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-from verification.oracle.models import MAX_MONEY_PAISE, MAX_QTY_KG, MAX_RATE_PAISE, OracleValidationError, require_strict_int
+from verification.oracle.models import (
+    MAX_MONEY_PAISE,
+    MAX_QTY_KG,
+    MAX_RATE_PAISE,
+    OracleValidationError,
+    SupplierScope,
+    require_strict_int,
+)
 from verification.voice.schema import load_and_validate_corpus
 
 ALL_GATES = tuple(f"G{i:02d}" for i in range(1, 12))
 ALLOWED_ROLES = frozenset({"SELLER", "BUYER", "BOTH", "ADVERSARIAL"})
 ALLOWED_EXEC_STATUSES = frozenset({"NOT_RUN", "PASS", "FAIL", "BLOCKED"})
+ALLOWED_EVIDENCE_TYPES = frozenset({"str", "int", "bool", "list", "dict"})
 
 
 class ChallengeValidationError(ValueError):
@@ -38,6 +46,7 @@ class ChallengeScenario:
     forbidden_outcome: str
     application_dependency: str
     evidence_required: tuple[str, ...]
+    evidence_schema: dict[str, Any]
     execution_status: str
 
 
@@ -59,9 +68,11 @@ def _req_str_list(val: Any, name: str, *, allow_empty: bool = False) -> tuple[st
 def validate_mentor_parameters(
     scenario: ChallengeScenario, overrides: Mapping[str, Any] | None = None
 ) -> dict[str, Any]:
-    """Validate and merge mentor-controlled variable overrides against schema bounds."""
+    """Validate and merge mentor-controlled variable overrides against strict schema bounds."""
     resolved: dict[str, Any] = {}
     ov = overrides or {}
+    if not isinstance(ov, Mapping):
+        raise ChallengeValidationError("overrides must be a mapping")
     for k in ov:
         if k not in scenario.mentor_variables:
             raise ChallengeValidationError(
@@ -100,10 +111,17 @@ def validate_mentor_parameters(
                 raise ChallengeValidationError(str(exc)) from exc
         elif vtype == "str":
             resolved[var_name] = _req_str(val, f"{scenario.scenario_id}.{var_name}")
+        elif vtype == "supplier_scope":
+            s_val = _req_str(val, f"{scenario.scenario_id}.{var_name}")
+            if s_val not in {m.value for m in SupplierScope}:
+                raise ChallengeValidationError(
+                    f"{scenario.scenario_id}.{var_name}: invalid supplier_scope {s_val!r}"
+                )
+            resolved[var_name] = s_val
         elif vtype == "bool":
             if not isinstance(val, bool):
                 raise ChallengeValidationError(
-                    f"{scenario.scenario_id}.{var_name}: expected bool"
+                    f"{scenario.scenario_id}.{var_name}: expected strict bool, got {type(val).__name__}"
                 )
             resolved[var_name] = val
         elif vtype == "str_list":
@@ -117,6 +135,25 @@ def validate_mentor_parameters(
                 f"{scenario.scenario_id}.{var_name}: unsupported variable type {vtype!r}"
             )
     return resolved
+
+
+def validate_evidence_schema_spec(spec: Any, sid: str) -> dict[str, Any]:
+    if not isinstance(spec, Mapping):
+        raise ChallengeValidationError(f"{sid}.evidence_schema must be an object")
+    req_fields = spec.get("required_fields")
+    if not isinstance(req_fields, Mapping) or not req_fields:
+        raise ChallengeValidationError(f"{sid}.evidence_schema.required_fields must be a non-empty object")
+    for fname, frule in req_fields.items():
+        if not isinstance(fname, str) or not fname.strip():
+            raise ChallengeValidationError(f"{sid}.evidence_schema field name invalid")
+        if not isinstance(frule, Mapping):
+            raise ChallengeValidationError(f"{sid}.evidence_schema.{fname} rule must be an object")
+        ftype = frule.get("type")
+        if ftype not in ALLOWED_EVIDENCE_TYPES:
+            raise ChallengeValidationError(
+                f"{sid}.evidence_schema.{fname}.type invalid: {ftype!r}"
+            )
+    return dict(spec)
 
 
 def validate_scenarios_data(
@@ -189,6 +226,7 @@ def validate_scenarios_data(
         forbidden = _req_str(item.get("forbidden_outcome"), f"{sid}.forbidden_outcome")
         dep = _req_str(item.get("application_dependency"), f"{sid}.application_dependency")
         ev_req = _req_str_list(item.get("evidence_required"), f"{sid}.evidence_required")
+        ev_schema = validate_evidence_schema_spec(item.get("evidence_schema"), sid)
         exec_status = _req_str(item.get("execution_status"), f"{sid}.execution_status")
         if exec_status not in ALLOWED_EXEC_STATUSES:
             raise ChallengeValidationError(f"{sid}.execution_status invalid: {exec_status!r}")
@@ -211,9 +249,9 @@ def validate_scenarios_data(
             forbidden_outcome=forbidden,
             application_dependency=dep,
             evidence_required=ev_req,
+            evidence_schema=ev_schema,
             execution_status=exec_status,
         )
-        # Validate default parameter values strictly
         validate_mentor_parameters(scen, None)
         scenarios.append(scen)
 
