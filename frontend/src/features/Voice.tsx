@@ -93,14 +93,14 @@ export function Voice({me,close}:{me:Me;close:()=>void}){
  function type(event:FormEvent){
   event.preventDefault()
   const text=input.trim()
-  if(!text||recorder.recording)return
+  if(!text||recorder.recording||recorder.pending)return
   stopSpeech()
   const id=crypto.randomUUID()
   void task.run(()=>send(id,{client_turn_id:id,modality:'TEXT',locale_hint:me.language,text,...(reply?.transcript?{correction_of:reply.client_turn_id}:{})}))
  }
 
  async function listen(){
-  if(!reply||recorder.recording)return
+  if(!reply||recorder.recording||recorder.pending)return
   stopSpeech()
   const generation=playbackGeneration.current
   const audio=await request<Blob>('/wishu/turns/'+reply.client_turn_id+'/speech',{}, {blob:true})
@@ -127,24 +127,27 @@ export function Voice({me,close}:{me:Me;close:()=>void}){
   )}</small>}
   {!available&&<p className="notice" data-testid="voice-unavailable">{t('Voice is unavailable for this language. Type instead.','इस भाषा में आवाज़ उपलब्ध नहीं है। लिखकर पूछें।','ఈ భాషలో వాయిస్ అందుబాటులో లేదు. టైప్ చేయండి.')}</p>}
   {available&&<div className="row">
-   {recorder.recording?<><button type="button" onClick={recorder.stop}><Square size={18}/>{t('Finish recording','रिकॉर्डिंग पूरी करें','రికార్డింగ్ ముగించండి')}</button>
+   {recorder.pending?<button onClick={recorder.discard}>{t('Cancel microphone request','माइक्रोफ़ोन अनुरोध रद्द करें','మైక్రోఫోన్ అభ్యర్థన రద్దు చేయండి')}</button>:
+   recorder.recording?<><button type="button" onClick={recorder.stop}><Square size={18}/>{t('Finish recording','रिकॉर्डिंग पूरी करें','రికార్డింగ్ ముగించండి')}</button>
    <button type="button" onClick={recorder.discard}>{t('Discard recording','रिकॉर्डिंग हटाएँ','రికార్డింగ్ తీసివేయండి')}</button>
    <meter ref={meter} min={0} max={1} value={0} aria-label={t('Microphone level','माइक्रोफ़ोन स्तर','మైక్రోఫోన్ స్థాయి')}/></>:
    <button type="button" disabled={task.busy} onClick={()=>{stopSpeech();void recorder.start()}}><Mic size={20}/>{t('Start recording','रिकॉर्डिंग शुरू करें','రికార్డింగ్ ప్రారంభించండి')}</button>}
   </div>}
-  {recorder.error&&<p role="alert">{t('The microphone is unavailable. Check permissions or type instead.','माइक्रोफ़ोन उपलब्ध नहीं है। अनुमति जाँचें या लिखें।','మైక్రోఫోన్ అందుబాటులో లేదు. అనుమతులను చూడండి లేదా టైప్ చేయండి.')}</p>}
+  {recorder.error&&<p role="alert">{recorder.error==='oversize'||recorder.error==='empty'
+    ?t('Recording empty or too large. Please record again.','रिकॉर्डिंग खाली या बहुत बड़ी है। दोबारा रिकॉर्ड करें।','రికార్డింగ్ ఖాళీగా లేదా చాలా పెద్దగా ఉంది. మళ్లీ రికార్డ్ చేయండి.')
+    :t('The microphone is unavailable. Check permissions or type instead.','माइक्रोफ़ोन उपलब्ध नहीं है। अनुमति जाँचें या लिखें।','మైక్రోఫోన్ అందుబాటులో లేదు. అనుమతులను చూడండి లేదా టైప్ చేయండి.')}</p>}
   {warning&&<p role="alert">{warning}</p>}
   <form className="stack" onSubmit={type}>
    <label>{t('Type to Wishu or edit the transcript','Wishu को लिखें या ट्रांसक्रिप्ट संपादित करें','Wishu కి టైప్ చేయండి లేదా లిప్యంతరీకరణను సవరించండి')}
    <textarea rows={3} maxLength={4000} value={input} onChange={e=>setInput(e.target.value)}/></label>
-   <div className="row"><button className="primary" disabled={!input.trim()||task.busy||recorder.recording}>{t('Send','भेजें','పంపండి')}</button>
+   <div className="row"><button className="primary" disabled={!input.trim()||task.busy||recorder.recording||recorder.pending}>{t('Send','भेजें','పంపండి')}</button>
     {task.busy&&inFlight.current&&<button type="button" onClick={cancelTurn}>{t('Cancel request','अनुरोध रद्द करें','అభ్యర్థన రద్దు చేయండి')}</button>}</div>
   </form>
   <ErrorBox error={task.error}/>
   {reply&&<div className="card" role="status"><p>{reply.text}</p>
    {playing?<button type="button" onClick={stopSpeech}>{t('Stop playback','चलाना रोकें','ప్లేబ్యాక్ ఆపండి')}</button>:
     reply.speech_status==='AVAILABLE'&&!reply.transcript&&cap.data?.speech_locales?.includes(me.language)&&
-    <button type="button" disabled={task.busy||recorder.recording} onClick={()=>void task.run(listen)}><Volume2 size={18}/>{t('Listen','सुनें','వినండి')}</button>}
+    <button type="button" disabled={task.busy||recorder.recording||recorder.pending} onClick={()=>void task.run(listen)}><Volume2 size={18}/>{t('Listen','सुनें','వినండి')}</button>}
   </div>}
  </Dialog>
 }

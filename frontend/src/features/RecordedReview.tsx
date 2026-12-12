@@ -103,7 +103,9 @@ export function RecordedReview({view,done,manualBusy}:{view:Review;done:(result:
   {played&&!ready&&<><p>You can access the original decision recording privately for 30 days.</p>
    <button disabled={task.busy||manualBusy} onClick={consent}>Consent to recording</button></>}
   {ready&&<p>Say “Yes I approve” or “No I reject”.</p>}
-  {ready&&(recorder.recording?<button onClick={recorder.stop}>Finish recording</button>:
+  {ready&&(recorder.pending?<button onClick={recorder.discard}>Cancel microphone request</button>:
+   recorder.recording?<><button onClick={recorder.stop}>Finish recording</button>
+   <button onClick={recorder.discard}>Discard recording</button></>:
    <button disabled={manualBusy} onClick={()=>{
     if(!capture.current||Date.parse(capture.current.expires_at)<=Date.now()){
      setReady(false);setPlayed(false);setMessage('Recording expired. Review the terms again.');return

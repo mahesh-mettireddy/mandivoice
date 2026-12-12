@@ -1,5 +1,15 @@
 # V1 candidate · recovered implementation baseline
 
+## Correction mission · runtime checkpoint on 3de2cc08937af60e1f918ab678e138e705eb7480
+
+The correction mission takes precedence over the historical sequence below. [Audit and dependencies](DEFECT_REGISTER.md) · [Quality protocol](QUALITY_PROTOCOL.md) · [Runbook](RUNBOOK.md)
+
+- S1 found a clean local and remote tip at the audited SHA, 52 commits ahead of main. The verification and all remote module tips were already ancestors. No open PRs or check runs were reported. GitHub reported main unprotected. The local checkpoint hook blocks direct main writes. The supplied R2 archive, extracted files and ten generated-file SHA-256 entries matched. All 138 audit references are mapped to 20 clusters. The previous ledger remains historical.
+- S2 addresses A01, A02 and A07, with live acceptance pending. Docker now includes FFmpeg and the locked voice extra. Native setup uses the dev dependency group. Compose accepts explicit model and voice settings and keeps Secure cookies. Minimal readiness checks database access independently of sign-in or optional providers. The test-only revision and disposable indicators require explicit settings on local runs.
+- A recorder checks incremental byte limits, handles cancellation while awaiting permission, handles device loss, and ignores stale callbacks. API requests recheck their session signal after reading the response. Elephant and contract self-reviews checked all three capture and playback components, both launch paths and the identity boundary. Goldfish and user checks covered permission races, account switching, role checks, explicit consent and fallback. No changes to the authentication limiter.
+- Tests ran on the feature working tree before commit. Native locked sync, runtime import and FFmpeg/FFprobe checks, frontend build, 20 auth/codec tests, then 12 identity tests including the new health check passed. Chromium C1 flow and voice tests passed 4/4 with disposable PG16. The permission and oversize case uses a synthetic device. An initial compile failed because pending permission state was missing from the hook return. The stale build failed the new scenario. Both checks passed after correction and rebuild. Private logs in /workspace/assessment/m01/r2-*.log.
+- External checks remain blocked. The deployment manifest is absent in Cloud. Only the ADC file reference is available. The tested model, region, STT and TTS settings, authenticated market key, actual laptop and native microphone evidence remain outstanding. The release gate remains closed. Next, A06 official market adapter and A03–A05 typed Wishu dispatch.
+
 This checkpoint preserves the earlier incomplete implementation on top of the Round 2 history and the repository hygiene merge. It has no V1 acceptance status yet.
 
 - Freeze: V1.0 Final Freeze R2, archive SHA-256 cd6a22ff5406a505cd6cd1b90ceae18fa3830a44c48339ff329d9d78b3bcf4ab.

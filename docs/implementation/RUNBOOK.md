@@ -5,7 +5,10 @@ Use PostgreSQL 16, Python 3.11 with uv, Node.js 22 with npm, and FFmpeg. Keep cr
 From the checkout root, install from the committed locks and build the UI.
 
 ```bash
-uv sync --project backend --frozen --python 3.11 --extra dev
+uv sync --project backend --frozen --python 3.11 --group dev --extra voice
+backend/.venv/bin/python -c 'from google.auth.transport.requests import Request'
+ffmpeg -version
+ffprobe -version
 npm --prefix frontend ci
 npm --prefix frontend run build
 ```
@@ -19,7 +22,7 @@ backend/.venv/bin/python -m adapters.farmer_data
 backend/.venv/bin/python -m bootstrap.serve --host 127.0.0.1 --port 8010
 ```
 
-Check `/api/v1/health/live` on `http://127.0.0.1:8010`, then open the application there. `/api/v1/health/ready` checks database access from an authenticated session. Stop the foreground server with Ctrl+C. The Compose path runs the same migrations and snapshot seed. See `.env.example` for its private settings. Use `docker compose down` to stop that project's services and retain its database volume.
+Check `/api/v1/health/live` on `http://127.0.0.1:8010`, then open the application there. `/api/v1/health/ready` probes core database access independently of Google. Both probes return minimal public status. Set `DISPOSABLE_DATABASE=true` only for a dedicated local test instance after checking the database destination. Supply `APP_REVISION` from `git rev-parse HEAD` only on a clean tested checkout. Stop the foreground server with Ctrl+C. The Compose path runs the same migrations and snapshot seed. See `.env.example` for its private settings. Use `docker compose down` to stop that project's services and retain its database volume.
 
 With Playwright Chromium and the host's browser libraries ready, run the current tests from the checkout root.
 

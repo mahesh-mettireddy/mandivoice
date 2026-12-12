@@ -7,7 +7,7 @@ export class Failure extends Error {
 let csrf=''
 let scope = new AbortController()
 export function session(value='') {
- if (!value) { scope.abort(); scope = new AbortController() }
+ if (!value || csrf!==value) { scope.abort(); scope = new AbortController() }
  csrf=value
 }
 export function key(){ return crypto.randomUUID() }
@@ -31,7 +31,9 @@ export async function request<T>(path:string, body?:unknown, opts:{method?:'GET'
   if(r.status===401 && csrf && !signal.aborted) window.dispatchEvent(new Event('expired'))
   throw new Failure(r.status,e?.code??'ERROR',Object.keys(e.field_errors??{}))
  }
- return (opts.blob?await r.blob():r.status===204?undefined:await r.json()) as T
+ const data=opts.blob?await r.blob():r.status===204?undefined:await r.json()
+ signal.throwIfAborted()
+ return data as T
 }
 export type Translate=(en:string,hi:string,te:string)=>string
 export const translate=(lang:Language):Translate=>(en,hi,te)=>lang==='hi'?hi:lang==='te'?te:en

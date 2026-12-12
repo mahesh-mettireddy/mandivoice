@@ -1,6 +1,52 @@
 import {expect,test} from '@playwright/test'
 import {randomUUID} from 'node:crypto'
 
+test('cancel a delayed permission grant and discard oversized capture before upload',async({page,baseURL})=>{
+ const response=await page.request.post('/api/v1/auth/register',{
+  headers:{Origin:new URL(baseURL!).origin},
+  data:{username:'mic_'+randomUUID().replaceAll('-',''),password:randomUUID(),display_name:'Microphone fixture',
+   role:'SELLER',language:'en',declared_locality:{pin:'999999',office_name:'Synthetic village',
+    district:'Example',state:'Synthetic',confirmed:true}},
+ })
+ expect(response.status()).toBe(200)
+ await page.route('**/api/v1/capabilities',route=>route.fulfill({json:{
+  recognition_locales:['en'],speech_locales:[],history_retention_days:30,
+ }}))
+ let uploads=0
+ page.on('request',r=>{if(r.url().endsWith('/wishu/turn'))uploads++})
+ await page.addInitScript(()=>{
+  const fixture=window as typeof window & {grant:()=>void;stoppedTracks:number}
+  fixture.stoppedTracks=0
+  Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:()=>new Promise(resolve=>{
+   const track={stop:()=>{fixture.stoppedTracks++}}
+   fixture.grant=()=>resolve({getTracks:()=>[track],getAudioTracks:()=>[track]})
+  })})
+  class SyntheticRecorder{
+   static isTypeSupported(){return true}
+   state='inactive'
+   ondataavailable?:(e:{data:Blob})=>void
+   start(){
+    this.state='recording'
+    const data=new Blob([new Uint8Array(3*1024*1024)])
+    setTimeout(()=>{this.ondataavailable?.({data});this.ondataavailable?.({data})},10)
+   }
+   stop(){this.state='inactive'}
+  }
+  Object.defineProperty(window,'MediaRecorder',{value:SyntheticRecorder})
+ })
+ await page.goto('/')
+ await page.getByRole('button',{name:'Speak to Wishu',exact:true}).click()
+ const start=page.getByRole('button',{name:'Start recording'})
+ await start.click()
+ await page.getByRole('button',{name:'Cancel microphone request'}).click()
+ await page.evaluate(()=>Reflect.get(window,'grant')())
+ await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'stoppedTracks'))).toBe(1)
+ await start.click()
+ await page.evaluate(()=>Reflect.get(window,'grant')())
+ await expect(page.getByRole('alert')).toContainText('too large')
+ expect(uploads).toBe(0)
+})
+
 test('unconfigured Google voice leaves a working typed Wishu route', async ({page,baseURL}) => {
  const register=await page.request.post('/api/v1/auth/register',{
   headers:{Origin:new URL(baseURL!).origin},

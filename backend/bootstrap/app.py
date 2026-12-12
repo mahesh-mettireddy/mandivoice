@@ -2,6 +2,7 @@
 
 import logging
 import os
+import re
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -9,7 +10,7 @@ from time import monotonic
 from typing import Any
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -27,11 +28,11 @@ from adapters import (
     voice_review,
     wishu_http,
 )
-from adapters.access import Sql, engine, principal
+from adapters.access import Sql, engine
 from adapters.audio_codec import CONFIRMATION_BYTES
 from adapters.http_boundary import loopback_host, secure_origin
 from intelligence.history import history_days
-from shared.core import Fault, Principal
+from shared.core import Fault
 
 logger = logging.getLogger("mandivoice")
 public = secure_origin(os.getenv("PUBLIC_BASE_URL", "").rstrip("/"))
@@ -177,14 +178,22 @@ async def boundary(req: Request, call_next: Callable[[Request], Awaitable[Respon
 
 
 @app.get(prefix + "/health/live")
-def live() -> dict[str, str]:
-    return {"status": "ok"}
+def live() -> dict[str, str | bool]:
+    status: dict[str, str | bool] = {"status": "ok", "service": "mandivoice"}
+    if os.getenv("APP_ENV") == "local" and not public and not os.getenv("K_SERVICE"):
+        if os.getenv("DISPOSABLE_DATABASE") == "true":
+            status["disposable"] = True
+            revision = os.getenv("APP_REVISION", "")
+            if re.fullmatch("[a-f0-9]{40}", revision):
+                status["revision"] = revision
+    return status
 
 
 @app.get(prefix + "/health/ready")
-def ready(p: Principal = Depends(principal)) -> dict[str, str]:
+def ready() -> dict[str, str]:
     with engine.begin() as c:
         Sql(c).one("SELECT id FROM users LIMIT 1")
+        Sql(c).one("SELECT voice_action_key FROM turns LIMIT 1")
     return {"status": "ready"}
 
 

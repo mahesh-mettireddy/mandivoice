@@ -11,7 +11,8 @@ export function micSupport(): "ok" | "insecure" | "unsupported" {
 /** Push/toggle recorder with MIME negotiation and a hard time cap (R-VOICE-01). */
 export function useRecorder(maxSeconds: number, onDone: (blob: Blob) => void) {
   const [recording, setRecording] = useState(false);
-  const [error, setError] = useState<"denied" | "insecure" | "unsupported" | null>(null);
+  const [error, setError] = useState<"denied" | "insecure" | "unsupported" | "oversize" | "empty" | null>(null);
+  const [pending, setPending] = useState(false);
   const rec = useRef<MediaRecorder | null>(null);
   const opening = useRef(false);
   const generation = useRef(0);
@@ -49,6 +50,8 @@ export function useRecorder(maxSeconds: number, onDone: (blob: Blob) => void) {
 
   const discard = useCallback(() => {
     generation.current += 1;
+    opening.current = false;
+    setPending(false);
     window.clearTimeout(timer.current);
     if (rec.current && rec.current.state !== "inactive") rec.current.stop();
     rec.current = null;
@@ -64,6 +67,8 @@ export function useRecorder(maxSeconds: number, onDone: (blob: Blob) => void) {
     if (s !== "ok") { setError(s); return; }
     const current = generation.current;
     opening.current = true;
+    setPending(true);
+    setError(null);
     try {
       const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
       if (current !== generation.current) {
@@ -79,21 +84,39 @@ export function useRecorder(maxSeconds: number, onDone: (blob: Blob) => void) {
       }
       const mr = new MediaRecorder(st, { mimeType: mime });
       const chunks: Blob[] = [];
-      mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      const limit = (maxSeconds <= 10 ? 1 : 5) * 1024 * 1024;
+      let size = 0;
+      function fail(reason: "unsupported" | "oversize") {
+        if (generation.current !== current) return;
+        chunks.length = 0;
+        discard();
+        setError(reason);
+      }
+      mr.onerror = () => fail("unsupported");
+      for (const track of st.getAudioTracks()) {
+        track.onended = () => { if (rec.current === mr) fail("unsupported"); };
+      }
+      mr.ondataavailable = (e) => {
+        if (generation.current !== current || !e.data.size) return;
+        size += e.data.size;
+        if (size > limit) { fail("oversize"); return; }
+        chunks.push(e.data);
+      };
       mr.onstop = () => {
         st.getTracks().forEach((t) => t.stop());
-        stopMeter();
         if (current !== generation.current) return;
+        stopMeter();
         window.clearTimeout(timer.current);
         rec.current = null;
         stream.current = null;
         setRecording(false);
         const blob = new Blob(chunks, { type: mr.mimeType || mime });
         if (blob.size > 0) onDone(blob);
+        else setError("empty");
       };
       rec.current = mr;
       startMeter(st);
-      mr.start();
+      mr.start(250);
       setRecording(true);
       setError(null);
       timer.current = window.setTimeout(stop, maxSeconds * 1000);
@@ -103,10 +126,13 @@ export function useRecorder(maxSeconds: number, onDone: (blob: Blob) => void) {
         setError("denied");
       }
     } finally {
-      opening.current = false;
+      if (current === generation.current) {
+        opening.current = false;
+        setPending(false);
+      }
     }
   }, [discard, maxSeconds, onDone, stop, startMeter, stopMeter]);
 
   useEffect(() => discard, [discard]);
-  return { recording, error, start, stop, discard, level };
+  return { recording, pending, error, start, stop, discard, level };
 }

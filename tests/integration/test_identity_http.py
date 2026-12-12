@@ -75,6 +75,14 @@ def context(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[TestClient, acces
 Context = tuple[TestClient, access.Sql]
 
 
+def test_minimal_health_with_optional_services_off(context: Context, monkeypatch: pytest.MonkeyPatch) -> None:
+    c, _ = context
+    monkeypatch.delenv("DISPOSABLE_DATABASE", raising=False)
+    assert c.get("health/live").json() == {"service": "mandivoice", "status": "ok"}
+    assert c.get("health/ready").json() == {"status": "ready"}
+    assert c.get("admin/stats").status_code == 401
+
+
 def test_registration_strict_role_and_declared_place(context: Context) -> None:
     c, u = context
     assert c.get("me").status_code == 401
