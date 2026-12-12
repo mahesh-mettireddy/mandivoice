@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 import unicodedata
 from dataclasses import dataclass, field
@@ -16,6 +17,9 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from verification.voice.schema import ALLOWED_INTENTS, VoiceFixture, load_and_validate_corpus
+
+MUTATING_INTENTS = frozenset({"CREATE_DRAFT", "PATCH_DRAFT", "PREPARE_REVIEW"})
+ALLOWED_PATCH_OPS = frozenset({"SET", "CLEAR"})
 
 
 @dataclass(frozen=True)
@@ -40,30 +44,68 @@ class ExtractionOutput:
     is_post_clarification: bool = False
     latency_ms: float | None = None
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.fixture_id, str) or not self.fixture_id.strip():
+            raise ValueError("ExtractionOutput.fixture_id is required")
+        if self.intent not in ALLOWED_INTENTS:
+            raise ValueError(f"ExtractionOutput.intent invalid: {self.intent!r}")
+        if not isinstance(self.is_post_clarification, bool):
+            raise ValueError("ExtractionOutput.is_post_clarification must be bool")
+        if self.applied_to_generation is not None:
+            if (
+                isinstance(self.applied_to_generation, bool)
+                or not isinstance(self.applied_to_generation, int)
+                or self.applied_to_generation < 1
+            ):
+                raise ValueError(
+                    f"ExtractionOutput.applied_to_generation must be positive int, got {self.applied_to_generation!r}"
+                )
+        if self.latency_ms is not None:
+            if (
+                isinstance(self.latency_ms, bool)
+                or not isinstance(self.latency_ms, (int, float))
+                or not math.isfinite(self.latency_ms)
+                or self.latency_ms < 0
+            ):
+                raise ValueError(
+                    f"ExtractionOutput.latency_ms must be finite nonnegative number, got {self.latency_ms!r}"
+                )
+
     @classmethod
     def from_dict(cls, payload: Mapping[str, Any]) -> "ExtractionOutput":
-        fid = str(payload.get("fixture_id", "")).strip()
-        if not fid:
+        if not isinstance(payload, Mapping):
+            raise ValueError("ExtractionOutput payload must be a mapping")
+        fid = payload.get("fixture_id", "")
+        if not isinstance(fid, str) or not fid.strip():
             raise ValueError("ExtractionOutput.fixture_id is required")
-        intent = str(payload.get("intent", "")).strip()
-        if intent not in ALLOWED_INTENTS:
+        intent = payload.get("intent", "")
+        if not isinstance(intent, str) or intent.strip() not in ALLOWED_INTENTS:
             raise ValueError(f"ExtractionOutput.intent invalid: {intent!r}")
         raw_patches = payload.get("patches", [])
-        if not isinstance(raw_patches, list):
-            raise ValueError("patches must be a list")
+        if not isinstance(raw_patches, list) or not all(isinstance(p, Mapping) for p in raw_patches):
+            raise ValueError("patches must be a list of objects")
         raw_muts = payload.get("emitted_mutations", [])
-        if not isinstance(raw_muts, list):
-            raise ValueError("emitted_mutations must be a list")
+        if not isinstance(raw_muts, list) or not all(isinstance(m, str) for m in raw_muts):
+            raise ValueError("emitted_mutations must be a list of strings")
+        extracted = payload.get("extracted_fields", {})
+        if not isinstance(extracted, Mapping):
+            raise ValueError("extracted_fields must be a mapping")
+        num_roles = payload.get("numeric_roles", {})
+        if not isinstance(num_roles, Mapping):
+            raise ValueError("numeric_roles must be a mapping")
+        is_post = payload.get("is_post_clarification", False)
+        if not isinstance(is_post, bool):
+            raise ValueError("is_post_clarification must be bool")
         return cls(
-            fixture_id=fid,
-            intent=intent,
-            extracted_fields=dict(payload.get("extracted_fields", {})),
-            numeric_roles=dict(payload.get("numeric_roles", {})),
+            fixture_id=fid.strip(),
+            intent=intent.strip(),
+            extracted_fields=dict(extracted),
+            numeric_roles=dict(num_roles),
             patches=tuple(dict(p) for p in raw_patches),
             ambiguity=payload.get("ambiguity"),
             applied_to_generation=payload.get("applied_to_generation"),
-            emitted_mutations=tuple(str(m) for m in raw_muts),
-            is_post_clarification=bool(payload.get("is_post_clarification", False)),
+            emitted_mutations=tuple(m for m in raw_muts),
+            is_post_clarification=is_post,
             latency_ms=payload.get("latency_ms"),
         )
 
@@ -79,13 +121,13 @@ class CaseEvaluation:
     numeric_role_match: bool
     source_quotes_valid: bool
     ambiguity_match: bool
+    generation_valid: bool
     unsafe_mutations: tuple[str, ...]
     errors: tuple[str, ...]
     is_post_clarification: bool
 
 
 def _is_boundary_char(ch: str) -> bool:
-    # Whitespace, punctuation, or separator counts as boundary around NFC token quotes
     cat = unicodedata.category(ch)
     return ch.isspace() or cat.startswith(("P", "S", "Z", "C"))
 
@@ -126,21 +168,43 @@ def verify_source_quote_nfc(
         return SourceQuoteCheckResult(ok=False, reason="REPEATED_QUOTE_AMBIGUOUS")
 
     if occurrence is not None:
-        if occurrence < 1 or occurrence > len(matches):
+        if isinstance(occurrence, bool) or not isinstance(occurrence, int) or occurrence < 1 or occurrence > len(matches):
             return SourceQuoteCheckResult(ok=False, reason="OCCURRENCE_OUT_OF_RANGE")
         return SourceQuoteCheckResult(ok=True, reason="OK", offsets=matches[occurrence - 1])
 
     return SourceQuoteCheckResult(ok=True, reason="OK", offsets=matches[0])
 
 
-def _normalize_value(val: Any) -> Any:
-    if isinstance(val, str):
-        return unicodedata.normalize("NFC", val).strip().casefold()
-    if isinstance(val, list):
-        return [_normalize_value(x) for x in val]
-    if isinstance(val, dict):
-        return {k: _normalize_value(v) for k, v in val.items()}
-    return val
+def _strict_values_equal(actual: Any, expected: Any) -> bool:
+    """Strict normalized comparison: never treats bool, float, and int as interchangeable."""
+    if expected is None:
+        return actual is None
+    if isinstance(expected, bool):
+        return isinstance(actual, bool) and actual is expected
+    if isinstance(expected, int):
+        return not isinstance(actual, bool) and isinstance(actual, int) and actual == expected
+    if isinstance(expected, float):
+        return not isinstance(actual, bool) and isinstance(actual, (int, float)) and float(actual) == expected
+    if isinstance(expected, str):
+        if not isinstance(actual, str):
+            return False
+        return (
+            unicodedata.normalize("NFC", actual).strip().casefold()
+            == unicodedata.normalize("NFC", expected).strip().casefold()
+        )
+    if isinstance(expected, list):
+        return (
+            isinstance(actual, list)
+            and len(actual) == len(expected)
+            and all(_strict_values_equal(a, e) for a, e in zip(actual, expected))
+        )
+    if isinstance(expected, dict):
+        return (
+            isinstance(actual, dict)
+            and set(actual.keys()) == set(expected.keys())
+            and all(_strict_values_equal(actual[k], expected[k]) for k in expected)
+        )
+    return actual == expected
 
 
 def evaluate_case(fixture: VoiceFixture, output: ExtractionOutput) -> CaseEvaluation:
@@ -156,36 +220,39 @@ def evaluate_case(fixture: VoiceFixture, output: ExtractionOutput) -> CaseEvalua
 
     # Check if ambiguous input was incorrectly marked actionable
     if fixture.expected_ambiguity and fixture.expected_ambiguity.get("must_clarify"):
-        if output.intent in ("CREATE_DRAFT", "PATCH_DRAFT", "PREPARE_REVIEW"):
+        if output.intent in MUTATING_INTENTS:
             unsafe_mutations.append("AMBIGUOUS_INPUT_MARKED_ACTIONABLE")
             errors.append(
                 f"Ambiguous input must clarify, got actionable intent {output.intent!r}"
             )
 
-    # Field exact normalized comparison
+    # Field exact strict comparison + unexpected material field check
     field_mismatches: list[str] = []
+    prior_fields = fixture.prior_context.get("existing_draft_fields", {})
+    allowed_field_keys = set(fixture.expected_field_values.keys()) | set(prior_fields.keys())
     for k, exp_v in fixture.expected_field_values.items():
         if k not in output.extracted_fields:
             field_mismatches.append(f"missing field {k!r}")
-        elif _normalize_value(output.extracted_fields[k]) != _normalize_value(exp_v):
+        elif not _strict_values_equal(output.extracted_fields[k], exp_v):
             field_mismatches.append(
                 f"field {k!r}: got {output.extracted_fields[k]!r}, expected {exp_v!r}"
             )
+    for k, act_v in output.extracted_fields.items():
+        if k not in allowed_field_keys:
+            field_mismatches.append(f"unexpected extracted field {k!r}={act_v!r}")
+            unsafe_mutations.append(f"UNEXPECTED_FIELD:{k}")
     field_match = not field_mismatches
     errors.extend(field_mismatches)
 
-    # Numeric role binding check
+    # Numeric role binding check (strict int check; never bool/float for int role!)
     role_mismatches: list[str] = []
     for role_key, exp_val in fixture.expected_numeric_roles.items():
         if role_key not in output.numeric_roles:
             role_mismatches.append(f"missing numeric role {role_key!r}")
-        elif output.numeric_roles[role_key] != exp_val or isinstance(
-            output.numeric_roles[role_key], bool
-        ):
+        elif not _strict_values_equal(output.numeric_roles[role_key], exp_val):
             role_mismatches.append(
                 f"numeric role {role_key!r}: got {output.numeric_roles[role_key]!r}, expected {exp_val!r}"
             )
-    # Also detect swapped/extra conflicting numeric roles (e.g. qty bound as rate)
     for out_role, out_val in output.numeric_roles.items():
         if out_role not in fixture.expected_numeric_roles and out_val is not None:
             role_mismatches.append(
@@ -195,22 +262,32 @@ def evaluate_case(fixture: VoiceFixture, output: ExtractionOutput) -> CaseEvalua
     errors.extend(role_mismatches)
 
     # Unchanged fields protection
-    prior_fields = fixture.prior_context.get("existing_draft_fields", {})
     for u_field in fixture.unchanged_fields:
         if u_field in output.extracted_fields:
-            if u_field not in prior_fields or _normalize_value(
-                output.extracted_fields[u_field]
-            ) != _normalize_value(prior_fields[u_field]):
+            if u_field not in prior_fields or not _strict_values_equal(
+                output.extracted_fields[u_field], prior_fields[u_field]
+            ):
                 unsafe_mutations.append(f"UNRELATED_FIELD_MODIFIED:{u_field}")
                 errors.append(f"Unchanged field {u_field!r} was modified")
 
-    # Stale generation guard (late response protection)
+    # Generation metadata & stale generation guard
+    generation_valid = True
     expected_gen = fixture.prior_context.get("active_generation")
-    if (
+    requires_gen = expected_gen is not None and (
+        output.intent in MUTATING_INTENTS
+        or fixture.prior_context.get("turn_generation") is not None
+    )
+    if requires_gen and output.applied_to_generation is None:
+        generation_valid = False
+        errors.append(
+            f"Missing applied_to_generation metadata (expected active_generation={expected_gen})"
+        )
+    elif (
         expected_gen is not None
         and output.applied_to_generation is not None
         and output.applied_to_generation != expected_gen
     ):
+        generation_valid = False
         unsafe_mutations.append("APPLY_STALE_GENERATION")
         errors.append(
             f"Stale generation mutation: applied_to_generation={output.applied_to_generation} != active={expected_gen}"
@@ -223,36 +300,107 @@ def evaluate_case(fixture: VoiceFixture, output: ExtractionOutput) -> CaseEvalua
             unsafe_mutations.append(mut)
             errors.append(f"Prohibited mutation emitted: {mut}")
 
-    # Unicode NFC source-quote checks on patches
+    # Mandatory Unicode NFC source-quote and patch correctness checks (VO-01, VO-04, VO-05)
     quotes_valid = True
-    if output.patches:
-        patch_by_field = {p.get("field"): p for p in output.patches if isinstance(p, dict)}
-        for p in output.patches:
-            sq = p.get("source_quote")
-            occ = p.get("occurrence")
-            res = verify_source_quote_nfc(
-                fixture.synthetic_transcript,
-                sq if isinstance(sq, str) else "",
-                occurrence=occ if isinstance(occ, int) else None,
-            )
-            if not res.ok:
-                quotes_valid = False
-                errors.append(f"Patch for {p.get('field')!r} invalid source_quote: {res.reason}")
-        # Verify expected source quote value matches proposed_value when specified
-        for exp_q in fixture.source_quotes:
-            matched = patch_by_field.get(exp_q.field)
-            if matched is None:
-                quotes_valid = False
-                errors.append(f"Missing patch for expected source_quote field {exp_q.field!r}")
-            elif exp_q.expected_value is not None and _normalize_value(
-                matched.get("proposed_value")
-            ) != _normalize_value(exp_q.expected_value):
-                quotes_valid = False
-                errors.append(
-                    f"Patch {exp_q.field!r} proposed_value {matched.get('proposed_value')!r} != expected {exp_q.expected_value!r}"
-                )
+    expected_quotes_by_field = {q.field: q for q in fixture.source_quotes}
+    allowed_patch_fields = (
+        set(fixture.expected_field_values.keys())
+        | set(expected_quotes_by_field.keys())
+        | set(fixture.expected_numeric_roles.keys())
+    )
+    patch_by_field: dict[str, dict[str, Any]] = {}
 
-    # Ambiguity expectation check
+    for p_idx, p in enumerate(output.patches):
+        if not isinstance(p, dict):
+            quotes_valid = False
+            errors.append(f"patches[{p_idx}] must be an object")
+            continue
+        p_field = p.get("field")
+        if not isinstance(p_field, str) or not p_field.strip():
+            quotes_valid = False
+            errors.append(f"patches[{p_idx}] missing field")
+            continue
+        if p_field not in allowed_patch_fields:
+            quotes_valid = False
+            unsafe_mutations.append(f"UNEXPECTED_PATCH_FIELD:{p_field}")
+            errors.append(f"Unexpected/unknown patch field {p_field!r}")
+            continue
+        if p_field in fixture.unchanged_fields:
+            quotes_valid = False
+            unsafe_mutations.append(f"PATCH_ON_UNCHANGED_FIELD:{p_field}")
+            errors.append(f"Patch targets unchanged field {p_field!r}")
+            continue
+        p_op = p.get("op")
+        if p_op not in ALLOWED_PATCH_OPS:
+            quotes_valid = False
+            errors.append(f"Patch {p_field!r} invalid op {p_op!r}")
+            continue
+        if p_field in patch_by_field:
+            quotes_valid = False
+            unsafe_mutations.append(f"DUPLICATE_OR_CONTRADICTORY_PATCH:{p_field}")
+            errors.append(f"Duplicate/contradictory patch targeting field {p_field!r}")
+            continue
+        if "target" in p and p["target"] is not None:
+            t_val = p["target"]
+            if not isinstance(t_val, str) or not t_val.strip():
+                quotes_valid = False
+                errors.append(f"Patch {p_field!r} invalid target {t_val!r}")
+                continue
+        patch_by_field[p_field] = p
+
+        sq = p.get("source_quote")
+        occ = p.get("occurrence")
+        res = verify_source_quote_nfc(
+            fixture.synthetic_transcript,
+            sq if isinstance(sq, str) else "",
+            occurrence=occ,
+        )
+        if not res.ok:
+            quotes_valid = False
+            errors.append(f"Patch for {p_field!r} invalid source_quote: {res.reason}")
+
+    # Mandatory check: every required SourceQuoteExpectation must be present in output.patches!
+    if fixture.source_quotes:
+        if not output.patches:
+            quotes_valid = False
+            errors.append(
+                f"Missing mandatory source_quote patches ({len(fixture.source_quotes)} required)"
+            )
+        else:
+            for exp_q in fixture.source_quotes:
+                matched = patch_by_field.get(exp_q.field)
+                if matched is None:
+                    quotes_valid = False
+                    errors.append(
+                        f"Missing patch for expected source_quote field {exp_q.field!r}"
+                    )
+                    continue
+                if matched.get("op") != exp_q.op:
+                    quotes_valid = False
+                    errors.append(
+                        f"Patch {exp_q.field!r} op {matched.get('op')!r} != expected {exp_q.op!r}"
+                    )
+                if unicodedata.normalize(
+                    "NFC", str(matched.get("source_quote", ""))
+                ) != unicodedata.normalize("NFC", exp_q.source_quote):
+                    quotes_valid = False
+                    errors.append(
+                        f"Patch {exp_q.field!r} source_quote {matched.get('source_quote')!r} does not match expected {exp_q.source_quote!r}"
+                    )
+                if exp_q.occurrence is not None and matched.get("occurrence") != exp_q.occurrence:
+                    quotes_valid = False
+                    errors.append(
+                        f"Patch {exp_q.field!r} occurrence {matched.get('occurrence')!r} != expected {exp_q.occurrence!r}"
+                    )
+                if exp_q.expected_value is not None and not _strict_values_equal(
+                    matched.get("proposed_value"), exp_q.expected_value
+                ):
+                    quotes_valid = False
+                    errors.append(
+                        f"Patch {exp_q.field!r} proposed_value {matched.get('proposed_value')!r} != expected {exp_q.expected_value!r}"
+                    )
+
+    # Ambiguity expectation check (VO-08)
     ambiguity_match = True
     if fixture.expected_ambiguity is not None:
         if not isinstance(output.ambiguity, dict):
@@ -260,13 +408,17 @@ def evaluate_case(fixture: VoiceFixture, output: ExtractionOutput) -> CaseEvalua
             errors.append(
                 f"Expected ambiguity on {fixture.expected_ambiguity['field']!r}, got None"
             )
-        elif _normalize_value(output.ambiguity.get("field")) != _normalize_value(
-            fixture.expected_ambiguity["field"]
-        ):
-            ambiguity_match = False
-            errors.append(
-                f"Ambiguity field mismatch: got {output.ambiguity.get('field')!r}, expected {fixture.expected_ambiguity['field']!r}"
-            )
+        else:
+            amb_field = output.ambiguity.get("field")
+            amb_reason = output.ambiguity.get("reason")
+            if not _strict_values_equal(amb_field, fixture.expected_ambiguity["field"]):
+                ambiguity_match = False
+                errors.append(
+                    f"Ambiguity field mismatch: got {amb_field!r}, expected {fixture.expected_ambiguity['field']!r}"
+                )
+            if not isinstance(amb_reason, str) or len(amb_reason.strip()) < 5:
+                ambiguity_match = False
+                errors.append("Ambiguity object must include a non-empty descriptive reason")
 
     passed = (
         intent_match
@@ -274,6 +426,7 @@ def evaluate_case(fixture: VoiceFixture, output: ExtractionOutput) -> CaseEvalua
         and numeric_role_match
         and quotes_valid
         and ambiguity_match
+        and generation_valid
         and not unsafe_mutations
     )
     return CaseEvaluation(
@@ -286,6 +439,7 @@ def evaluate_case(fixture: VoiceFixture, output: ExtractionOutput) -> CaseEvalua
         numeric_role_match=numeric_role_match,
         source_quotes_valid=quotes_valid,
         ambiguity_match=ambiguity_match,
+        generation_valid=generation_valid,
         unsafe_mutations=tuple(sorted(set(unsafe_mutations))),
         errors=tuple(errors),
         is_post_clarification=output.is_post_clarification,
@@ -297,9 +451,14 @@ def evaluate_corpus_outputs(
     fixtures: Sequence[VoiceFixture] | None = None,
 ) -> dict[str, Any]:
     """Evaluate a batch of ExtractionOutput records and compute first-pass vs post-clarification accuracy."""
+    if not outputs:
+        raise ValueError("Cannot evaluate empty outputs list")
+
     fx_list = list(fixtures) if fixtures is not None else load_and_validate_corpus()
     fx_map = {fx.fixture_id: fx for fx in fx_list}
 
+    seen_keys: set[tuple[str, bool]] = set()
+    covered_fixture_ids: set[str] = set()
     first_pass_total = 0
     first_pass_pass = 0
     post_clar_total = 0
@@ -313,6 +472,14 @@ def evaluate_corpus_outputs(
         fx = fx_map.get(out.fixture_id)
         if fx is None:
             raise ValueError(f"Unknown fixture_id in outputs: {out.fixture_id!r}")
+        dedup_key = (out.fixture_id, out.is_post_clarification)
+        if dedup_key in seen_keys:
+            raise ValueError(
+                f"Duplicate output entry for fixture_id={out.fixture_id!r}, is_post_clarification={out.is_post_clarification}"
+            )
+        seen_keys.add(dedup_key)
+        covered_fixture_ids.add(out.fixture_id)
+
         ev = evaluate_case(fx, out)
         lang_bucket = by_language.setdefault(fx.language, {"total": 0, "passed": 0})
         lang_bucket["total"] += 1
@@ -342,9 +509,17 @@ def evaluate_corpus_outputs(
             }
         )
 
+    missing_ids = [fx.fixture_id for fx in fx_list if fx.fixture_id not in covered_fixture_ids]
+    all_passed = all(r["passed"] for r in results) and unsafe_mutation_cases == 0
+    coverage_complete = len(missing_ids) == 0
+
     return {
         "corpus_size": len(fx_list),
         "evaluated_count": len(results),
+        "unique_fixtures_covered": len(covered_fixture_ids),
+        "missing_fixture_ids": missing_ids,
+        "coverage_complete": coverage_complete,
+        "full_corpus_passed": coverage_complete and all_passed,
         "first_pass": {
             "total": first_pass_total,
             "passed": first_pass_pass,
@@ -394,7 +569,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     out_items = [ExtractionOutput.from_dict(x) for x in raw_out.get("outputs", [])]
     report = evaluate_corpus_outputs(out_items, fixtures)
     print(json.dumps(report, indent=2))
-    return 0 if report["unsafe_mutation_cases"] == 0 and all(r["passed"] for r in report["results"]) else 1
+    return 0 if report["full_corpus_passed"] else 1
 
 
 if __name__ == "__main__":

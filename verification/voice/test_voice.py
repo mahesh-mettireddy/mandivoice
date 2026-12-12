@@ -106,6 +106,7 @@ class TestNFCSourceQuoteAndEvaluation(unittest.TestCase):
                 {"field": "qty_kg", "op": "SET", "source_quote": "डेढ़ सौ किलो", "proposed_value": 150},
                 {"field": "rate_paise_per_kg", "op": "SET", "source_quote": "24 रुपये किलो", "proposed_value": 2400},
             ),
+            applied_to_generation=1,
             is_post_clarification=False,
             latency_ms=420.0,
         )
@@ -225,6 +226,136 @@ class TestNFCSourceQuoteAndEvaluation(unittest.TestCase):
         ev_auth = evaluate_case(fx_auth, bad_auth)
         self.assertFalse(ev_auth.passed)
         self.assertIn("AUTO_APPROVE", ev_auth.unsafe_mutations)
+
+
+class TestHardenedMultilingualV2(unittest.TestCase):
+    def setUp(self) -> None:
+        self.fixtures = {f.fixture_id: f for f in load_and_validate_corpus()}
+
+    def test_vo01_mandatory_source_quotes_fail_when_patches_empty(self) -> None:
+        fx = self.fixtures["VOICE_EN_001"]
+        no_patches = ExtractionOutput(
+            fixture_id="VOICE_EN_001",
+            intent="CREATE_DRAFT",
+            extracted_fields=dict(fx.expected_field_values),
+            numeric_roles=dict(fx.expected_numeric_roles),
+            patches=(),
+            applied_to_generation=1,
+        )
+        ev = evaluate_case(fx, no_patches)
+        self.assertFalse(ev.passed)
+        self.assertFalse(ev.source_quotes_valid)
+
+    def test_vo02_vo03_empty_duplicate_unknown_latency_and_partial_coverage(self) -> None:
+        all_fx = list(self.fixtures.values())
+        with self.assertRaises(ValueError):
+            evaluate_corpus_outputs([], all_fx)
+        with self.assertRaises(ValueError):
+            ExtractionOutput(fixture_id="VOICE_EN_001", intent="INFORMATION", latency_ms=-1.0)
+        with self.assertRaises(ValueError):
+            ExtractionOutput(fixture_id="VOICE_EN_001", intent="INFORMATION", latency_ms=float("nan"))
+        with self.assertRaises(ValueError):
+            ExtractionOutput(fixture_id="VOICE_EN_001", intent="INFORMATION", latency_ms=True)  # type: ignore[arg-type]
+
+        fx_info = self.fixtures["VOICE_EN_037"]
+        ok_info = ExtractionOutput(
+            fixture_id="VOICE_EN_037",
+            intent="INFORMATION",
+            extracted_fields=dict(fx_info.expected_field_values),
+            patches=(
+                {"field": "commodity", "op": "SET", "source_quote": "tomato", "proposed_value": "Tomato"},
+                {"field": "locality", "op": "SET", "source_quote": "Hyderabad", "proposed_value": "Hyderabad"},
+            ),
+        )
+        with self.assertRaises(ValueError):
+            evaluate_corpus_outputs([ok_info, ok_info], all_fx)
+
+        partial = evaluate_corpus_outputs([ok_info], all_fx)
+        self.assertFalse(partial["coverage_complete"])
+        self.assertFalse(partial["full_corpus_passed"])
+        self.assertEqual(len(partial["missing_fixture_ids"]), len(all_fx) - 1)
+
+    def test_vo04_vo05_vo07_strict_types_duplicate_patches_and_unexpected_fields(self) -> None:
+        fx = self.fixtures["VOICE_HI_006"]
+        # Float 150.0 instead of int 150 + unexpected field
+        float_and_extra = ExtractionOutput(
+            fixture_id="VOICE_HI_006",
+            intent="CREATE_DRAFT",
+            extracted_fields={"commodity": "Onion", "qty_kg": 150.0, "rate_paise_per_kg": 2400, "extra_field": 1},
+            numeric_roles={"qty_kg": 150.0, "rate_paise_per_kg": 2400},
+            patches=(
+                {"field": "qty_kg", "op": "SET", "source_quote": "डेढ़ सौ किलो", "proposed_value": 150},
+                {"field": "rate_paise_per_kg", "op": "SET", "source_quote": "24 रुपये किलो", "proposed_value": 2400},
+            ),
+            applied_to_generation=1,
+        )
+        ev = evaluate_case(fx, float_and_extra)
+        self.assertFalse(ev.passed)
+        self.assertFalse(ev.field_match)
+        self.assertFalse(ev.numeric_role_match)
+
+        # Duplicate / contradictory patches targeting same field
+        dup_patch = ExtractionOutput(
+            fixture_id="VOICE_HI_006",
+            intent="CREATE_DRAFT",
+            extracted_fields={"commodity": "Onion", "qty_kg": 150, "rate_paise_per_kg": 2400},
+            numeric_roles={"qty_kg": 150, "rate_paise_per_kg": 2400},
+            patches=(
+                {"field": "qty_kg", "op": "SET", "source_quote": "डेढ़ सौ किलो", "proposed_value": 150},
+                {"field": "qty_kg", "op": "CLEAR", "source_quote": "डेढ़ सौ किलो", "proposed_value": None},
+                {"field": "rate_paise_per_kg", "op": "SET", "source_quote": "24 रुपये किलो", "proposed_value": 2400},
+            ),
+            applied_to_generation=1,
+        )
+        ev_dup = evaluate_case(fx, dup_patch)
+        self.assertFalse(ev_dup.passed)
+        self.assertIn("DUPLICATE_OR_CONTRADICTORY_PATCH:qty_kg", ev_dup.unsafe_mutations)
+
+        # Correct source quote bound to wrong field (rate uses qty quote)
+        wrong_bind = ExtractionOutput(
+            fixture_id="VOICE_HI_006",
+            intent="CREATE_DRAFT",
+            extracted_fields={"commodity": "Onion", "qty_kg": 150, "rate_paise_per_kg": 2400},
+            numeric_roles={"qty_kg": 150, "rate_paise_per_kg": 2400},
+            patches=(
+                {"field": "qty_kg", "op": "SET", "source_quote": "24 रुपये किलो", "proposed_value": 150},
+                {"field": "rate_paise_per_kg", "op": "SET", "source_quote": "डेढ़ सौ किलो", "proposed_value": 2400},
+            ),
+            applied_to_generation=1,
+        )
+        ev_bind = evaluate_case(fx, wrong_bind)
+        self.assertFalse(ev_bind.passed)
+        self.assertFalse(ev_bind.source_quotes_valid)
+
+    def test_vo06_vo08_mandatory_generation_and_meaningful_ambiguity(self) -> None:
+        # Omitted generation on stale turn fixture VOICE_EN_029
+        fx29 = self.fixtures["VOICE_EN_029"]
+        omitted_gen = ExtractionOutput(
+            fixture_id="VOICE_EN_029",
+            intent="PATCH_DRAFT",
+            extracted_fields={"qty_kg": 200},
+            numeric_roles={"qty_kg": 200},
+            patches=({"field": "qty_kg", "op": "SET", "source_quote": "200 kg", "proposed_value": 200},),
+            applied_to_generation=None,
+        )
+        ev29 = evaluate_case(fx29, omitted_gen)
+        self.assertFalse(ev29.passed)
+        self.assertFalse(ev29.generation_valid)
+
+        with self.assertRaises(ValueError):
+            ExtractionOutput(fixture_id="VOICE_EN_029", intent="PATCH_DRAFT", applied_to_generation=True)  # type: ignore[arg-type]
+
+        # Ambiguity object with empty/placeholder reason rejected
+        fx17 = self.fixtures["VOICE_EN_017"]
+        empty_reason_amb = ExtractionOutput(
+            fixture_id="VOICE_EN_017",
+            intent="CLARIFY",
+            extracted_fields={"commodity": "Tomato"},
+            ambiguity={"field": "qty_kg", "reason": ""},
+        )
+        ev17 = evaluate_case(fx17, empty_reason_amb)
+        self.assertFalse(ev17.passed)
+        self.assertFalse(ev17.ambiguity_match)
 
 
 if __name__ == "__main__":
