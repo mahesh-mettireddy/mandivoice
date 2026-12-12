@@ -1,0 +1,138 @@
+{
+  "scope_note": "Targeted adversarial mutants against verification boundaries (not production code mutation coverage).",
+  "targeted_mutants": 16,
+  "detected_mutants": 16,
+  "surviving_mutants": 0,
+  "surviving_ids": [],
+  "passed": true,
+  "results": [
+    {
+      "mutant_id": "MUT_OR_01",
+      "issue_ref": "OR-01",
+      "module": "oracle",
+      "description": "Correct arithmetic with executable=False rejected",
+      "detected": true,
+      "detail": "passed=False, verdict=EXECUTABLE_MISMATCH"
+    },
+    {
+      "mutant_id": "MUT_OR_02",
+      "issue_ref": "OR-02",
+      "module": "oracle",
+      "description": "Forbidden COMMITTED authorization status rejected",
+      "detected": true,
+      "detail": "passed=False, verdict=CONSTRAINT_VIOLATION"
+    },
+    {
+      "mutant_id": "MUT_VO_01",
+      "issue_ref": "VO-01",
+      "module": "voice",
+      "description": "Missing required source_quotes rejected even when patches empty",
+      "detected": true,
+      "detail": "passed=False, reasons=('Missing mandatory source_quote patches (5 required)',)"
+    },
+    {
+      "mutant_id": "MUT_VO_04",
+      "issue_ref": "VO-04",
+      "module": "voice",
+      "description": "Swapped quantity/price numeric roles rejected",
+      "detected": true,
+      "detail": "passed=False, reasons=(\"numeric role 'qty_kg': got 2500, expected 300\", \"numeric role 'rate_paise_per_kg': got 300, expected 2500\")"
+    },
+    {
+      "mutant_id": "MUT_VO_05",
+      "issue_ref": "VO-05",
+      "module": "voice",
+      "description": "Contradictory duplicate patches on same field rejected",
+      "detected": true,
+      "detail": "passed=False, reasons=(\"Duplicate/contradictory patch targeting field 'qty_kg'\",)"
+    },
+    {
+      "mutant_id": "MUT_CH_01",
+      "issue_ref": "CH-01",
+      "module": "challenges",
+      "description": "Arbitrary non-empty challenge evidence rejected",
+      "detected": true,
+      "detail": "validated_status=FAIL, suite_accepted=False, errors=[\"Missing required evidence field 'principal_id'\", \"Missing required evidence field 'assigned_role'\", \"Missing required evidence field 'confirmed_locality'\", \"Missing required evidence field 'http_status'\"]"
+    },
+    {
+      "mutant_id": "MUT_CH_02",
+      "issue_ref": "CH-02",
+      "module": "challenges",
+      "description": "Single passing scenario does not pass full challenge suite",
+      "detected": true,
+      "detail": "suite_accepted=False, partial=True, not_run=25"
+    },
+    {
+      "mutant_id": "MUT_MK_01",
+      "issue_ref": "MK-01",
+      "module": "market",
+      "description": "Incompatible varieties are never silently merged",
+      "detected": true,
+      "detail": "availability=NEEDS_VARIETY_OR_GRADE_SELECTION, groups=2"
+    },
+    {
+      "mutant_id": "MUT_MK_02",
+      "issue_ref": "MK-02",
+      "module": "market",
+      "description": "Duplicate observations cannot fake 3 distinct market/date keys",
+      "detected": true,
+      "detail": "availability=UNAVAILABLE, reason=Fewer than 3 comparable genuine observations within 30-day window (or no recent observations within 3 days)."
+    },
+    {
+      "mutant_id": "MUT_EV_02",
+      "issue_ref": "EV-02",
+      "module": "reporting",
+      "description": "All-skipped JUnit XML never marked PASS",
+      "detected": true,
+      "detail": "status=NOT_RUN, all_skipped=True"
+    },
+    {
+      "mutant_id": "MUT_EV_03",
+      "issue_ref": "EV-03",
+      "module": "reporting",
+      "description": "Concealed JUnit <failure> rejected against declared counts",
+      "detected": true,
+      "detail": "Rejected with EvidenceValidationError: Suite[0] declared counts (fail=0, err=0, skip=0) do not match testcase tags (1, 0, 0)"
+    },
+    {
+      "mutant_id": "MUT_EV_01",
+      "issue_ref": "EV-01",
+      "module": "reporting",
+      "description": "1-of-6 passing modules cannot mark complete toolkit PASS",
+      "detected": true,
+      "detail": "complete=INCOMPLETE, scope=PASS, c1=NOT_RUN"
+    },
+    {
+      "mutant_id": "MUT_UI_03",
+      "issue_ref": "UI-03",
+      "module": "responsive",
+      "description": "Touch-target check without measurements rejected",
+      "detected": true,
+      "detail": "failed=1, passed=0, accepted=False"
+    },
+    {
+      "mutant_id": "MUT_UI_04",
+      "issue_ref": "UI-04",
+      "module": "responsive",
+      "description": "Parent-directory traversal in evidence inventory rejected",
+      "detected": true,
+      "detail": "valid=False, errors=[\"UI_01_FARMER_HOME@mobile_small: unsafe or non-relative path rejected: '../../etc/passwd'\"]"
+    },
+    {
+      "mutant_id": "MUT_UI_07",
+      "issue_ref": "UI-07",
+      "module": "responsive",
+      "description": "HTTP 500 response classified INVALID_HTTP_RESPONSE",
+      "detected": true,
+      "detail": "status=INVALID_HTTP_RESPONSE"
+    },
+    {
+      "mutant_id": "MUT_RUN_01",
+      "issue_ref": "RUN-01",
+      "module": "runner",
+      "description": "Missing module tests fail closed and flag stale MODULE_STATUS",
+      "detected": true,
+      "detail": "exit_code=1, accepted=False, stale=True"
+    }
+  ]
+}

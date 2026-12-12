@@ -1,6 +1,6 @@
 # MandiVoice Independent Verification Toolkit
 
-Independent, deterministic verification suite for MandiVoice Revision C1, residing exclusively under `verification/` on branch `test/verification-toolkit`.
+Independent, fail-closed deterministic verification suite for MandiVoice Revision C1, residing exclusively under `verification/` on branch `test/verification-toolkit`.
 
 ## Scope and Ownership
 
@@ -18,18 +18,32 @@ Independent, deterministic verification suite for MandiVoice Revision C1, residi
 | 4. Market-Data Integrity Checker | `verification/market/` | P1 | G03 | C08 | VERIFIED |
 | 5. Acceptance Evidence & Reporting | `verification/reporting/` | P1 | G01–G11 | B16, C15 | VERIFIED |
 | 6. Responsive UI & Accessibility Verification | `verification/responsive/` | P2 | G10 | C13, C15, Stitch UI/UX | VERIFIED |
+| 7. Fail-Closed Runner & Mutation Harness | `verification/` (`run_all.py`, `mutation_suite.py`) | P0 | G01–G11 | B16, C15 | VERIFIED |
 
 ## Running the Toolkit
 
 ```bash
-# Run all completed standalone modules
+# Run all 6 standalone modules (fail-closed; exits nonzero if any module is missing, skipped, 0-test, or fails)
 python verification/run_all.py
 
-# Run a single module
+# Machine-readable JSON output for reporting ingestion
+python verification/run_all.py --json
+
+# Run all 6 modules plus targeted adversarial mutation suite
+python verification/run_all.py --with-mutations
+
+# Run a single module (marks execution_scope=PARTIAL_MODULE, complete_toolkit_accepted=false)
 python verification/run_all.py --module oracle
+
+# Run the runner & cross-module adversarial unit tests
+python -m unittest discover -s verification -p "test_runner_*.py" -v
+
+# Run standalone targeted mutation checks
+python -m verification.mutation_suite
 ```
 
 ## Important Limitations
 
 - Passing standalone verification toolkit tests does **not** certify C1 application completion or G01–G11 acceptance.
+- Targeted mutations in `verification/mutation_suite.py` verify toolkit rejection boundaries against forged/defective inputs and do **not** represent production code mutation coverage.
 - Production allocator comparison, PostgreSQL 16 concurrency tests, Google Cloud provider benchmarks, native-speaker review, C1 browser E2E, and live deployment remain `NOT RUN` until executed against the integrated C1 application.

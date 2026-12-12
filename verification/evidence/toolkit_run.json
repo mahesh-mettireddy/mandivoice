@@ -1,4 +1,31 @@
 {
+  "tested_revision": "4595c1d6aadec5200b63a530c65a8ede36b9e2c9",
+  "execution_scope": "FULL_SUITE",
+  "required_modules": [
+    "oracle",
+    "voice",
+    "challenges",
+    "market",
+    "reporting",
+    "responsive"
+  ],
+  "executed_modules": [
+    "oracle",
+    "voice",
+    "challenges",
+    "market",
+    "reporting",
+    "responsive"
+  ],
+  "total_tests": 64,
+  "total_failures": 0,
+  "total_errors": 0,
+  "total_skipped": 0,
+  "total_duration_s": 5.062,
+  "stale_status_detected": false,
+  "stale_status_modules": [],
+  "complete_toolkit_accepted": true,
+  "exit_code": 0,
   "toolkit_note": "Standalone verification toolkit checks only; external C1 integration checks remain separate.",
   "results": [
     {
@@ -7,8 +34,14 @@
       "gate": "G05",
       "execution_status": "PASS",
       "exit_code": 0,
+      "tests_run": 19,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_s": 1.625,
       "command": "python -m unittest discover -s verification/oracle -p test_*.py -v",
-      "implementation_status": "BUILT"
+      "implementation_status": "BUILT",
+      "stale_status_detected": false
     },
     {
       "module": "voice",
@@ -16,8 +49,14 @@
       "gate": "G02",
       "execution_status": "PASS",
       "exit_code": 0,
+      "tests_run": 13,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_s": 0.234,
       "command": "python -m unittest discover -s verification/voice -p test_*.py -v",
-      "implementation_status": "BUILT"
+      "implementation_status": "BUILT",
+      "stale_status_detected": false
     },
     {
       "module": "challenges",
@@ -25,8 +64,14 @@
       "gate": "G01-G11",
       "execution_status": "PASS",
       "exit_code": 0,
+      "tests_run": 9,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_s": 1.016,
       "command": "python -m unittest discover -s verification/challenges -p test_*.py -v",
-      "implementation_status": "BUILT"
+      "implementation_status": "BUILT",
+      "stale_status_detected": false
     },
     {
       "module": "market",
@@ -34,8 +79,14 @@
       "gate": "G03",
       "execution_status": "PASS",
       "exit_code": 0,
+      "tests_run": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_s": 0.531,
       "command": "python -m unittest discover -s verification/market -p test_*.py -v",
-      "implementation_status": "BUILT"
+      "implementation_status": "BUILT",
+      "stale_status_detected": false
     },
     {
       "module": "reporting",
@@ -43,8 +94,14 @@
       "gate": "G01-G11",
       "execution_status": "PASS",
       "exit_code": 0,
+      "tests_run": 9,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_s": 0.203,
       "command": "python -m unittest discover -s verification/reporting -p test_*.py -v",
-      "implementation_status": "BUILT"
+      "implementation_status": "BUILT",
+      "stale_status_detected": false
     },
     {
       "module": "responsive",
@@ -52,8 +109,14 @@
       "gate": "G10",
       "execution_status": "PASS",
       "exit_code": 0,
+      "tests_run": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_s": 1.453,
       "command": "python -m unittest discover -s verification/responsive -p test_*.py -v",
-      "implementation_status": "BUILT"
+      "implementation_status": "BUILT",
+      "stale_status_detected": false
     }
   ]
 }

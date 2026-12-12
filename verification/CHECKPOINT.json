@@ -4,14 +4,17 @@
   "baseline_main_sha": "64d387ed8b92116ce3fd2c3b07bd819183c66bf4",
   "original_round2_sha": "671cd4a123ef3f00619b7c7c76f0f1a387a3fd93",
   "source_handoff_manifest_sha256_verified": true,
-  "current_module": "responsive",
+  "current_module": "runner_and_mutations",
   "current_module_status": "VERIFIED",
-  "completed_modules": ["oracle", "voice", "challenges", "market", "reporting", "responsive"],
+  "completed_modules": ["oracle", "voice", "challenges", "market", "reporting", "responsive", "runner_and_mutations"],
   "remaining_modules": [],
-  "latest_completed_slice": "Repair Group 6 (UI-01..UI-09): Unique/applicable combo coverage, mandatory measurements, confined SHA-256 evidence paths, full-precision WCAG contrast, and smoke runner HTTP/readiness verification",
+  "latest_completed_slice": "Repair Group 7 (RUN-01..RUN-04): Fail-closed unified runner (missing module failure, 0-test/skip failure, bounded subprocess timeout, stale MODULE_STATUS detection, PARTIAL_MODULE vs FULL_SUITE scope), 16/16 targeted adversarial mutation suite, cross-module acceptance tests, and V2 handoff schemas",
   "actual_test_commands": [
-    "python -m unittest discover -s verification/responsive -p \"test_*.py\" -v",
-    "python verification/run_all.py"
+    "python -m unittest discover -s verification -p \"test_runner_*.py\" -v",
+    "python -m verification.mutation_suite",
+    "python verification/run_all.py",
+    "python verification/run_all.py --json",
+    "python verification/run_all.py --with-mutations"
   ],
   "actual_test_results": {
     "oracle_unittest": "PASS (19 tests, 0 failures)",
@@ -19,9 +22,11 @@
     "challenges_unittest": "PASS (9 tests, 0 failures)",
     "market_unittest": "PASS (8 tests, 0 failures)",
     "reporting_unittest": "PASS (9 tests, 0 failures)",
-    "responsive_unittest": "PASS (6 tests, 0 failures)"
+    "responsive_unittest": "PASS (6 tests, 0 failures)",
+    "runner_and_mutations_unittest": "PASS (6 tests, 0 failures)",
+    "targeted_adversarial_mutants": "PASS (16/16 detected, 0 surviving)"
   },
-  "last_verified_remote_checkpoint": "3d8206b97838c0564d97e972133826acb2818113",
+  "last_verified_remote_checkpoint": "4595c1d6aadec5200b63a530c65a8ede36b9e2c9",
   "external_checks_status": {
     "production_allocator_comparison": "NOT_RUN",
     "native_speaker_review": "NOT_RUN",

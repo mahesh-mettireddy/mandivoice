@@ -1,6 +1,6 @@
 {
   "schema_version": "1.1",
-  "tested_revision": "4ce36605d017bb8a3b76ae21ab462358416ddca1",
+  "tested_revision": "4595c1d6aadec5200b63a530c65a8ede36b9e2c9",
   "verification_branch": "test/verification-toolkit",
   "environment": {
     "python": "3.11.9",
