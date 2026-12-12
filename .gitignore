@@ -21,3 +21,65 @@ backend/.venv/
 frontend/test-results/
 frontend/playwright-report/
 .shots/
+
+# Environment files and credentials (keep .env.example tracked)
+.env.*
+!.env.example
+*service-account*.json
+*credentials*.json
+.secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.local.yaml
+*.local.yml
+*.local.json
+*.tfstate*
+.terraform/
+
+# Local databases and SQLite WAL/journal files
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+
+# Additional Python/build/model artifacts and logs
+venv/
+*.tsbuildinfo
+*.gguf
+*.onnx
+*.onnx.data
+*.safetensors
+*.log
+logs/
+
+# Coverage and Playwright caches
+.coverage
+.coverage.*
+coverage/
+htmlcov/
+coverage.xml
+playwright/.cache/
+blob-report/
+
+# Archives and personal audio recordings
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.7z
+*.rar
+*.mp3
+*.ogg
+*.webm
+*.m4a
+*.flac
+*.opus
+
+# Local AI agent working directories
+.codex/
+.claude/
+.agent/
+.gemini/
