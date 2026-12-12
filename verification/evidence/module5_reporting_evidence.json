@@ -1,0 +1,14 @@
+{
+  "toolkit_note": "Standalone verification toolkit checks only; external C1 integration checks remain separate.",
+  "results": [
+    {
+      "module": "reporting",
+      "name": "Module 5 \u2014 Acceptance Evidence & Reporting",
+      "gate": "G01-G11",
+      "execution_status": "PASS",
+      "exit_code": 0,
+      "command": "python -m unittest discover -s verification/reporting -p test_*.py -v",
+      "implementation_status": "BUILT"
+    }
+  ]
+}

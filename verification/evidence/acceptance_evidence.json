@@ -1,0 +1,319 @@
+{
+  "schema_version": "1.0",
+  "tested_revision": "047880bc591ba3bd0f807f82afbb4bcfbf1d528d",
+  "verification_branch": "test/verification-toolkit",
+  "environment": {
+    "python": "3.11.9",
+    "platform": "win32"
+  },
+  "commands": [
+    {
+      "command": "python -m unittest discover -s verification/oracle -p test_*.py -v",
+      "exit_code": 0
+    },
+    {
+      "command": "python -m unittest discover -s verification/voice -p test_*.py -v",
+      "exit_code": 0
+    },
+    {
+      "command": "python -m unittest discover -s verification/challenges -p test_*.py -v",
+      "exit_code": 0
+    },
+    {
+      "command": "python -m unittest discover -s verification/market -p test_*.py -v",
+      "exit_code": 0
+    },
+    {
+      "command": "python -m unittest discover -s verification/reporting -p test_*.py -v",
+      "exit_code": 0
+    }
+  ],
+  "overall_c1_application_acceptance": "NOT_RUN",
+  "evidence_domains": {
+    "standalone_verification_toolkit": {
+      "status": "PASS",
+      "total": 6,
+      "passed": 5,
+      "failed": 0
+    },
+    "production_allocator_comparison": {
+      "status": "NOT_RUN"
+    },
+    "integrated_postgresql_tests": {
+      "status": "NOT_RUN",
+      "counts": null
+    },
+    "provider_feasibility_testing": {
+      "status": "NOT_RUN"
+    },
+    "native_speaker_review": {
+      "status": "NOT_RUN"
+    },
+    "real_browser_verification": {
+      "status": "NOT_RUN"
+    },
+    "actual_deployment_verification": {
+      "status": "NOT_RUN"
+    }
+  },
+  "modules": {
+    "oracle": {
+      "module_id": "M1_ORACLE",
+      "name": "Independent Procurement Reference Oracle",
+      "priority": "P0",
+      "gates": [
+        "G05"
+      ],
+      "clauses": [
+        "C03",
+        "C08",
+        "C15"
+      ],
+      "implementation_status": "BUILT",
+      "standalone_test_status": "PASS",
+      "external_integration_status": "NOT_RUN",
+      "external_note": "Codex C1 production allocator comparison NOT RUN until C1 implementation is integrated.",
+      "module_status": "VERIFIED"
+    },
+    "voice": {
+      "module_id": "M2_VOICE",
+      "name": "Multilingual Extraction Verification",
+      "priority": "P0",
+      "gates": [
+        "G02"
+      ],
+      "clauses": [
+        "B16",
+        "C09",
+        "C15"
+      ],
+      "implementation_status": "BUILT",
+      "standalone_test_status": "PASS",
+      "external_integration_status": "NOT_RUN",
+      "external_note": "Google STT/TTS, Gemini Wishu extraction, and fluent native-speaker review remain NOT RUN.",
+      "module_status": "VERIFIED"
+    },
+    "challenges": {
+      "module_id": "M3_CHALLENGES",
+      "name": "Off-Script Mentor Challenge Suite",
+      "priority": "P0",
+      "gates": [
+        "G01",
+        "G02",
+        "G03",
+        "G04",
+        "G05",
+        "G06",
+        "G07",
+        "G08",
+        "G09",
+        "G10",
+        "G11"
+      ],
+      "clauses": [
+        "C03",
+        "C06",
+        "C07",
+        "C08",
+        "C09",
+        "C10",
+        "C11",
+        "C13",
+        "C15"
+      ],
+      "implementation_status": "BUILT",
+      "standalone_test_status": "PASS",
+      "external_integration_status": "NOT_RUN",
+      "external_note": "Live C1 application challenge execution and PostgreSQL 16 concurrency barrier tests remain NOT RUN.",
+      "module_status": "VERIFIED"
+    },
+    "market": {
+      "module_id": "M4_MARKET",
+      "name": "Market-Data Integrity Checker",
+      "priority": "P1",
+      "gates": [
+        "G03"
+      ],
+      "clauses": [
+        "C08"
+      ],
+      "implementation_status": "BUILT",
+      "standalone_test_status": "PASS",
+      "external_integration_status": "NOT_RUN",
+      "external_note": "Live AGMARKNET/api.dharun.dev network fetch and C1 M04 provider evaluation remain NOT RUN.",
+      "module_status": "VERIFIED"
+    },
+    "reporting": {
+      "module_id": "M5_REPORTING",
+      "name": "Acceptance Evidence & Reporting",
+      "priority": "P1",
+      "gates": [
+        "G01",
+        "G02",
+        "G03",
+        "G04",
+        "G05",
+        "G06",
+        "G07",
+        "G08",
+        "G09",
+        "G10",
+        "G11"
+      ],
+      "clauses": [
+        "B16",
+        "C15"
+      ],
+      "implementation_status": "BUILT",
+      "standalone_test_status": "PASS",
+      "external_integration_status": "NOT_RUN",
+      "external_note": "Consolidation of live C1 PostgreSQL JUnit XML, Google provider benchmarks, and browser E2E remains NOT RUN.",
+      "module_status": "VERIFIED"
+    },
+    "responsive": {
+      "module_id": "M6_RESPONSIVE",
+      "name": "Responsive UI & Accessibility Verification",
+      "priority": "P2",
+      "gates": [
+        "G10"
+      ],
+      "clauses": [
+        "C13",
+        "C15",
+        "Stitch_UI_UX"
+      ],
+      "implementation_status": "PLANNED",
+      "standalone_test_status": "NOT_RUN",
+      "external_integration_status": "NOT_RUN",
+      "module_status": "NOT_STARTED"
+    }
+  },
+  "gate_traceability": {
+    "G01": {
+      "toolkit_modules": [
+        "challenges",
+        "reporting"
+      ],
+      "standalone_toolkit_status": "PASS",
+      "c1_application_status": "NOT_RUN"
+    },
+    "G02": {
+      "toolkit_modules": [
+        "voice",
+        "challenges",
+        "reporting"
+      ],
+      "standalone_toolkit_status": "PASS",
+      "c1_application_status": "NOT_RUN"
+    },
+    "G03": {
+      "toolkit_modules": [
+        "challenges",
+        "market",
+        "reporting"
+      ],
+      "standalone_toolkit_status": "PASS",
+      "c1_application_status": "NOT_RUN"
+    },
+    "G04": {
+      "toolkit_modules": [
+        "challenges",
+        "reporting"
+      ],
+      "standalone_toolkit_status": "PASS",
+      "c1_application_status": "NOT_RUN"
+    },
+    "G05": {
+      "toolkit_modules": [
+        "oracle",
+        "challenges",
+        "reporting"
+      ],
+      "standalone_toolkit_status": "PASS",
+      "c1_application_status": "NOT_RUN"
+    },
+    "G06": {
+      "toolkit_modules": [
+        "challenges",
+        "reporting"
+      ],
+      "standalone_toolkit_status": "PASS",
+      "c1_application_status": "NOT_RUN"
+    },
+    "G07": {
+      "toolkit_modules": [
+        "challenges",
+        "reporting"
+      ],
+      "standalone_toolkit_status": "PASS",
+      "c1_application_status": "NOT_RUN"
+    },
+    "G08": {
+      "toolkit_modules": [
+        "challenges",
+        "reporting"
+      ],
+      "standalone_toolkit_status": "PASS",
+      "c1_application_status": "NOT_RUN"
+    },
+    "G09": {
+      "toolkit_modules": [
+        "challenges",
+        "reporting"
+      ],
+      "standalone_toolkit_status": "PASS",
+      "c1_application_status": "NOT_RUN"
+    },
+    "G10": {
+      "toolkit_modules": [
+        "challenges",
+        "reporting",
+        "responsive"
+      ],
+      "standalone_toolkit_status": "NOT_RUN",
+      "c1_application_status": "NOT_RUN"
+    },
+    "G11": {
+      "toolkit_modules": [
+        "challenges",
+        "reporting"
+      ],
+      "standalone_toolkit_status": "PASS",
+      "c1_application_status": "NOT_RUN"
+    }
+  },
+  "fixture_provenance": {
+    "oracle_golden": "FICTIONAL_REFERENCE_C08",
+    "voice_corpus": "SYNTHETIC_UNREVIEWED_NON_NATIVE",
+    "market_snapshot": {
+      "manifest_present": true,
+      "sha256_actual": "aa0be1236e17c54729648e52716088acb429411551e4fec34b50187f21626cfe",
+      "sha256_verified": true,
+      "row_count_verified": true,
+      "source": "Agmarknet (data.gov.in) via api.dharun.dev",
+      "licence": "Government Open Data License - India",
+      "source_version": "291b3d306625",
+      "retrieved_at": "2026-11-29T18:06:57.000Z",
+      "manifest_provenance_complete": true,
+      "independently_authenticated": false,
+      "notes": [
+        "Structural validity and declared source labels do not independently authenticate upstream origin."
+      ]
+    }
+  },
+  "voice_metrics": null,
+  "latency_metrics": {
+    "sample_count": 0,
+    "median_ms": null,
+    "p95_ms": null,
+    "max_ms": null,
+    "p95_inferred_from_median": false
+  },
+  "failed_assertions": [],
+  "provider_failure_recovery": null,
+  "known_limitations": [
+    "Standalone verification toolkit checks do NOT establish C1 application acceptance across G01-G11.",
+    "Voice corpus fixtures are synthetic until fluent Hindi/Telugu native-speaker review is recorded."
+  ],
+  "outstanding_blockers": []
+}

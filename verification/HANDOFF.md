@@ -43,6 +43,14 @@
   - Audited `data/snapshots/mandi-2026-11-29.jsonl.gz` (5,704 rows): SHA-256 & row count verified, 0 duplicates, 4 upstream `0.01` INR/quintal Patti APMC anomalies flagged.
 - **Command:** `python verification/run_all.py --module market`
 
+### Module 5 — Acceptance Evidence & Reporting (`verification/reporting/`)
+- **Governing Clauses / Gates:** B16, C15, Gates G01–G11.
+- **Capabilities:**
+  - Strict JUnit XML and verification JSON ingestion (`ingest.py`).
+  - Evidence aggregator (`aggregator.py`) enforcing separation of `BUILT`/`PARTIAL`/`PLANNED`/`BLOCKED` vs `PASS`/`FAIL`/`NOT_RUN`, 7 distinct execution domains, nearest-rank latency percentiles without median inference, and secret/PII redaction.
+  - Deterministic JSON, HTML-escaped HTML, and Markdown report renderer (`render.py`).
+- **Command:** `python verification/run_all.py --module reporting`
+
 ## External Checks Still `NOT RUN`
 - Production C1 allocator comparison
 - Native-speaker multilingual review

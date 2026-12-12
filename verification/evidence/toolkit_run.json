@@ -1,0 +1,58 @@
+{
+  "toolkit_note": "Standalone verification toolkit checks only; external C1 integration checks remain separate.",
+  "results": [
+    {
+      "module": "oracle",
+      "name": "Module 1 \u2014 Independent Procurement Reference Oracle",
+      "gate": "G05",
+      "execution_status": "PASS",
+      "exit_code": 0,
+      "command": "python -m unittest discover -s verification/oracle -p test_*.py -v",
+      "implementation_status": "BUILT"
+    },
+    {
+      "module": "voice",
+      "name": "Module 2 \u2014 Multilingual Extraction Verification",
+      "gate": "G02",
+      "execution_status": "PASS",
+      "exit_code": 0,
+      "command": "python -m unittest discover -s verification/voice -p test_*.py -v",
+      "implementation_status": "BUILT"
+    },
+    {
+      "module": "challenges",
+      "name": "Module 3 \u2014 Off-Script Mentor Challenge Suite",
+      "gate": "G01-G11",
+      "execution_status": "PASS",
+      "exit_code": 0,
+      "command": "python -m unittest discover -s verification/challenges -p test_*.py -v",
+      "implementation_status": "BUILT"
+    },
+    {
+      "module": "market",
+      "name": "Module 4 \u2014 Market-Data Integrity Checker",
+      "gate": "G03",
+      "execution_status": "PASS",
+      "exit_code": 0,
+      "command": "python -m unittest discover -s verification/market -p test_*.py -v",
+      "implementation_status": "BUILT"
+    },
+    {
+      "module": "reporting",
+      "name": "Module 5 \u2014 Acceptance Evidence & Reporting",
+      "gate": "G01-G11",
+      "execution_status": "PASS",
+      "exit_code": 0,
+      "command": "python -m unittest discover -s verification/reporting -p test_*.py -v",
+      "implementation_status": "BUILT"
+    },
+    {
+      "module": "responsive",
+      "name": "Module 6 \u2014 Responsive UI & Accessibility Verification",
+      "gate": "G10",
+      "execution_status": "NOT_IMPLEMENTED",
+      "exit_code": null,
+      "implementation_status": "PLANNED"
+    }
+  ]
+}
