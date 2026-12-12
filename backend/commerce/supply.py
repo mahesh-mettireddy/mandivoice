@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from pydantic import AwareDatetime, Field, StrictBool, StringConstraints
 
 from authorization.review import event, prepare
+from commerce.collection import window
 from shared.core import Body, Fault, Principal, Qty, Rate, Uow, canonical, digest, goods_total, require
 
 Record = dict[str, Any]
@@ -233,6 +234,11 @@ def listings(
         cursor=cursor,
         limit=limit + 1,
     )
+    now = u.now()
+    for row in rows[:limit]:
+        dates = window(row["ready_on"], row["available_until"], now)
+        if dates:
+            row.update(earliest_pickup=dates[0], latest_pickup=dates[1])
     return _page(rows, limit)
 
 

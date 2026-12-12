@@ -83,3 +83,32 @@ export function useCreate(){
   return result
  }
 }
+
+// Catalogue constraints must survive pagination and late responses from a previous crop.
+export function useOptions<T>(path:string|null,epoch=0){
+ const [result,set]=useState<{path:string;items:T[];error?:unknown}>()
+ const [tick,refresh]=useState(0)
+ useEffect(()=>{
+  if(!path)return
+  const ac=new AbortController(),url=path
+  async function read(){
+   const items:T[]=[],seen=new Set<string>()
+   try{
+    let cursor:string|number|null=null
+    do{
+     const suffix=cursor==null?'':'&cursor='+encodeURIComponent(cursor)
+     if(seen.has(suffix))throw new Error('Invalid page cursor')
+     seen.add(suffix)
+     const page:{items:T[];next_cursor:string|number|null}=await request(url+suffix,undefined,{signal:ac.signal})
+     items.push(...page.items)
+     cursor=page.next_cursor
+    }while(cursor!=null)
+    if(!ac.signal.aborted)set({path:url,items})
+   }catch(error){if(!ac.signal.aborted)set({path:url,items:[],error})}
+  }
+  void read()
+  return ()=>ac.abort()
+ },[path,tick,epoch])
+ const latest=result?.path===path?result:undefined
+ return {data:latest,error:latest?.error,loading:!!path&&!latest,refresh:()=>refresh(v=>v+1)}
+}

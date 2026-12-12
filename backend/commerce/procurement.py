@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 from pydantic import Field, StrictBool, ValidationError, field_validator
 
 from commerce.allocation import MAX_LOTS, ListingLot, Lot, allocate
+from commerce.collection import compatible, window
 from shared.core import Body, Fault, Money, Principal, Qty, Uow, canonical, require
 
 Row = dict[str, Any]
@@ -368,14 +369,11 @@ def classify(
         return "EXCLUDED", "LOCALITY"
     if not listing.get("ready_on") or not goal.get("needed_by"):
         return "UNKNOWN", "READINESS"
-    if goal["needed_by"] < max(now.astimezone(IST).date(), listing["ready_on"]):
+    if not window(listing["ready_on"], listing["available_until"], now, goal["needed_by"]):
         return "EXCLUDED", "READINESS"
     if not listing.get("pickup_mode") or not goal.get("pickup_mode"):
         return "UNKNOWN", "PICKUP"
-    if (
-        "BOTH" not in (listing["pickup_mode"], goal["pickup_mode"])
-        and goal["pickup_mode"] != listing["pickup_mode"]
-    ):
+    if not compatible(listing["pickup_mode"], goal["pickup_mode"]):
         return "EXCLUDED", "PICKUP"
     if goal["variety_id"]:
         if not listing.get("variety_id"):
@@ -428,6 +426,10 @@ def _calculate(u: Uow, goal: Row) -> Row:
             listing, listing_id=lid, stock_kg=stock, rate_paise_per_kg=rate, eligibility=state, reason=reason
         )
         if state == "COMPATIBLE":
+            dates = window(listing["ready_on"], listing["available_until"], now, goal["needed_by"])
+            if dates is None:
+                raise Fault("STALE", 409)
+            candidates[lid].update(earliest_pickup=dates[0], latest_pickup=dates[1])
             lots.append(ListingLot(lid, stock, rate, listing["version"]))
     result = allocate(
         progress_view["remaining_qty_kg"],

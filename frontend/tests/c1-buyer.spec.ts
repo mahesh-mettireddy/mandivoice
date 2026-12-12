@@ -25,8 +25,8 @@ test('buyer recovers the plan, exchanges terms and receives a bilateral receipt'
   const crop=crops.items.find((r:{canonical_name:string})=>r.canonical_name==='Tomato')
   expect(crop).toBeDefined()
   const draft=await post('/seller/drafts',{
-    commodity_id:crop.id,locality_id:profile.locality_id,pickup_mode:'BUYER_PICKUP',ready_on:day(2),
-    available_until:day(5)+'T00:00:00Z',qty_kg:39,ask_rate_paise_per_kg:933,divisible:true,
+    commodity_id:crop.id,locality_id:profile.locality_id,pickup_mode:'BUYER_PICKUP',ready_on:day(-2),
+    available_until:day(2)+'T00:00:00Z',qty_kg:39,ask_rate_paise_per_kg:933,divisible:true,
   })
   const review=await post('/seller/drafts/'+draft.id+'/publication-review',{expected_revision:draft.version})
   const published=await post('/proposals/'+review.id+'/decision',{decision:'APPROVE',expected_hash:review.hash})
@@ -68,7 +68,18 @@ test('buyer recovers the plan, exchanges terms and receives a bilateral receipt'
   await button('Save and plan').click()
   await expect(page.getByText(/25 kg short/)).toBeVisible()
   await expect(page.getByRole('heading',{name:'39 kg'})).toBeVisible()
+  // A separate tab changes the cap. Refresh must replace the editor's revision too.
+  const current=(await (await page.request.get(api+'/buyer/goals')).json()).items[0]
+  const identity=await (await page.request.get(api+'/me')).json()
+  const changed=await page.request.patch(api+'/buyer/goals/'+current.id,{
+    headers:{Origin:new URL(baseURL!).origin,'X-CSRF-Token':identity.csrf},
+    data:{expected_revision:current.revision,budget_paise:42105},
+  })
+  expect(changed.status()).toBe(200)
+  await button('Refresh').click()
+  await expect(page.getByRole('heading',{name:'39 kg'})).toBeVisible()
   await button('Revise goal').click()
+  await expect(field('budget')).toHaveValue('421.05')
   await field('budget').fill('186.60')
   await button('Preview changes').click()
   await expect(page.getByText(/44 kg short/)).toBeVisible()
@@ -76,6 +87,9 @@ test('buyer recovers the plan, exchanges terms and receives a bilateral receipt'
   await button('Apply changes').click()
   await expect(page.getByRole('heading',{name:'20 kg'})).toBeVisible()
   await button('Prepare offer').click()
+  const todayIST=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
+  await expect(dialog.locator('input[name=pickup]')).toHaveValue(todayIST)
+  await expect(dialog.locator('input[name=pickup]')).toHaveAttribute('max',day(2))
   await dialog.getByRole('button',{name:'Review purchase'}).click()
   await expect(dialog).toContainText('20 kg')
   await dialog.getByRole('button',{name:'Allow independent offer'}).click()

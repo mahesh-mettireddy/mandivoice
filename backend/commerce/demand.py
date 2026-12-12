@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import AwareDatetime, field_validator
 
 from authorization.review import Handler, HandlerMap, event, prepare
+from commerce.collection import OPPORTUNITY_WINDOW
 from commerce.procurement import IST, Pickup, Row, Scope, buyer, checked, commodity_names, locality_names
 from shared.core import Body, Principal, Qty, Uow, canonical, require
 
@@ -163,8 +164,7 @@ def browse(
         # EXISTS preserves one demand per opportunity even with multiple matching lots.
         sql += """ AND EXISTS (SELECT 1 FROM listings l WHERE l.seller_id=:actor AND l.status='PUBLISHED'
               AND l.commodity_id=d.commodity_id AND (d.variety_id IS NULL OR l.variety_id=d.variety_id)
-              AND l.ready_on<=d.needed_by AND l.available_until>clock_timestamp() AND l.remaining_qty_kg>0
-              AND (d.pickup_mode='BOTH' OR l.pickup_mode='BOTH' OR d.pickup_mode=l.pickup_mode)
+              AND l.remaining_qty_kg>0""" + OPPORTUNITY_WINDOW + """
               AND (d.locality_scope->>'mode'='ANY' OR jsonb_exists(d.locality_scope->'locality_ids',CAST(l.locality_id AS text))))"""
     rows = u.all(
         sql + " ORDER BY d.id DESC LIMIT :n",

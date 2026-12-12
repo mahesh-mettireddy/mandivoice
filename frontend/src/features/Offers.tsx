@@ -1,6 +1,6 @@
 import {Rupees,paise,rupeeInput} from '../components/Rupees'
 import {useState,type FormEvent} from 'react'
-import {request,useAction,useQuery,type Page} from '../api'
+import {request,useAction,useOptions,useQuery,type Page} from '../api'
 import {date,Dialog,ErrorBox,kg,Loading,money} from '../components/ui'
 import {Fields,type Data,type Review} from './Review'
 import type {Selection} from './WishuCard'
@@ -15,7 +15,7 @@ export function TermsForm({label,initial,submit,busy}:{label:string;initial:Data
  return <form onSubmit={save} className="stack">
   <label>Quantity in kg<input name="qty" type="number" min={1} step={1} max={1000000} defaultValue={initial.qty_kg} required/></label>
   <label>Price (₹/kg)<Rupees kind="rate" name="rate" defaultValue={rupeeInput(initial.rate_paise_per_kg)} required/></label>
-  <label>Collection date<input name="pickup" type="date" defaultValue={initial.pickup} required/></label>
+  <label>Collection date<input name="pickup" type="date" min={initial.earliest_pickup} max={initial.latest_pickup} defaultValue={initial.pickup} required/></label>
   <button className="primary" disabled={busy}>{label}</button>
  </form>
 }
@@ -56,7 +56,7 @@ export function Offers({epoch,review,speak}:{epoch:number;review:(r:Review)=>voi
  </section>
 }
 export function SupplySearch({epoch,review,speak}:{epoch:number;review:(r:Review)=>void;speak:(s:Selection)=>void}){
- const t=useT(),rows=useQuery<Page<Data>>('/marketplace/listings',epoch),task=useAction()
+ const t=useT(),rows=useOptions<Data>('/marketplace/listings?limit=100',epoch),task=useAction()
  const [chosen,setChosen]=useState<Data>()
  return <section className="stack"><h2>Available produce</h2><ErrorBox error={rows.error} retry={rows.refresh}/>
   {rows.data?.items.length===0&&<p>No produce is currently published.</p>}
@@ -67,7 +67,7 @@ export function SupplySearch({epoch,review,speak}:{epoch:number;review:(r:Review
    <button onClick={()=>setChosen(row)}>Prepare independent offer</button></article>)}
   {chosen&&<Dialog title={'Offer for '+chosen.commodity} close={()=>setChosen(undefined)}>
    <p>This purchase is independent of any procurement goal.</p><ErrorBox error={task.error}/>
-   <TermsForm label="Review offer" initial={{qty_kg:chosen.remaining_qty_kg,rate_paise_per_kg:chosen.ask_rate_paise_per_kg,pickup:chosen.ready_on}}
+   <TermsForm label="Review offer" initial={{...chosen,qty_kg:chosen.remaining_qty_kg,rate_paise_per_kg:chosen.ask_rate_paise_per_kg,pickup:chosen.earliest_pickup}}
     busy={task.busy} submit={body=>void task.run(async()=>{
      const r=await request<Review>('/offers/standalone-review',{...body,listing_id:chosen.id,independent:true})
      setChosen(undefined);review(r)

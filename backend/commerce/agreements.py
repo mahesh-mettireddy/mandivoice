@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from pydantic import Field, StrictBool, field_validator
 
 from authorization.review import Handler, HandlerMap, event, prepare
+from commerce.collection import compatible, window
 from commerce.procurement import eligibility, progress
 from commerce.supply import decrement
 from shared.core import Body, Fault, Principal, Qty, Rate, Uow, canonical, digest, goods_total, require
@@ -165,9 +166,10 @@ def _validate_listing(listing: Row, terms: Row, now: datetime) -> None:
     pickup = date.fromisoformat(terms["pickup"])
     _fresh(listing["status"] == "PUBLISHED" and listing["available_until"] > now)
     _fresh(terms["qty_kg"] <= listing["remaining_qty_kg"] and listing["divisible"])
-    _fresh(listing["pickup_mode"] in ("BOTH", terms["pickup_mode"]))
-    _fresh(listing["ready_on"] <= pickup and now.astimezone(IST).date() <= pickup)
-    _fresh(datetime.combine(pickup, time.min, IST) < listing["available_until"])
+    _fresh(terms["pickup_mode"] in ("BUYER_PICKUP", "SELLER_DELIVERY"))
+    _fresh(compatible(listing["pickup_mode"], terms["pickup_mode"]))
+    dates = window(listing["ready_on"], listing["available_until"], now)
+    _fresh(dates is not None and dates[0] <= pickup <= dates[1])
     _fresh(datetime.fromisoformat(str(terms["expires_at"])) > now)
 
 

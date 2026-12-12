@@ -1,7 +1,7 @@
 import {Rupees,paise,rupeeInput,parseRupees} from '../components/Rupees'
 import {useState,type FormEvent} from 'react'
 import {ArrowRight, Leaf, MapPin, Sprout} from 'lucide-react'
-import {request,useAction,useCreate,useQuery,type Page} from '../api'
+import {request,useAction,useCreate,useOptions,useQuery,type Page} from '../api'
 import {ErrorBox,kg,money,date,Loading} from '../components/ui'
 import {type Data,type Review} from './Review'
 import type {Me,Locality} from '../auth/types'
@@ -13,22 +13,27 @@ type Crop = {id:string;canonical_name:string;varieties:Array<{id:string;name:str
 
 export function Catalogue({value,select,variety}:{variety?:Selector}&Selector){
  const t=useT(), [filter,setFilter]=useState('')
- const query=useQuery<Page<Crop>>('/commodities?query='+encodeURIComponent(filter))
- const options=query.data?.items.find(x=>x.id===value)?.varieties??[]
+ const query=useOptions<Crop>('/commodities?query='+encodeURIComponent(filter))
+ const all=useOptions<Crop>(value&&filter?'/commodities?query=':null)
+ const retained=all.data?.items.find(row=>row.id===value)
+ const items=query.data?.items??[]
+ const current=items.find(x=>x.id===value)
+ const options=(current??retained)?.varieties??[]
  const crop=t('Crop','फसल','పంట')
  return <>
   <label>{t('Find a crop','फसल खोजें','పంట వెతకండి')}
-   <input value={filter} maxLength={100} onChange={e=>{setFilter(e.target.value);select('');variety?.select('')}} placeholder={t('Search by crop name','फसल का नाम','పంట పేరు')}/>
+   <input value={filter} maxLength={100} onChange={e=>setFilter(e.target.value)} placeholder={t('Search by crop name','फसल का नाम','పంట పేరు')}/>
   </label>
   <label>{crop}<select aria-label={crop} required value={value} onChange={e=>{select(e.target.value);variety?.select('')}}>
    <option value="">{t('Choose crop','फसल चुनें','పంట ఎంచుకోండి')}</option>
-   {query.data?.items.map(row=><option key={row.id} value={row.id}>{row.canonical_name}</option>)}
+   {!current&&retained&&<option value={retained.id}>{retained.canonical_name}</option>}
+   {items.map(row=><option key={row.id} value={row.id}>{row.canonical_name}</option>)}
   </select></label>
   {variety&&value&&<label>{t('Variety, if known','किस्म, यदि ज्ञात हो','తెలిస్తే రకం')}<select value={variety.value} onChange={e=>variety.select(e.target.value)}>
     <option value="">{t('Unspecified','निर्दिष्ट नहीं','పేర్కొనలేదు')}</option>
     {options.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}
   </select></label>}
-  <ErrorBox error={query.error} retry={query.refresh}/>
+  <ErrorBox error={query.error||all.error} retry={()=>{query.refresh();all.refresh()}}/>
  </>
 }
 

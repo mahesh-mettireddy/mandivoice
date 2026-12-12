@@ -163,3 +163,23 @@ def test_commercial_totals_preserve_zero_and_enforce_limit():
     assert compare(buyer, "buyer", base.model_copy(update={"expenses_paise": 0}))["expenditure_paise"] == MAX_MONEY_PAISE
     with pytest.raises(Fault, match="AMOUNT_LIMIT"):
         compare(buyer, "buyer", base.model_copy(update={"expenses_paise": 1}))
+
+
+def test_collection_bounds_are_ist_and_expiry_is_exclusive():
+    from datetime import date, datetime, timedelta, timezone
+    from commerce.collection import window, compatible
+
+    now = datetime(2031, 1, 1, 18, 30, tzinfo=timezone.utc)
+    today = date(2031, 1, 2)
+    earlier = today - timedelta(days=1)
+    tomorrow = today + timedelta(days=1)
+    later = tomorrow + timedelta(days=5)
+    midnight = now + timedelta(days=1)
+    assert window(earlier, midnight, now, later) == (today, today)
+    assert window(earlier, midnight, now, earlier) is None
+    assert window(tomorrow, midnight, now, later) is None
+    assert window(tomorrow, midnight + timedelta(microseconds=1), now, later) == (tomorrow, tomorrow)
+    assert window(earlier, midnight, midnight, later) is None
+    assert window(earlier, midnight + timedelta(days=4), now, today) == (today, today)
+    assert compatible("BOTH", "SELLER_DELIVERY")
+    assert not compatible("BUYER_PICKUP", "SELLER_DELIVERY")

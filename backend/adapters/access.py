@@ -7,8 +7,11 @@ from fastapi import Request
 from sqlalchemy import Connection, NestedTransaction,create_engine,text
 from shared.core import Principal,require
 
+# Pooled psycopg connections can outlive a schema upgrade or switch search paths.
+# A server-prepared SELECT with an old row type fails with SQLSTATE 0A000, even
+# after a successful decision. Keep bound parameters, but replan each statement.
 engine=create_engine(os.environ["DATABASE_URL"], pool_size=5,max_overflow=2,pool_timeout=5,
-                     pool_pre_ping=True,hide_parameters=True,connect_args={"options":"-c timezone=UTC -c lock_timeout=4000 -c statement_timeout=12000"})
+                     pool_pre_ping=True,hide_parameters=True,connect_args={"prepare_threshold":None,"options":"-c timezone=UTC -c lock_timeout=4000 -c statement_timeout=12000"})
 
 class Sql:
     def __init__(self,connection:Connection):
