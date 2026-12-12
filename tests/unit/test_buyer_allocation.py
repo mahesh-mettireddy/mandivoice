@@ -11,7 +11,7 @@ from commerce.procurement import GoalInput, classify
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from pydantic import ValidationError
-from shared.core import Fault, Principal
+from shared.core import MAX_MONEY_PAISE, Fault, Principal, goods_total
 
 from verification.oracle.models import BudgetMode, ExecutableLot, SplitMode
 from verification.oracle.solver import solve_exhaustive_reference
@@ -150,3 +150,16 @@ def test_compare_unknown_expense_negative_proceeds_and_extra_cost():
         ),
     )
     assert r["difference_paise"] == 100000 and r["adjusted_difference_paise"] == -20000
+
+
+def test_commercial_totals_preserve_zero_and_enforce_limit():
+    assert goods_total(39, 933) == 36_387
+    assert goods_total(1_000_000, 1_000_000) == MAX_MONEY_PAISE
+    with pytest.raises(Fault, match="INVALID_QUANTITY"):
+        goods_total(True, 933)
+    buyer = Principal(uuid4(), "BUYER", uuid4())
+    base = Comparison(qty_kg=1_000_000, rate_paise_per_kg=1_000_000)
+    assert compare(buyer, "buyer", base)["expenditure_paise"] is None
+    assert compare(buyer, "buyer", base.model_copy(update={"expenses_paise": 0}))["expenditure_paise"] == MAX_MONEY_PAISE
+    with pytest.raises(Fault, match="AMOUNT_LIMIT"):
+        compare(buyer, "buyer", base.model_copy(update={"expenses_paise": 1}))

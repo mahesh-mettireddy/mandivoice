@@ -2,7 +2,7 @@
 
 from typing import Any, Literal
 
-from shared.core import Body, Money, Principal, Qty, Rate, require
+from shared.core import MAX_MONEY_PAISE, Body, Money, Principal, Qty, Rate, goods_total, require
 
 
 class Comparison(Body):
@@ -22,9 +22,9 @@ def compare(p: Principal, kind: Literal["seller", "buyer"], values: Comparison) 
     adjusted = "net_paise" if kind == "seller" else "expenditure_paise"
 
     def amounts(rate: int, expense: int | None) -> dict[str, Any]:
-        gross = values.qty_kg * rate
+        gross = goods_total(values.qty_kg, rate)
         total = None if expense is None else gross + (-expense if kind == "seller" else expense)
-        require(total is None or abs(total) <= 10**12, "AMOUNT_LIMIT")
+        require(total is None or abs(total) <= MAX_MONEY_PAISE, "AMOUNT_LIMIT")
         return {"gross_paise": gross, adjusted: total, "expenses_paise": expense}
 
     result = amounts(values.rate_paise_per_kg, values.expenses_paise)

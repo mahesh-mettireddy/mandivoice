@@ -44,6 +44,14 @@ def require(condition:object, code:str="INVALID",status:int=422)->None:
     if not condition:
         raise Fault(code,status)
 
+def goods_total(qty_kg: int, rate_paise_per_kg: int) -> int:
+    """Value whole kilograms at an integer paise-per-kilogram rate."""
+    require(type(qty_kg) is int and 1 <= qty_kg <= MAX_QTY_KG, "INVALID_QUANTITY")
+    require(type(rate_paise_per_kg) is int and 1 <= rate_paise_per_kg <= MAX_RATE_PAISE, "INVALID_RATE")
+    total = qty_kg * rate_paise_per_kg
+    require(total <= MAX_MONEY_PAISE, "AMOUNT_LIMIT")
+    return total
+
 class Uow(Protocol):
     def one(self,sql:str,**params:Any)->dict[str,Any]|None: ...
     def all(self,sql:str,**params:Any)->list[dict[str,Any]]: ...

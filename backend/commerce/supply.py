@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 from pydantic import AwareDatetime, Field, StrictBool, StringConstraints
 
 from authorization.review import event, prepare
-from shared.core import Body, Fault, Principal, Qty, Rate, Uow, canonical, digest, require
+from shared.core import Body, Fault, Principal, Qty, Rate, Uow, canonical, digest, goods_total, require
 
 Record = dict[str, Any]
 INDIA = ZoneInfo("Asia/Kolkata")
@@ -110,7 +110,7 @@ def _publication(u: Uow, fields: DraftFields) -> Record:
     return {
         **fields.model_dump(mode="json"),
         **_resolve(u, fields),
-        "gross_paise": fields.qty_kg * fields.ask_rate_paise_per_kg,
+        "gross_paise": goods_total(fields.qty_kg, fields.ask_rate_paise_per_kg),
     }
 
 

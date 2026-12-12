@@ -12,7 +12,7 @@ from pydantic import Field, StrictBool, field_validator
 from authorization.review import Handler, HandlerMap, event, prepare
 from commerce.procurement import eligibility, progress
 from commerce.supply import decrement
-from shared.core import Body, Fault, Principal, Qty, Rate, Uow, canonical, digest, require
+from shared.core import Body, Fault, Principal, Qty, Rate, Uow, canonical, digest, goods_total, require
 
 Row = dict[str, Any]
 Revision = Annotated[int, Field(strict=True, ge=1)]
@@ -316,7 +316,7 @@ def _propose(
         data.update(
             qty_kg=body.qty_kg,
             rate_paise_per_kg=body.rate_paise_per_kg,
-            total_paise=body.qty_kg * body.rate_paise_per_kg,
+            total_paise=goods_total(body.qty_kg, body.rate_paise_per_kg),
             pickup=body.pickup.isoformat(),
             pickup_mode=mode,
             expires_at=min(pickup_end, listing["available_until"]),

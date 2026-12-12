@@ -6,7 +6,7 @@ This checkpoint preserves the earlier incomplete implementation on top of the Ro
 - Round 2: 671cd4a123ef3f00619b7c7c76f0f1a387a3fd93.
 - Main at reconciliation: 64d387ed8b92116ce3fd2c3b07bd819183c66bf4.
 - Verification handover: cf9f998c4d450b26198a4aadbca1b8515febbee3 on test/v1-final-alignment. 70 obligations mapped. Standalone framework evidence and candidate acceptance are separate.
-- Current slice: M07 buyer planning and partial purchase consent. Next: M09-core exact commercial arithmetic.
+- Current slice: M09-core exact commercial arithmetic. Next: M10 human decisions and bounded evidence.
 - Release acceptance remains pending. M02 live Google voice, M03 live structured interpretation and M04 live market refresh remain unverified. Local evidence is recorded by module below.
 - Keep the existing private recovery archive outside the repository. The OpenAPI declaration generator is optional; its output is excluded. The procurement form request types are checked in as source.
 
@@ -58,3 +58,9 @@ This checkpoint preserves the earlier incomplete implementation on top of the Ro
 - `PYTHONPATH=backend:. pytest -q tests/unit/test_buyer_allocation.py tests/integration/test_buyer_http.py`: 17 passed, including 220 generated small allocation cases, five direct comparisons against the independent handover oracle and disposable PG16-backed API checks.
 - The native buyer Chromium test passed. At a cap of ₹186.60 it selects 20 kg at ₹9.33/kg. Partial consent sends no offer and leaves stock at 39 kg. Offer submission records SUBMITTED and produces one OPEN offer, with both approvals false and stock unchanged.
 - Elephant self-review checked a private buyer budget cannot leave the offer projection. Goldfish self-review identified that separate reviews have separate action labels and verified each transition against the API. Broader candidate acceptance and the bilateral signature run remain pending. Next M09-core.
+
+## M09-core · verified exact amounts
+
+- Listing review, offer review and commercial comparisons now use one strict whole-kg and integer-paise multiplication. The comparison keeps requested quantity equal across alternatives and preserves unknown expenses as null. Explicit zero and negative seller proceeds remain supported.
+- `PYTHONPATH=backend:. pytest -q tests/unit/test_buyer_allocation.py tests/integration/test_farmer.py tests/integration/test_supply_agreement_http.py`: 19 passed on the disposable PostgreSQL 16 database. Scoped Ruff passed. Tests include the money limit, rejection of overflow after expenses, zero versus missing and existing agreement stock and receipt boundaries.
+- Elephant self-review checked the arithmetic remains in the domain and reviewed totals flow into immutable terms. Goldfish self-review exercised at-limit and limit+1 totals and strict quantity typing. Earnings surfaces and private quote comparison remain Wave 2 work. Next M10.
