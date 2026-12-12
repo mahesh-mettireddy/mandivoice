@@ -16,6 +16,7 @@ from starlette.datastructures import UploadFile
 from adapters import wishu_history
 from adapters import wishu_store as store
 from adapters.access import Sql, database, engine, principal
+from adapters.farmer_http import market_data
 from adapters.google_gemini import configure_gemini
 from adapters.google_speech import configure_voice
 from intelligence.contracts import (
@@ -31,11 +32,12 @@ from intelligence.contracts import (
     Task,
     TurnRequest,
 )
-from intelligence.dialogue import clarification, tr
+from intelligence.dialogue import clarification, crops, tr
 from intelligence.gateway import Gateway
 from intelligence.history import history_days, safe_visible
-from intelligence.numbers import mentions, validate_interpretation
-from intelligence.tools import execute
+from intelligence.numbers import mentions, normalize, validate_interpretation
+from intelligence.tools import execute, market_question, market_result
+from market import reference
 from shared.core import Fault, Principal, Uow, require
 
 router = APIRouter(tags=["Wishu"])
@@ -149,6 +151,19 @@ def _bounded_context(p: Principal, task: Task | None) -> dict[str, Any]:
         return store.bounded_context(Sql(conn), p, task)
 
 
+def _market_selection(p: Principal, text: str) -> tuple[UUID, UUID]:
+    with engine.begin() as conn:
+        u = Sql(conn)
+        store.session(u, p)
+        ids = crops(text, reference.aliases(u))
+        if len(ids) != 1:
+            raise Clarify("commodity")
+        profile = u.one("SELECT locality_id FROM profiles WHERE user_id=:actor", actor=p.user_id)
+        if not profile:
+            raise Fault("PROFILE_REQUIRED", 403)
+        return ids[0], profile["locality_id"]
+
+
 async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None) -> AgentTurnResult:
     deadline = monotonic() + gateway.turn_seconds
     claim = await run_in_threadpool(_claim, p, r, audio)
@@ -193,6 +208,16 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
     except ProviderError as exc:
         if r.modality != "TEXT" or exc.code not in ("UNAVAILABLE", "TIMEOUT", "RATE_LIMIT", "INVALID_SCHEMA"):
             answer = Answer(outcome="FAILED", text=tr(claim.locale, "unavailable"), error_code=exc.code)
+    text = normalize(r.text or "").casefold().strip()
+    if answer is None and not r.ui_context and (tool == "market_reference" or (tool is None and market_question(text))):
+        try:
+            async with asyncio.timeout_at(asyncio.get_running_loop().time() + max(0, deadline - monotonic())):
+                selection = await run_in_threadpool(_market_selection, p, text)
+                answer = market_result(await market_data(*selection), claim.locale)
+        except Clarify as exc:
+            answer = clarification(claim.locale, str(exc))
+        except TimeoutError:
+            answer = Answer(outcome="FAILED", text=tr(claim.locale, "unavailable"), error_code="TIMEOUT")
     return await run_in_threadpool(_finish, p, claim, answer, tool, deadline, provider_transcript)
 
 

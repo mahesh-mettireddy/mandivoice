@@ -29,8 +29,13 @@ def plan_result(locale:Locale,result:Row,task:Task)->Answer:
     return Answer(outcome="RECOMMENDATION",text=text,task_ref=task,cards=[InfoCard(kind="PLAN",data=result)])
 
 
-def market_result(u:Uow,cid:UUID,area:Row,locale:Locale)->Answer:
-    data=reference.reference(u,cid,area["locality_id"])
+def market_question(s: str) -> bool:
+    return words(s,"price today|market price|mandi|market rates?|what price|भाव|मंडी|మార్కెట్|మండి") or (
+        not re.search(r"\d",s) and words(s,"price|rate|कीमत|ధర")
+    )
+
+
+def market_result(data: Row, locale: Locale) -> Answer:
     if not data["prices"]:
         text=tr(locale,"no_market")
     else:
@@ -177,9 +182,8 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
     aliases=reference.aliases(u)
     ids=crops(s,aliases)
     cid=ids[0] if len(ids)==1 else None
-    if words(s,"price today|market price|mandi|market rates?|what price|भाव|मंडी|మార్కెట్|మండి") or model_tool=="market_reference" or (not re.search(r"\d",s) and words(s,"price|rate|कीमत|ధర")):
-        if cid is None: raise Clarify("commodity")
-        return market_result(u,cid,profile,locale)
+    if market_question(s) or model_tool=="market_reference":
+        raise Clarify("commodity")
     if seller and (words(s,"opportunities|demand|मांग|డిమాండ్") or model_tool=="discover_demand"):
         page=demand.browse(u,p,limit=10,opportunities=True,commodity_id=cid)
         return Answer(outcome="INFORMATION",text=f'{tr(locale,"activity")} · {len(page["items"])}',cards=[InfoCard(kind="DEMAND",data=page)])

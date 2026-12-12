@@ -68,6 +68,7 @@ def summarize(
                 continue
             rows.sort(key=lambda r: (-r["observed_on"].toordinal(), r["market"], str(r.get("variety"))))
             date_of_report = rows[0]["observed_on"]
+            rows = [r for r in rows if r["observed_on"] == date_of_report]
             comparable = len({(r.get("variety"), r.get("grade")) for r in rows}) == 1
             # Collapse duplicate market/date keys. Never aggregate a mixed-variety/grade series.
             samples = {

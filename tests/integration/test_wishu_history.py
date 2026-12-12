@@ -51,6 +51,23 @@ def local(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(wishu_http.gateway, "models", ())
 
 
+def test_wishu_market_uses_same_dated_reference(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MARKET_LIVE", "0")
+    with client() as owner:
+        _, profile = register(owner)
+        crop = owner.get("/api/v1/commodities?query=tomato").json()["items"][0]
+        direct = owner.get("/api/v1/market/references", params={
+            "commodity_id":crop["id"], "locality_id":profile["locality_id"],
+        }).json()
+        answer = owner.post("/api/v1/wishu/turn", json={
+            "client_turn_id":str(uuid4()), "modality":"TEXT", "text":"Tomato market price",
+        })
+        assert answer.status_code == 200
+        card = answer.json()["cards"][0]
+        assert card["kind"] == "MARKET"
+        assert card["data"] == {**direct, "prices":direct["prices"][:3]}
+
+
 def test_owner_search_cursor_replay_and_deletion() -> None:
     with client() as owner, client() as stranger:
         login, _p = register(owner)

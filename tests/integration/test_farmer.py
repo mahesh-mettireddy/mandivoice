@@ -157,7 +157,7 @@ def test_agmarknet_snapshot_and_offline_fallback(actors, monkeypatch):
     async def unavailable(self, commodity, state):
         raise TimeoutError
 
-    monkeypatch.setattr(farmer_http.AgmarknetMirror, "fetch", unavailable)
+    monkeypatch.setattr(farmer_http.AgmarknetOfficial, "fetch", unavailable)
     assert call(seller, url)["refresh"] == "UNAVAILABLE"
     assert call(seller, url)["refresh"] == "RETRY_LATER"
     with engine.connect() as conn:

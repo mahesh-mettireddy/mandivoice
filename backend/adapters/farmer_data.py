@@ -6,6 +6,8 @@ import asyncio
 import gzip
 import hashlib
 import json
+import logging
+import os
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -18,32 +20,55 @@ from shared.core import Uow, digest
 
 ROOT = Path(__file__).resolve().parents[2]
 MIRROR = "https://api.dharun.dev/v1/mandi"
+OFFICIAL = "https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070"
+OFFICIAL_SOURCE = "Agmarknet (data.gov.in)"
 SOURCE = "Agmarknet (data.gov.in) via api.dharun.dev"
 UNIT = "INR/quintal"
 
 
-class AgmarknetMirror:
-    """Opt-in. No user identifiers leave the app."""
+def _omit_keyed_request(record: logging.LogRecord) -> bool:
+    # HTTPX logs request URLs at INFO. data.gov.in authenticates via a query parameter.
+    return OFFICIAL not in record.getMessage()
+
+
+logging.getLogger("httpx").addFilter(_omit_keyed_request)
+
+
+class AgmarknetOfficial:
+    """Bounded state and commodity lookup on the approved data.gov.in resource."""
 
     async def fetch(self, commodity: str, state: str) -> list[Record]:
-        async with asyncio.timeout(3), httpx.AsyncClient(timeout=2.8) as client:
-            async with client.stream(
-                "GET", MIRROR, params={"commodity": commodity, "state": state, "limit": 1000}
-            ) as response:
-                response.raise_for_status()
-                data = bytearray()
-                async for part in response.aiter_bytes():
-                    if len(data) + len(part) > 6_000_000:
-                        raise ValueError("market response too large")
-                    data.extend(part)
-        body = json.loads(data, parse_float=Decimal)
-        if not isinstance(body, dict) or not isinstance(body.get("data"), list):
-            raise ValueError("invalid market response")  # noqa: TRY004
-        return [
-            row
-            for row in body["data"]
-            if isinstance(row, dict) and row.get("commodity") == commodity and row.get("state") == state
-        ][:1000]
+        key = os.getenv("AGMARKNET_API_KEY", "").strip()
+        if not key:
+            raise ValueError("market credential unavailable")
+        params = {"api-key": key, "format": "json", "filters[state.keyword]": state,
+                  "filters[commodity]": commodity, "limit": "500"}
+        rows: list[Record] = []
+        async with asyncio.timeout(3), httpx.AsyncClient(timeout=2.8, follow_redirects=False) as client:
+            for offset in (0, 500):
+                async with client.stream("GET", OFFICIAL, params={**params, "offset": str(offset)}) as response:
+                    if not response.is_success:
+                        raise ValueError("market provider unavailable")
+                    data = bytearray()
+                    async for part in response.aiter_bytes():
+                        if len(data) + len(part) > 3_000_000:
+                            raise ValueError("market response too large")
+                        data.extend(part)
+                body = json.loads(data, parse_float=Decimal)
+                records = body.get("records") if isinstance(body, dict) else None
+                if not isinstance(records, list) or len(records) > 500:
+                    raise ValueError("invalid market response")
+                for row in records:
+                    if not isinstance(row, dict) or row.get("commodity") != commodity or row.get("state") != state:
+                        continue
+                    try:
+                        reported = datetime.strptime(field(row, "arrival_date"), "%d/%m/%Y").date()
+                    except ValueError:
+                        continue
+                    rows.append({**row, "date": reported.isoformat()})
+                if len(records) < 500:
+                    break
+        return rows
 
 
 def field(row: Record, key: str, optional: bool = False) -> str:
@@ -129,7 +154,7 @@ def ingest(u: Uow, rows: list[Record], timestamp: datetime, source: str = SOURCE
         stamp=timestamp,
         source=source,
         unit=UNIT,
-        uri=MIRROR,
+        uri=OFFICIAL if source == OFFICIAL_SOURCE else MIRROR,
     )
     return frozenset(r["source_record_key"] for r in records)
 

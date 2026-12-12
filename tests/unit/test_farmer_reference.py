@@ -3,10 +3,11 @@
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
+import httpx
 import pytest
 from pydantic import ValidationError
 
-from adapters.farmer_data import parse
+from adapters.farmer_data import OFFICIAL, AgmarknetOfficial, parse
 from commerce.supply import DraftFields
 from market.reference import paise_per_kg, summarize
 
@@ -48,6 +49,32 @@ def test_comparable_distinct_markets_required_for_median():
     assert summarize(rows[:2] * 2, TODAY, 3, 30)["median_paise_per_kg"] is None
     assert summarize([*rows, item("D", grade="B")], TODAY, 3, 30)["median_paise_per_kg"] is None
     assert summarize([*rows, item("D", variety="Pink")], TODAY, 3, 30)["median_paise_per_kg"] is None
+
+
+def test_summary_does_not_borrow_older_markets_to_reach_minimum():
+    rows = [item("A"), item("B"), item("C", days=2)]
+    result = summarize(rows, TODAY, 3, 30)
+    assert result["median_paise_per_kg"] is None
+    assert result["sample_count"] == 2
+    assert result["prices"] == rows[:2]
+
+
+@pytest.mark.asyncio
+async def test_official_state_and_date_contract(monkeypatch, caplog):
+    def respond(request):
+        assert str(request.url).split("?")[0] == OFFICIAL
+        assert request.url.params["filters[state.keyword]"] == "Telangana"
+        assert request.url.params["filters[commodity]"] == "Tomato"
+        row = {"state":"Telangana", "commodity":"Tomato", "arrival_date":"09/12/2026"}
+        return httpx.Response(200, json={"records":[row,{**row,"state":"Kerala"},{**row,"arrival_date":"bad"}]})
+
+    caplog.set_level("INFO", logger="httpx")
+    monkeypatch.setenv("AGMARKNET_API_KEY", "private-market-canary")
+    client = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: client(**kw, transport=httpx.MockTransport(respond)))
+    result = await AgmarknetOfficial().fetch("Tomato", "Telangana")
+    assert [row["date"] for row in result] == ["2026-12-09"]
+    assert "private-market-canary" not in caplog.text
 
 
 def test_prices_and_validation():

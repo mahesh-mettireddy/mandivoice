@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Header, Query
 from fastapi.concurrency import run_in_threadpool
 
 from adapters.access import Sql, database, engine, principal, snapshot
-from adapters.farmer_data import AgmarknetMirror, ingest
+from adapters.farmer_data import OFFICIAL_SOURCE, AgmarknetOfficial, ingest
 from authorization.review import Handler, once
 from commerce import supply
 from market import reference
@@ -48,7 +48,7 @@ def _cached(
 ) -> reference.Record:
     with engine.begin() as conn:
         u = Sql(conn)
-        live_keys = ingest(u, rows, datetime.now(UTC)) if rows else frozenset()
+        live_keys = ingest(u, rows, datetime.now(UTC), OFFICIAL_SOURCE) if rows else frozenset()
         return reference.reference(
             u,
             commodity_id,
@@ -69,6 +69,12 @@ async def references(
     grade: str | None = Query(None, max_length=80),
     p: Principal = Depends(principal),
 ) -> reference.Record:
+    return await market_data(commodity_id, locality_id, variety_id, grade)
+
+
+async def market_data(
+    commodity_id: UUID, locality_id: UUID, variety_id: UUID | None = None, grade: str | None = None,
+) -> reference.Record:
     args = (commodity_id, locality_id, variety_id, grade)
     existing = await run_in_threadpool(_cached, *args)
     if existing["kind"] == "RECENT_CACHED":
@@ -84,7 +90,7 @@ async def references(
     _attempts[key] = now + 60
     # No open transaction or checked-out connection across network I/O.
     try:
-        provider: reference.MarketDataPort = AgmarknetMirror()
+        provider: reference.MarketDataPort = AgmarknetOfficial()
         async with asyncio.timeout(3):
             rows = await provider.fetch(existing["commodity"], existing["state"])
     except (TimeoutError, httpx.HTTPError, ValueError):

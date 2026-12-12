@@ -1,5 +1,13 @@
 # V1 candidate · recovered implementation baseline
 
+## A06 · official market integration on 1852577b9d2670c26885cb96e9694f71ee7192a2
+
+The preceding runtime checkpoint was verified on origin. Its fresh Compose image initialized disposable PG16 at 005 with 5,700 observations. Liveness and readiness returned 200. Test services were stopped. Release remains gated by external checks.
+
+This branch replaced the active live mirror with the official AGMARKNET resource, secure native key injection, exact commodity and state filtering, bounded pagination and a three-second deadline. The snapshot retains its historical mirror provenance. Wishu and Market share refresh, throttling and fallback. Summaries use one report date. Review traced both callers and checked projection scope, latest-date median, HTTP log redaction and lack of transaction locks during upstream requests.
+
+On the feature tree, 17 pytest checks passed across test_farmer_reference, test_farmer and test_wishu_history plus a new direct-vs-Wishu parity check. Scoped Ruff and mypy passed. The official HTTP contract test used synthetic data. Real filters, pagination and timings remain BLOCKED pending the authorized AGMARKNET_API_KEY and egress. No live result claimed. Next A03 and A04.
+
 ## Correction mission · runtime checkpoint on 3de2cc08937af60e1f918ab678e138e705eb7480
 
 The correction mission takes precedence over the historical sequence below. [Audit and dependencies](DEFECT_REGISTER.md) · [Quality protocol](QUALITY_PROTOCOL.md) · [Runbook](RUNBOOK.md)
