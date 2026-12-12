@@ -4,7 +4,7 @@ import argparse
 from uuid import UUID, uuid4
 
 from adapters.access import Sql, engine
-from shared.core import Uow
+from shared.core import Uow, canonical
 
 DUE = """modality='VOICE_DECISION' AND status<>'RUNNING' AND voice_audio IS NOT NULL
          AND NOT voice_held AND voice_expires_at<=clock_timestamp()"""
@@ -23,6 +23,33 @@ def hold(u: Uow, attempt: UUID, enabled: bool) -> int:
     if count:
         _audit(u, attempt, "VOICE_HOLD" if enabled else "VOICE_RELEASE")
     return count
+
+
+def interrupt(u: Uow, proposal: UUID, attempt: UUID) -> int:
+    """Caller holds the proposal lock and has checked the capture lease."""
+    changed = u.run("""UPDATE turns SET status='FAILED',error_code='VOICE_INTERRUPTED',
+                  safe_result=CAST(:result AS jsonb),voice_metadata=voice_metadata || CAST(:meta AS jsonb)
+                WHERE id=:attempt AND target_id=:proposal AND modality='VOICE_DECISION' AND status='RUNNING'""",
+                attempt=attempt, proposal=proposal, result=canonical({"status":"VOICE_INTERRUPTED"}),
+                meta=canonical({"finished_at":u.now(),"decision":None,"reason":"VOICE_INTERRUPTED"}))
+    if changed:
+        u.run("""UPDATE proposals SET voice_review=NULL WHERE id=:proposal AND state='PENDING'
+                 AND execution_outcome IS NULL AND voice_review->>'attempt'=:attempt""",
+              proposal=proposal, attempt=str(attempt))
+        _audit(u, attempt, "VOICE_INTERRUPTED")
+    return changed
+
+
+def recover(u: Uow, limit: int) -> int:
+    """Resolve abandoned leases even if the account never reconnects."""
+    if not 1 <= limit <= 100:
+        raise ValueError("Batch must contain 1 to 100 attempts")
+    rows = u.all("""SELECT p.id AS proposal,t.id AS attempt FROM turns t
+                JOIN proposals p ON p.id=t.target_id AND p.actor_id=t.actor_id
+                WHERE t.modality='VOICE_DECISION' AND t.status='RUNNING'
+                  AND t.expires_at<=statement_timestamp()
+                ORDER BY t.expires_at,t.id LIMIT :limit FOR NO KEY UPDATE OF p SKIP LOCKED""",limit=limit)
+    return sum(interrupt(u,row["proposal"],row["attempt"]) for row in rows)
 
 
 def purge(u: Uow, limit: int) -> int:
@@ -46,6 +73,7 @@ def main() -> None:
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--hold", type=UUID)
     group.add_argument("--release", type=UUID)
+    group.add_argument("--recover", action="store_true")
     group.add_argument("--purge", action="store_true")
     parser.add_argument("--limit", type=int, default=25)
     args = parser.parse_args()
@@ -53,6 +81,8 @@ def main() -> None:
         u = Sql(connection)
         if args.hold or args.release:
             print("Hold changes", hold(u, args.hold or args.release, bool(args.hold)))
+        elif args.recover:
+            print("Expired leases recovered", recover(u, args.limit))
         elif args.purge:
             print("Purged attempts", purge(u, args.limit))
         else:

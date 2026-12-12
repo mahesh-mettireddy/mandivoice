@@ -232,7 +232,24 @@ def test_simultaneous_identical_captures_and_interrupted_recovery(monkeypatch):
             assert bytes(row["voice_audio"])!=audio.data
         assert seller.get(f"voice/evidence/{attempt}").content==audio.data
         if not duplicate:
+            from adapters.evidence_retention import recover, hold, purge
+            with engine.begin() as conn:
+                sql=Sql(conn)
+                recover(sql,100)
+                assert sql.one("SELECT status FROM turns WHERE id=:id",id=attempt)["status"]=="RUNNING"
             time.sleep(3.05)
+            with engine.connect() as conn:
+                sql=Sql(conn)
+                assert hold(sql,attempt,True)==1
+                assert recover(sql,100)>=1
+                assert recover(sql,100)==0
+                purge(sql,100)
+                assert sql.one("SELECT status,voice_held,voice_audio IS NOT NULL AS retained FROM turns WHERE id=:id",
+                               id=attempt)=={"status":"FAILED","voice_held":True,"retained":True}
+                assert sql.one("SELECT state,voice_review,execution_outcome FROM proposals WHERE id=:id",id=pid)=={
+                    "state":"PENDING","voice_review":None,"execution_outcome":None}
+                # Preserve the original status-driven recovery assertion independently.
+                conn.rollback()
         if duplicate:
             voice_review.finalize(owner,pid,attempt,key,None,"VOICE_DUPLICATE_AUDIO")
         expected="VOICE_DUPLICATE_AUDIO" if duplicate else "VOICE_INTERRUPTED"

@@ -14,6 +14,7 @@ from pydantic import Field, StrictBool
 from starlette.concurrency import run_in_threadpool
 
 from adapters import evidence as vault
+from adapters.evidence_retention import interrupt
 from adapters.access import Sql, engine, principal
 from adapters.audio_codec import CONFIRMATION_BYTES, recognition_wav
 from adapters.google_speech import LOCALES
@@ -211,12 +212,7 @@ def resolve_capture(u: Uow, p: Principal, proposal: review.Row) -> None:
     now = u.now()
     if min(row["expires_at"], datetime.fromisoformat(binding["expires"])) > now:
         return
-    u.run("""UPDATE turns SET status='FAILED', error_code='VOICE_INTERRUPTED',
-            safe_result=CAST(:result AS jsonb), voice_metadata=voice_metadata || CAST(:meta AS jsonb)
-            WHERE id=:attempt AND status='RUNNING'""",
-          attempt=row["id"], result=canonical({"status":"VOICE_INTERRUPTED"}),
-          meta=canonical({"finished_at":now,"decision":None,"reason":"VOICE_INTERRUPTED"}))
-    u.run("UPDATE proposals SET voice_review=NULL WHERE id=:proposal", proposal=proposal["id"])
+    interrupt(u, proposal["id"], row["id"])
     proposal["voice_review"] = None
 
 

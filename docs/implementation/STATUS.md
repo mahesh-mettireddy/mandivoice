@@ -1,5 +1,9 @@
 # V1 candidate · recovered implementation baseline
 
+## S7 · A14/A15 unattended evidence recovery
+
+Parent 56ad0d0. D42/43/55, R25/26/44. After a disconnect, an unattended RUNNING capture could never meet terminal-only purge criteria. Added a bounded operator recovery pass with proposal-before-attempt locks, skipped busy rows and a matching-binding guard. It shares the owner reconciliation update and audits interruptions, never submits a decision. Elephant/Goldfish self-review and one PostgreSQL race case passed with synthetic audio, two concurrent proposals, an active lease, an expired held attempt, repeated cleanup, unchanged proposal, rollback and independent status recovery. Scoped mypy/Ruff passed. Storage, backup and live provider gates remain blocked.
+
 ## S6 M12 · A19 operational telemetry
 
 Parent 4b0f2d9. D57/58, R62, G11, D1. Framework probe returned /admin/stats instead of the mounted prefix. Both original metrics tests first failed with zero rows. Restored template-only routing and verified PG admin counts, newest-first paging, role denial and a simulated rate-limit → fallback success with usage and no canary (2 passed). Bounded per-request provider observations record sanitized codes only, duration and supplied token counts, separately from HTTP rows. Dashboard shows seven-day traffic and provider aggregates, latest observed market date and request correlation IDs. Reviewed existing committed Orders and recipient activity. Scoped mypy/Ruff, TypeScript and production build passed. This is self-review, not live Google or market evidence. Admin browser and independent G11 still pending.
