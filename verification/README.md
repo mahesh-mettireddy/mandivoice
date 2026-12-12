@@ -17,7 +17,7 @@ Independent, deterministic verification suite for MandiVoice Revision C1, residi
 | 3. Off-Script Mentor Challenge Suite | `verification/challenges/` | P0 | G01–G11 | C03–C15 | VERIFIED |
 | 4. Market-Data Integrity Checker | `verification/market/` | P1 | G03 | C08 | VERIFIED |
 | 5. Acceptance Evidence & Reporting | `verification/reporting/` | P1 | G01–G11 | B16, C15 | VERIFIED |
-| 6. Responsive UI & Accessibility Verification | `verification/responsive/` | P2 | G10 | C13, C15, Stitch UI/UX | NOT_STARTED |
+| 6. Responsive UI & Accessibility Verification | `verification/responsive/` | P2 | G10 | C13, C15, Stitch UI/UX | VERIFIED |
 
 ## Running the Toolkit
 

@@ -1,0 +1,14 @@
+{
+  "toolkit_note": "Standalone verification toolkit checks only; external C1 integration checks remain separate.",
+  "results": [
+    {
+      "module": "responsive",
+      "name": "Module 6 \u2014 Responsive UI & Accessibility Verification",
+      "gate": "G10",
+      "execution_status": "PASS",
+      "exit_code": 0,
+      "command": "python -m unittest discover -s verification/responsive -p test_*.py -v",
+      "implementation_status": "BUILT"
+    }
+  ]
+}

@@ -14,7 +14,7 @@
 </head>
 <body>
   <h1>MandiVoice Acceptance Evidence Report</h1>
-  <p><strong>Tested revision:</strong> <code>047880bc591ba3bd0f807f82afbb4bcfbf1d528d</code> |
+  <p><strong>Tested revision:</strong> <code>e85c51f74896acd150428eabcb9275dc163b98d5</code> |
      <strong>Branch:</strong> <code>test/verification-toolkit</code> |
      <strong>Overall C1 Acceptance:</strong> <code>NOT_RUN</code></p>
 
@@ -33,7 +33,7 @@
 <tr><td>challenges</td><td>BUILT</td><td>PASS</td><td>NOT_RUN</td></tr>
 <tr><td>market</td><td>BUILT</td><td>PASS</td><td>NOT_RUN</td></tr>
 <tr><td>reporting</td><td>BUILT</td><td>PASS</td><td>NOT_RUN</td></tr>
-<tr><td>responsive</td><td>PLANNED</td><td>NOT_RUN</td><td>NOT_RUN</td></tr></tbody></table>
+<tr><td>responsive</td><td>BUILT</td><td>PASS</td><td>NOT_RUN</td></tr></tbody></table>
 
   <h2>Gate Traceability (G01–G11)</h2>
   <table><thead><tr><th>Gate</th><th>Toolkit Modules</th><th>Standalone Status</th><th>C1 App Status</th></tr></thead><tbody><tr><td>G01</td><td>challenges, reporting</td><td>PASS</td><td>NOT_RUN</td></tr>
@@ -45,7 +45,7 @@
 <tr><td>G07</td><td>challenges, reporting</td><td>PASS</td><td>NOT_RUN</td></tr>
 <tr><td>G08</td><td>challenges, reporting</td><td>PASS</td><td>NOT_RUN</td></tr>
 <tr><td>G09</td><td>challenges, reporting</td><td>PASS</td><td>NOT_RUN</td></tr>
-<tr><td>G10</td><td>challenges, reporting, responsive</td><td>NOT_RUN</td><td>NOT_RUN</td></tr>
+<tr><td>G10</td><td>challenges, reporting, responsive</td><td>PASS</td><td>NOT_RUN</td></tr>
 <tr><td>G11</td><td>challenges, reporting</td><td>PASS</td><td>NOT_RUN</td></tr></tbody></table>
 
   <h2>Executed Commands</h2>
@@ -53,7 +53,8 @@
 <tr><td><code>python -m unittest discover -s verification/voice -p test_*.py -v</code></td><td>0</td></tr>
 <tr><td><code>python -m unittest discover -s verification/challenges -p test_*.py -v</code></td><td>0</td></tr>
 <tr><td><code>python -m unittest discover -s verification/market -p test_*.py -v</code></td><td>0</td></tr>
-<tr><td><code>python -m unittest discover -s verification/reporting -p test_*.py -v</code></td><td>0</td></tr></tbody></table>
+<tr><td><code>python -m unittest discover -s verification/reporting -p test_*.py -v</code></td><td>0</td></tr>
+<tr><td><code>python -m unittest discover -s verification/responsive -p test_*.py -v</code></td><td>0</td></tr></tbody></table>
 
   <h2>Known Limitations</h2>
   <ul><li>Standalone verification toolkit checks do NOT establish C1 application acceptance across G01-G11.</li>

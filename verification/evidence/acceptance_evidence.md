@@ -1,6 +1,6 @@
 # MandiVoice Acceptance Evidence Report
 
-- **Tested revision:** `047880bc591ba3bd0f807f82afbb4bcfbf1d528d`
+- **Tested revision:** `e85c51f74896acd150428eabcb9275dc163b98d5`
 - **Verification branch:** `test/verification-toolkit`
 - **Overall C1 Application Acceptance:** `NOT_RUN`
 
@@ -25,7 +25,7 @@
 | `challenges` | `BUILT` | `PASS` | `NOT_RUN` |
 | `market` | `BUILT` | `PASS` | `NOT_RUN` |
 | `reporting` | `BUILT` | `PASS` | `NOT_RUN` |
-| `responsive` | `PLANNED` | `NOT_RUN` | `NOT_RUN` |
+| `responsive` | `BUILT` | `PASS` | `NOT_RUN` |
 
 ## Gate Traceability (G01–G11)
 
@@ -40,7 +40,7 @@
 | `G07` | challenges, reporting | `PASS` | `NOT_RUN` |
 | `G08` | challenges, reporting | `PASS` | `NOT_RUN` |
 | `G09` | challenges, reporting | `PASS` | `NOT_RUN` |
-| `G10` | challenges, reporting, responsive | `NOT_RUN` | `NOT_RUN` |
+| `G10` | challenges, reporting, responsive | `PASS` | `NOT_RUN` |
 | `G11` | challenges, reporting | `PASS` | `NOT_RUN` |
 
 ## Known Limitations

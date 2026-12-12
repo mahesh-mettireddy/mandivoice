@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "tested_revision": "047880bc591ba3bd0f807f82afbb4bcfbf1d528d",
+  "tested_revision": "e85c51f74896acd150428eabcb9275dc163b98d5",
   "verification_branch": "test/verification-toolkit",
   "environment": {
     "python": "3.11.9",
@@ -26,6 +26,10 @@
     {
       "command": "python -m unittest discover -s verification/reporting -p test_*.py -v",
       "exit_code": 0
+    },
+    {
+      "command": "python -m unittest discover -s verification/responsive -p test_*.py -v",
+      "exit_code": 0
     }
   ],
   "overall_c1_application_acceptance": "NOT_RUN",
@@ -33,7 +37,7 @@
     "standalone_verification_toolkit": {
       "status": "PASS",
       "total": 6,
-      "passed": 5,
+      "passed": 6,
       "failed": 0
     },
     "production_allocator_comparison": {
@@ -182,10 +186,11 @@
         "C15",
         "Stitch_UI_UX"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "BUILT",
+      "standalone_test_status": "PASS",
       "external_integration_status": "NOT_RUN",
-      "module_status": "NOT_STARTED"
+      "external_note": "Live C1 browser verification remains NOT RUN until the integrated C1 frontend is available.",
+      "module_status": "VERIFIED"
     }
   },
   "gate_traceability": {
@@ -270,7 +275,7 @@
         "reporting",
         "responsive"
       ],
-      "standalone_toolkit_status": "NOT_RUN",
+      "standalone_toolkit_status": "PASS",
       "c1_application_status": "NOT_RUN"
     },
     "G11": {

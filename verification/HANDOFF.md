@@ -51,6 +51,14 @@
   - Deterministic JSON, HTML-escaped HTML, and Markdown report renderer (`render.py`).
 - **Command:** `python verification/run_all.py --module reporting`
 
+### Module 6 — Responsive UI & Accessibility Verification (`verification/responsive/`)
+- **Governing Clauses / Gate:** B12, C12, C13, C15, Stitch UI/UX, Gate 10.
+- **Capabilities:**
+  - Five viewport parameters (`360x800`, `390x844`, `768x1024`, `1024x768`, `1440x900`) explicitly scoped as test parameters (`viewports.json`).
+  - 21 structured UI & accessibility checks (`checklist.json`), Stitch WCAG 2.1 AA palette contrast verifier, browser execution & screenshot inventory validator (`validator.py`), and optional read-only smoke runner (`smoke_runner.py`).
+- **Command:** `python verification/run_all.py --module responsive`
+- **Codex Adapter Boundary:** Produce C1 Playwright results JSON matching `verification/responsive/README.md` and validate via `python -m verification.responsive.validator --results <browser_results.json>`.
+
 ## External Checks Still `NOT RUN`
 - Production C1 allocator comparison
 - Native-speaker multilingual review
