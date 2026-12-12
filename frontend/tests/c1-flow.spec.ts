@@ -1,7 +1,7 @@
 import {expect,test} from '@playwright/test'
 import {randomUUID} from 'node:crypto'
 
-test('register, publish produce, reload and sign out',async({page})=>{
+test('register, publish produce, extend and close through review',async({page})=>{
  await page.setViewportSize({width:390,height:844})
  await page.goto('/')
  await page.getByRole('button',{name:'Register',exact:true}).click()
@@ -38,6 +38,30 @@ test('register, publish produce, reload and sign out',async({page})=>{
  await page.getByRole('navigation').getByRole('button',{name:'Produce',exact:true}).click()
  await expect(page.getByText(/37 kg available/)).toBeVisible()
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+ const me=await (await page.request.get('/api/v1/me')).json()
+ const publicPath='/api/v1/marketplace/listings?seller_id='+me.user_id
+ const published=(await (await page.request.get(publicPath)).json()).items[0]
+ expect(published.remaining_qty_kg).toBe(37)
+ expect(published.ask_rate_paise_per_kg).toBe(2640)
+ await page.getByRole('button',{name:'Extend availability'}).click()
+ await page.getByLabel('Extend through').fill(new Date(Date.now()+5*86400000).toISOString().slice(0,10))
+ await page.getByRole('button',{name:'Review extension'}).click()
+ await expect(dialog).toBeVisible()
+ expect((await (await page.request.get(publicPath)).json()).items[0].version).toBe(published.version)
+ await dialog.getByRole('button',{name:'Approve reviewed terms'}).click()
+ await expect(page.getByTestId('action-outcome')).toHaveText('RENEWED')
+ const renewed=(await (await page.request.get(publicPath)).json()).items[0]
+ expect(renewed.id).toBe(published.id)
+ expect(renewed.remaining_qty_kg).toBe(37)
+ expect(renewed.ask_rate_paise_per_kg).toBe(2640)
+ expect(renewed.version).toBe(published.version+1)
+
+ await page.getByRole('button',{name:'Review closing listing'}).click()
+ await expect(dialog).toBeVisible()
+ expect((await (await page.request.get(publicPath)).json()).items).toHaveLength(1)
+ await dialog.getByRole('button',{name:'Approve reviewed terms'}).click()
+ await expect(page.getByTestId('action-outcome')).toHaveText('CLOSED')
+ expect((await (await page.request.get(publicPath)).json()).items).toHaveLength(0)
  await page.getByRole('navigation').getByRole('button',{name:'Profile',exact:true}).click()
  await page.getByRole('button',{name:'Sign out',exact:true}).click()
  await expect(page.getByRole('heading',{name:'Welcome back'})).toBeVisible()
