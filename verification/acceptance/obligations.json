@@ -1259,11 +1259,11 @@
       "expected_assertions": [
         "Core DB unavailable fails readiness & writes; optional provider missing keeps core ready; credentials excluded"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "B7_PENDING_AND_C1_UNAVAILABLE",
-      "evidence_ref": null
+      "c1_blocker": "C1_INFRA_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_ops_resilience_load.py"
     },
     {
       "obligation_id": "OBL_OPS_02",
@@ -1285,11 +1285,11 @@
       "expected_assertions": [
         "Committed agreements & ledger totals intact after dump/restore; repeat upgrade head is no-op"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "B7_PENDING_AND_C1_UNAVAILABLE",
-      "evidence_ref": null
+      "c1_blocker": "C1_INFRA_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_ops_resilience_load.py"
     },
     {
       "obligation_id": "OBL_OPS_03",
@@ -1312,11 +1312,11 @@
       "expected_assertions": [
         "Actual n samples recorded; p95 never inferred from median; zero data leak/oversell under bounded concurrency"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "B7_PENDING_AND_C1_UNAVAILABLE",
-      "evidence_ref": null
+      "c1_blocker": "C1_INFRA_AND_PG16_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_ops_resilience_load.py"
     },
     {
       "obligation_id": "OBL_MANUAL_GCP_PREFLIGHT",
@@ -1367,11 +1367,11 @@
       "expected_assertions": [
         "Owner verifies /health/live, /health/ready, immutable digest, real AGMARKNET & non-demo admin password post-deploy"
       ],
-      "implementation_status": "PLANNED",
+      "implementation_status": "BUILT",
       "standalone_test_status": "NOT_RUN",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "B7_PENDING_AND_NO_CLOUD_DEPLOY_AUTH",
-      "evidence_ref": null
+      "c1_blocker": "LIVE_CLOUD_DEPLOYMENT_NOT_EXECUTED",
+      "evidence_ref": "verification/acceptance/DEPLOYMENT_CHECKLIST.md"
     },
     {
       "obligation_id": "OBL_MANUAL_INDEPENDENT_EGM_AND_COUNCIL",
