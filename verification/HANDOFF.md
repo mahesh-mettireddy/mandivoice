@@ -27,6 +27,14 @@
 - **Command:** `python verification/run_all.py --module voice`
 - **Codex Adapter Boundary:** Export Wishu `ExtractionOutput` records to JSON and evaluate via `python -m verification.voice.evaluator --outputs <outputs.json>`.
 
+### Module 3 — Off-Script Mentor Challenge Suite (`verification/challenges/`)
+- **Governing Clauses / Gates:** C03, C06–C13, C15, Gates G01–G11.
+- **Capabilities:**
+  - 26 parameterized mentor challenge scenarios (`scenarios.json`) covering all 11 gates, dynamically backed by Module 1's procurement oracle and referencing Module 2's multilingual corpus.
+  - Strict scenario & parameter validator (`schema.py`), challenge card generator and C1 live-result validator (`evaluator.py`), and `MENTOR_GUIDE.md`.
+- **Command:** `python verification/run_all.py --module challenges`
+- **Codex Adapter Boundary:** Export live C1 scenario execution logs/results to JSON and validate via `python -m verification.challenges.evaluator --results <results.json>`.
+
 ## External Checks Still `NOT RUN`
 - Production C1 allocator comparison
 - Native-speaker multilingual review

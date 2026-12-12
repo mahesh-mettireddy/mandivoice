@@ -4,21 +4,23 @@
   "baseline_main_sha": "64d387ed8b92116ce3fd2c3b07bd819183c66bf4",
   "original_round2_sha": "671cd4a123ef3f00619b7c7c76f0f1a387a3fd93",
   "source_handoff_manifest_sha256_verified": true,
-  "current_module": "voice",
+  "current_module": "challenges",
   "current_module_status": "VERIFIED",
-  "completed_modules": ["oracle", "voice"],
-  "remaining_modules": ["challenges", "market", "reporting", "responsive"],
-  "latest_completed_slice": "Module 2 — Multilingual Extraction Verification (42 synthetic fixtures, strict NFC schema validator, evaluator, negative tests, fluent-review checklist)",
+  "completed_modules": ["oracle", "voice", "challenges"],
+  "remaining_modules": ["market", "reporting", "responsive"],
+  "latest_completed_slice": "Module 3 — Off-Script Mentor Challenge Suite (26 parameterized scenarios covering G01-G11, dynamic Module 1 oracle binding, Module 2 cross-refs, schema & result validator)",
   "actual_test_commands": [
     "python -m unittest discover -s verification/oracle -p \"test_*.py\" -v",
     "python -m unittest discover -s verification/voice -p \"test_*.py\" -v",
+    "python -m unittest discover -s verification/challenges -p \"test_*.py\" -v",
     "python verification/run_all.py --json"
   ],
   "actual_test_results": {
     "oracle_unittest": "PASS (15 tests, 0 failures)",
-    "voice_unittest": "PASS (9 tests, 0 failures, 42 synthetic fixtures)"
+    "voice_unittest": "PASS (9 tests, 0 failures, 42 synthetic fixtures)",
+    "challenges_unittest": "PASS (6 tests, 0 failures, 26 parameterized scenarios covering G01-G11)"
   },
-  "last_verified_remote_checkpoint": "3f2f8b95dff94e0916feb0823655b2e502f7157a",
+  "last_verified_remote_checkpoint": "ba8951468be529c38be94e5916cd8c4ad1c8f815",
   "external_checks_status": {
     "production_allocator_comparison": "NOT_RUN",
     "native_speaker_review": "NOT_RUN",
@@ -30,6 +32,6 @@
     "independent_ai_council": "NOT_RUN"
   },
   "outstanding_blockers": [],
-  "frozen_contract_references": ["C03", "C08", "C09", "B16", "C15", "G02", "G05"],
-  "exact_next_action": "Commit and push Module 2 to origin/test/verification-toolkit, verify remote SHA, then begin Module 3 (Off-Script Mentor Challenge Suite)."
+  "frozen_contract_references": ["C03", "C06", "C07", "C08", "C09", "C10", "C11", "C13", "C15", "G01-G11"],
+  "exact_next_action": "Commit and push Module 3 to origin/test/verification-toolkit, verify remote SHA, then begin Module 4 (Market-Data Integrity Checker)."
 }
