@@ -35,6 +35,14 @@
 - **Command:** `python verification/run_all.py --module challenges`
 - **Codex Adapter Boundary:** Export live C1 scenario execution logs/results to JSON and validate via `python -m verification.challenges.evaluator --results <results.json>`.
 
+### Module 4 — Market-Data Integrity Checker (`verification/market/`)
+- **Governing Clause / Gate:** C08, Gate 03.
+- **Capabilities:**
+  - Read-only snapshot & manifest loader (`reader.py`), verifying SHA-256 and declared row counts.
+  - Strict schema, provenance, freshness (`<=3d` recent, `<=30d` historical, `>30d` stale), exact `Decimal` unit conversion, duplicate detection, anomaly reporting, and C08 comparable-evidence aggregation (`validator.py`).
+  - Audited `data/snapshots/mandi-2026-11-29.jsonl.gz` (5,704 rows): SHA-256 & row count verified, 0 duplicates, 4 upstream `0.01` INR/quintal Patti APMC anomalies flagged.
+- **Command:** `python verification/run_all.py --module market`
+
 ## External Checks Still `NOT RUN`
 - Production C1 allocator comparison
 - Native-speaker multilingual review

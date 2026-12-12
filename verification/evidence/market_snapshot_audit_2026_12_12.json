@@ -1,0 +1,157 @@
+{
+  "snapshot_file": "mandi-2026-11-29.jsonl.gz",
+  "reference_date": "2026-12-12",
+  "schema_validity": {
+    "total_rows": 5704,
+    "valid_rows": 5704,
+    "invalid_rows": 0,
+    "invalid_samples": [],
+    "distinct_commodities": {
+      "Tomato": 236,
+      "Onion": 213,
+      "Potato": 202,
+      "Green Chilli": 202,
+      "Bitter gourd": 195,
+      "Brinjal": 193,
+      "Bhindi(Ladies Finger)": 186,
+      "Bottle gourd": 186,
+      "Banana": 187,
+      "Banana - Green": 166,
+      "Cabbage": 172,
+      "Pumpkin": 167,
+      "Raddish": 164,
+      "Cauliflower": 158,
+      "Cluster beans": 157,
+      "Coriander(Leaves)": 156,
+      "Coconut": 155,
+      "Carrot": 153,
+      "Mint(Pudina)": 145,
+      "Drumstick": 144,
+      "Ginger(Green)": 144,
+      "Beetroot": 143,
+      "Lemon": 139,
+      "Papaya": 138,
+      "Paddy(Common)": 166,
+      "Beans": 120,
+      "Cucumbar(Kheera)": 108,
+      "Guava": 105,
+      "Garlic": 90,
+      "Mango(Raw-Ripe)": 90,
+      "Sweet Potato": 76,
+      "Capsicum": 75,
+      "Wheat": 80,
+      "Groundnut": 59,
+      "Maize": 76,
+      "Green Peas": 42,
+      "Pomegranate": 32,
+      "Cotton": 42,
+      "Apple": 32,
+      "Orange": 30,
+      "Grapes": 26,
+      "Soyabean": 29,
+      "Water Melon": 24,
+      "Bajra(Pearl Millet/Cumbu)": 25,
+      "Mustard": 14,
+      "Bengal Gram(Gram)(Whole)": 15,
+      "Spinach": 12,
+      "Tamarind Fruit": 20,
+      "Pineapple": 18,
+      "Sweet Corn": 42,
+      "Amaranthus": 155
+    },
+    "observed_date_min": "2026-11-29",
+    "observed_date_max": "2026-11-29"
+  },
+  "source_provenance": {
+    "manifest_present": true,
+    "sha256_actual": "aa0be1236e17c54729648e52716088acb429411551e4fec34b50187f21626cfe",
+    "sha256_verified": true,
+    "row_count_verified": true,
+    "source": "Agmarknet (data.gov.in) via api.dharun.dev",
+    "licence": "Government Open Data License - India",
+    "source_version": "291b3d306625",
+    "retrieved_at": "2026-11-29T18:06:57.000Z",
+    "manifest_provenance_complete": true,
+    "independently_authenticated": false,
+    "notes": [
+      "Structural validity and declared source labels do not independently authenticate upstream origin."
+    ]
+  },
+  "data_freshness": {
+    "recent_policy_days": 3,
+    "historical_policy_days": 30,
+    "counts": {
+      "RECENT": 0,
+      "HISTORICAL": 5704,
+      "STALE": 0,
+      "FUTURE_DATED": 0,
+      "MISSING_DATE": 0
+    }
+  },
+  "duplicates": {
+    "distinct_keys": 5704,
+    "exact_duplicate_groups": 0,
+    "conflicting_duplicate_groups": 0,
+    "duplicate_extra_rows": 0
+  },
+  "range_anomalies": [
+    {
+      "row_index": 43,
+      "reason": "rounds_to_zero_paise_per_kg",
+      "min": "0.01",
+      "modal": "0.01",
+      "max": "0.01",
+      "market": "Patti APMC",
+      "date": "2026-11-29"
+    },
+    {
+      "row_index": 275,
+      "reason": "rounds_to_zero_paise_per_kg",
+      "min": "0.01",
+      "modal": "0.01",
+      "max": "0.01",
+      "market": "Patti APMC",
+      "date": "2026-11-29"
+    },
+    {
+      "row_index": 479,
+      "reason": "rounds_to_zero_paise_per_kg",
+      "min": "0.01",
+      "modal": "0.01",
+      "max": "0.01",
+      "market": "Patti APMC",
+      "date": "2026-11-29"
+    },
+    {
+      "row_index": 675,
+      "reason": "rounds_to_zero_paise_per_kg",
+      "min": "0.01",
+      "modal": "0.01",
+      "max": "0.01",
+      "market": "Patti APMC",
+      "date": "2026-11-29"
+    }
+  ],
+  "missing_metadata_counts": {
+    "commodity": 0,
+    "variety": 0,
+    "grade": 0,
+    "state": 0,
+    "district": 0,
+    "market": 0,
+    "date": 0,
+    "unit": 5704,
+    "source_row_field": 5704,
+    "retrieved_at_row_field": 5704
+  },
+  "unit_conversion_checks": {
+    "default_unit": "INR_PER_QUINTAL",
+    "converted_samples": 5704,
+    "conversion_failures": 0
+  },
+  "limitations": [
+    "Offline snapshot audit only; live AGMARKNET/api.dharun.dev network calls were NOT executed.",
+    "AGMARKNET observations are wholesale mandi prices (INR/quintal), never retail or farmgate prices.",
+    "Individual JSONL rows omit an explicit 'unit' field; assumed INR_PER_QUINTAL per AGMARKNET convention."
+  ]
+}

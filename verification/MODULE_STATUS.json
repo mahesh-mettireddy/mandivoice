@@ -46,10 +46,11 @@
       "priority": "P1",
       "gates": ["G03"],
       "clauses": ["C08"],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "BUILT",
+      "standalone_test_status": "PASS",
       "external_integration_status": "NOT_RUN",
-      "module_status": "NOT_STARTED"
+      "external_note": "Live AGMARKNET/api.dharun.dev network fetch and C1 M04 provider evaluation remain NOT RUN.",
+      "module_status": "VERIFIED"
     },
     "reporting": {
       "module_id": "M5_REPORTING",
