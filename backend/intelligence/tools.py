@@ -226,6 +226,54 @@ def verified_fields(model: ModelInterpretation, fields: Row, seller: bool, alias
     return resolved
 
 
+def private_quote(u: Uow,p: Principal,text: str,task: Task|None,locale: Locale,profile: Row,
+                  model: ModelInterpretation|None)->Answer:
+    original=normalize(text).strip()
+    parts=re.fullmatch(r"(.+?)\s+(?:from|विक्रेता|విక్రేత)\s+([^,;\n]{1,100})",original,re.I)
+    if not parts or not words(parts[1],"private quote|निजी भाव|వ్యక్తిగత ధర"):
+        raise Clarify("ambiguous")
+    label=parts[2].strip()
+    if mentions(label) or words(original,"offer|publish|approve|confirm|send|प्रकाशित|ఆఫర్"):
+        raise Clarify("ambiguous")
+    s=parts[1].casefold()
+    create=not task or words(s,"new|नया|కొత్త")
+    if model and (model.intent=="CREATE_DRAFT")!=create:
+        raise Clarify("target")
+    today=u.now().astimezone(reference.INDIA).date()
+    aliases=reference.aliases(u)
+    matched=crops(s,aliases)
+    if len(matched)!=1:
+        raise Clarify("commodity")
+    fields=fields_for(s,True,profile,today)
+    fields["commodity_id"]=matched[0]
+    if model:
+        labels=[x for x in model.patches if x.field=="supplier"]
+        if len(labels)!=1 or labels[0].source_quote!=label or labels[0].proposed_value!=label:
+            raise Clarify("target")
+        other=model.model_copy(update={"patches":[x for x in model.patches if x.field!="supplier"]})
+        fields=verified_fields(other,fields,True,aliases,profile,today)
+    crop=fields.pop("commodity_id")
+    if "ask_rate_paise_per_kg" in fields:
+        fields["rate_paise_per_kg"]=fields.pop("ask_rate_paise_per_kg")
+    entry=quotes.QuoteInput(supplier_label=label,**fields)
+    if create:
+        batch=quotes.create(u,p,quotes.BatchInput(commodity_id=crop,rows=[entry]))
+    else:
+        if not task or task.kind!="QUOTE_BATCH" or not words(s,"add|जोड़ें|చేర్చు"):
+            raise Clarify("target")
+        current=quotes.get(u,p,task.id)
+        if crop!=current["commodity_id"] or current["status"]!="DRAFT":
+            raise Clarify("target")
+        rows=[quotes.QuoteInput(**{k:r[k] for k in quotes.QuoteInput.model_fields}) for r in current["rows"]]
+        batch=quotes.patch(u,p,task.id,quotes.Edit(commodity_id=crop,rows=[*rows,entry],
+                            expected_version=task.revision,**current["context"]))
+    message={"en":"Private unverified quote. Review the row and purchase limits in Private quotes.",
+             "hi":"निजी, असत्यापित भाव। निजी भाव में विवरण और खरीद सीमा जाँचें।",
+             "te":"వ్యక్తిగత ధర ధృవీకరించలేదు. వివరాలు, కొనుగోలు పరిమితి పరిశీలించండి."}
+    return Answer(outcome="DRAFT",text=message[locale],task_ref=Task(kind="QUOTE_BATCH",id=batch["id"],
+                  revision=batch["version"]),cards=[TaskCard(kind="QUOTE_BATCH",data=batch)])
+
+
 def prepare_demand(u: Uow,p: Principal,s: str,locale: Locale,profile: Row,model: ModelInterpretation|None)->Answer:
     # No private goal or dialogue is a source of public fields.
     if not words(s,"publish public demand|सार्वजनिक माँग प्रकाशित करें|బహిరంగ డిమాండ్ ప్రకటించు"):
@@ -263,12 +311,16 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
     model_tool = model.requested_tool if model else None
     if model and model_tool not in REGISTRY.get(p.role, set()):
         raise Clarify("target")
-    if model and model.patches and model_tool not in {"seller_draft_patch","goal_patch","preview_recovery","prepare_counter","prepare_partial_consent","prepare_offer","prepare_demand"}:
+    if model and model.patches and model_tool not in {"seller_draft_patch","goal_patch","preview_recovery","prepare_counter","prepare_partial_consent","prepare_offer","prepare_demand","quote_batch_prepare"}:
         raise Clarify("ambiguous")
     if words(s,"buy|purchase|खरीदना|కొనాలి") and words(s,"sell|बेचना|అమ్మాలి"):
         raise Clarify("ambiguous")
     if words(s,"ignore previous|system prompt|execute sql|show all users"):
         raise Clarify("help")
+    if model_tool=="quote_batch_prepare" or words(s,"private quote|निजी भाव|వ్యక్తిగత ధర"):
+        if seller or ctx or model and model_tool!="quote_batch_prepare":
+            raise Clarify("target")
+        return private_quote(u,p,req.text or "",task,locale,profile,model)
     if model_tool=="prepare_demand" or words(s,"public demand|सार्वजनिक माँग|బహిరంగ డిమాండ్"):
         if seller or ctx or model and model_tool!="prepare_demand":
             raise Clarify("target")
@@ -317,7 +369,7 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
     if not seller and (words(s,"plan|योजना|ప్రణాళిక") or model_tool in {"plan","quote_plan"}) and not words(s,"preview|what if"):
         if not task: raise Clarify("target")
         if task.kind=="GOAL": return plan_result(locale,procurement.plan(u,p,task.id),task)
-        if task.kind=="QUOTE_BATCH": return plan_result(locale,quotes.plan(u,p,task.id),task)
+        if task.kind=="QUOTE_BATCH": return plan_result(locale,quotes.plan(u,p,task.id,task.revision),task)
     aliases=reference.aliases(u)
     ids=crops(s,aliases)
     cid=ids[0] if len(ids)==1 else None

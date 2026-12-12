@@ -30,6 +30,6 @@ Role and target are independent guards. Model input uses ModelRequest and return
 | Buyer | prepare_offer | selected listing and goal, GoalOffer | linked → REVIEW, prior consent linkage pending |
 | Buyer | prepare_withdraw | selected offer, Existing | review → REVIEW |
 | Buyer | quote_plan | current quote batch | quotes.plan → PLAN |
-| Buyer | quote_batch_prepare | new quote batch | pending A11 |
+| Buyer | quote_batch_prepare | explicit private crop, supplier and quoted terms | create or append to draft → QUOTE_BATCH |
 | Buyer | prepare_demand | explicit public terms and expiry | demand.publish → REVIEW |
 | Buyer | compare_expenses | private cost inputs | pending A12 |

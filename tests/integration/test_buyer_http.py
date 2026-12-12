@@ -226,3 +226,44 @@ def test_public_demand_wishu_requires_own_review_and_public_fields(monkeypatch):
     call(buyer,url,{"expected_revision":2},status=409)
     close=call(buyer,url,{"expected_revision":1})
     assert decide(buyer,close)["status"]=="CLOSED"
+
+
+def test_quote_wishu_unknowns_revision_confirmation_and_discard(monkeypatch):
+    from adapters import wishu_http
+    monkeypatch.setenv("APP_ENV","local")
+    monkeypatch.setenv("COOKIE_SECURE","0")
+    monkeypatch.setattr(wishu_http.gateway,"models",())
+    buyer,_=account("BUYER")
+    other,_=account("BUYER")
+    def say(text):
+        return call(buyer,"/wishu/turn",{"client_turn_id":str(uuid4()),"modality":"TEXT","text":text})
+    first=say("Private quote Tomato 28 kg at ₹23.08 per kg from Green Valley")
+    assert first["cards"][0]["kind"]=="QUOTE_BATCH"
+    batch=first["cards"][0]["data"]
+    assert batch["allow_multiple"] is None and batch["budget_mode"]=="UNKNOWN"
+    item=batch["rows"][0]
+    assert item["divisible"] is None and item["rate_paise_per_kg"]==2308
+    path="/buyer/quotes/"+batch["id"]
+    call(buyer,path+"/confirm",{"expected_version":1,"row_ids":[item["id"]]},status=422)
+    second=say("Add private quote Tomato 31 kg at ₹25 per kg whole lot from Orchard")
+    updated=second["cards"][0]["data"]
+    assert len(updated["rows"])==2 and updated["rows"][1]["divisible"] is False
+    assert updated["rows"][0]["divisible"] is None
+    assert say("offer 31 kg at ₹25 per kg")["outcome"]=="CLARIFICATION"
+    rows=[{k:r[k] for k in ("supplier_label","divisible","qty_kg","rate_paise_per_kg")} for r in updated["rows"]]
+    rows[0]["divisible"]=True
+    data={"commodity_id":batch["commodity_id"],"qty_kg":40,"rows":rows,"allow_multiple":True,"budget_mode":"UNLIMITED"}
+    changed=call(buyer,path,{**data,"expected_version":2},edit=True)
+    for version,row in enumerate(changed["rows"],start=3):
+        confirmed=call(buyer,path+"/confirm",{"expected_version":version,"row_ids":[row["id"]]})
+    assert all(r["confirmed"] for r in confirmed["rows"])
+    call(buyer,path+"/plan?expected_version=4",{},status=409)
+    plan=say("quote plan")["cards"][0]["data"]
+    assert plan["version"]==5 and plan["batch_id"]==batch["id"] and plan["qty_kg"]==28
+    assert plan["total_paise"]==64624 and plan["shortage_kg"]==12
+    assert plan["considered"][1]["reason"]=="FIXED_PACK"
+    call(other,path+"/discard",{"expected_version":5},status=404)
+    call(buyer,path+"/discard",{"expected_version":4},status=409)
+    assert call(buyer,path+"/discard",{"expected_version":5})["status"]=="DISCARDED"
+    call(buyer,path,status=404)
+    assert call(buyer,"/wishu/tasks")["active_task"] is None

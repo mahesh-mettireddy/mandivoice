@@ -1,5 +1,9 @@
 # V1 candidate · recovered implementation baseline
 
+## S6 M08 · private quotes on a41ffff47e812baaa7ffd3fcd03f400bd0744954
+
+Remote M06 confirmed. A11 D34–37 R36 R37, G06 partial. Tested feature/v1-m08-quote-review changes against disposable PG16. Wishu creates private quote rows and appends explicitly to drafts. Paste, manual edit, confirmation and discard remain private. Terms preserve unknown values. The existing cumulative confirmation rule remains, with explicit row and batch terms and full invalidation on edit. Plan is bound to batch and version. Reviewed role, cross-batch identity, stale version, fixed packs and no listing conversion. Two quote HTTP cases in test_buyer_http passed plus scoped Ruff F/E9, mypy and npm build. Playwright c1-support private quote passed with pasted unknowns, edits, exact ₹715.48 total, invalidation and discard. Logs /workspace/assessment/m01/r2-quote*.log. Live provider and full G06 bindings pending. Next M09.
+
 ## S6 M06 · public demand on f3fb26fc81bda618dcbb3e71e495ef4ad9a4ccca
 
 Verified remote base and tested feature/v1-m06-public-demand working tree. A10 D28–30, G06 partial. Explicit Wishu public fields and expiry go through demand.publish and human review. No active goal projection. Added native UI, crop and variety controls, separate public browse and seller matching, pagination and owner closure. Reviewed role confusion, accidental publication, missing fields, stale versions, unknown supplier terms and private data exposure. PG16 mv_r2_evidence pytest test_buyer_http.py -k demand passed two and targeted seller guard recheck passed. Scoped mypy, Ruff F/E9 and npm build passed. Chromium c1-support verified unpublished until approval, publication and closure. Private logs /workspace/assessment/m01/r2-demand*.log. Outstanding live interpretation, larger filter and acceptance binding checks. Next M08.

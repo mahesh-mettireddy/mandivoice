@@ -137,8 +137,19 @@ def confirm(
 
 
 @router.post("/buyer/quotes/{id}/plan")
-def plan_quote(id: UUID, p: Principal = Depends(principal), u: Uow = Depends(snapshot)) -> procurement.Row:
-    return quotes.plan(u, p, id)
+def plan_quote(id: UUID, expected_version: int | None = Query(None, ge=1),
+               p: Principal = Depends(principal), u: Uow = Depends(snapshot)) -> procurement.Row:
+    return quotes.plan(u, p, id, expected_version)
+
+
+class DiscardQuote(Body):
+    expected_version: Revision
+
+
+@router.post("/buyer/quotes/{id}/discard")
+def discard_quote(id: UUID, data: DiscardQuote, p: Principal = Depends(principal),
+                  u: Uow = Depends(database)) -> procurement.Row:
+    return quotes.discard(u,p,id,data.expected_version)
 
 
 @router.post("/comparisons/{kind}")

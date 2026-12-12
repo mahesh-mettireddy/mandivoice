@@ -90,7 +90,6 @@ ROLE_TOOLS = {
 # Exclude pending tools from both provider prompts and execution.
 PENDING_TOOLS = frozenset({
     "compare_offer", "compare_expenses", "prepare_replace", "prepare_renew",
-    "quote_batch_prepare",
 })
 REGISTRY = {role: tools - PENDING_TOOLS for role, tools in ROLE_TOOLS.items()}
 

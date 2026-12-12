@@ -1,7 +1,7 @@
 import {useT} from '../i18n'
-import {Rupees,paise,rupeeInput} from '../components/Rupees'
+import {Rupees,paise} from '../components/Rupees'
 import {useState,type FormEvent} from 'react'
-import {request,useAction,useCreate,useQuery,type Page} from '../api'
+import {request,useAction,useQuery,type Page} from '../api'
 import {ErrorBox,kg,money,date,Loading} from '../components/ui'
 import type {Me} from '../auth/types'
 import {Catalogue} from './Market'
@@ -93,59 +93,5 @@ export function Demand({me,epoch,review}:{me:Me;epoch:number;review:(r:Review)=>
   </article>)}
   <div className="row">{cursors.length>0&&<button onClick={()=>paginate(cursors.slice(0,-1))}>{t('Back','पीछे','వెనుకకు')}</button>}
   {list.data?.next_cursor&&<button onClick={()=>paginate([...cursors,list.data!.next_cursor!])}>{t('Next','आगे','తదుపరి')}</button>}</div>
- </section>
-}
-type Quote = {supplier_label:string;qty_kg:number|null;price:string;divisible:boolean}
-const emptyQuote:Quote={supplier_label:'',qty_kg:null,price:'',divisible:false}
-
-export function Quotes({epoch}:{epoch:number}){
- const list=useQuery<Page<Data>>('/buyer/quotes',epoch),create=useCreate(),task=useAction()
- const [editing,setEditing]=useState<Data>(),[show,setShow]=useState(false),[crop,setCrop]=useState('')
- const [rows,setRows]=useState<Quote[]>([{...emptyQuote}]),[mode,setMode]=useState('UNKNOWN')
- const [plan,setPlan]=useState<Data>()
- function open(row?:Data){
-  setEditing(row);setCrop(row?.commodity_id??'');setMode(row?.budget_mode??'UNKNOWN')
-  setRows(row?.rows?.map((x:Data)=>({supplier_label:x.supplier_label,qty_kg:x.qty_kg,
-    price:rupeeInput(x.rate_paise_per_kg),divisible:x.divisible}))??[{...emptyQuote}])
-  setPlan(undefined);setShow(true)
- }
- function submit(e:FormEvent<HTMLFormElement>){
-  e.preventDefault()
-  const f=new FormData(e.currentTarget),q=String(f.get('goal')||'')
-  const input={commodity_id:crop,qty_kg:q?Number(q):null,budget_mode:mode,
-   budget_paise:mode==='CAPPED'?paise(String(f.get('cap')),'total'):null,allow_multiple:f.get('multiple')==='on',
-   rows:rows.map(({price,...row})=>({...row,rate_paise_per_kg:price?paise(price,'rate'):null}))}
-  void task.run(async()=>{
-   if(editing)await request('/buyer/quotes/'+editing.id,{...input,expected_version:editing.version},{method:'PATCH'})
-   else await create('/buyer/quotes',input)
-   setShow(false);list.refresh()
-  })
- }
- function editRow(i:number,change:Partial<Quote>){setRows(rows.map((row,j)=>i===j?{...row,...change}:row))}
- return <section className="stack"><div className="spread"><h2>Private quotes</h2><button className="primary" onClick={()=>show?setShow(false):open()}>{show?'Cancel':'Add quotes'}</button></div>
-  {show&&<form className="card" key={editing?.id??'new'} onSubmit={submit}><Catalogue value={crop} select={setCrop}/>
-   <label>Target quantity in kg<input name="goal" type="number" min={1} max={1000000} step={1} defaultValue={editing?.qty_kg}/></label>
-   <label>Budget<select value={mode} onChange={e=>setMode(e.target.value)}><option value="UNKNOWN">Undecided</option><option value="CAPPED">Set maximum</option><option value="UNLIMITED">No maximum</option></select></label>
-   {mode==='CAPPED'&&<label>Maximum budget (₹ total)<Rupees kind="total" name="cap" required defaultValue={rupeeInput(editing?.budget_paise)}/></label>}
-   <label className="check"><input name="multiple" type="checkbox" defaultChecked={editing?.allow_multiple}/>Combine quotes</label>
-   {rows.map((row,i)=><fieldset className="card" key={i}><legend>Quote {i+1}</legend>
-    <label>Supplier label<input required maxLength={100} value={row.supplier_label} onChange={e=>editRow(i,{supplier_label:e.target.value})}/></label>
-    <label>Quantity in kg<input type="number" min={1} max={1000000} step={1} value={row.qty_kg??''} onChange={e=>editRow(i,{qty_kg:e.target.value?Number(e.target.value):null})}/></label>
-    <label>Price (₹/kg)<Rupees kind="rate" value={row.price} onChange={e=>editRow(i,{price:e.target.value})}/></label>
-    <label className="check"><input type="checkbox" checked={row.divisible} onChange={e=>editRow(i,{divisible:e.target.checked})}/>Partial quantities allowed</label>
-    {rows.length>1&&<button type="button" onClick={()=>setRows(rows.filter((_,j)=>i!==j))}>Remove quote</button>}</fieldset>)}
-   <div className="row"><button type="button" disabled={rows.length>=100} onClick={()=>setRows([...rows,{...emptyQuote}])}>Add another quote</button>
-   <button className="primary" disabled={task.busy}>Save privately</button></div></form>}
-  <ErrorBox error={task.error||list.error} retry={list.error?list.refresh:undefined}/>
-  {plan&&<article className="card"><h3>Quote plan</h3><p>{kg(plan.qty_kg)} · {money(plan.total_paise)} · remaining {kg(plan.shortage_kg)}</p>
-    {plan.selected?.map((row:Data)=><p key={row.quote_id}>{row.supplier_label} · {kg(row.qty_kg)} · {money(row.total_paise)}</p>)}</article>}
-  {list.data?.items.length===0&&<p>You have no private quotes yet.</p>}
-  {list.data?.items.map(batch=><article className="card" key={batch.id}><div className="spread"><h3>{batch.commodity}</h3><small>{batch.status}</small></div>
-   {batch.rows?.map((row:Data)=><div className="spread" key={row.id}><span>{row.supplier_label}</span><span>{kg(row.qty_kg)} · {money(row.rate_paise_per_kg)} / kg</span>
-    {row.confirmed?<small>Confirmed</small>:<button disabled={task.busy||!row.qty_kg||!row.rate_paise_per_kg} onClick={()=>void task.run(async()=>{
-      await request('/buyer/quotes/'+batch.id+'/confirm',{row_ids:[row.id],expected_version:batch.version});list.refresh()
-    })}>Confirm shown terms</button>}</div>)}
-   <div className="row"><button onClick={()=>open(batch)}>Edit quotes</button><button disabled={task.busy} onClick={()=>void task.run(async()=>setPlan(await request('/buyer/quotes/'+batch.id+'/plan',{})))}>Calculate plan</button></div>
-  </article>)}
  </section>
 }

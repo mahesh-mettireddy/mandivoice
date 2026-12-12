@@ -13,7 +13,8 @@ import {Market,Produce,ProduceSummary} from '../features/Market'
 import {Offers,SupplySearch} from '../features/Offers'
 import {ReviewDialog,type Review,type Data,Fields} from '../features/Review'
 import {Goals,type OpenReview} from '../features/Goals'
-import {Compare,Admin,Quotes,Demand} from '../features/Support'
+import {Quotes} from '../features/Quotes'
+import {Compare,Admin,Demand} from '../features/Support'
 
 type Navigate=(screen:string)=>void
 function Activity({go,epoch,orders=false}:{go:Navigate;epoch:number;orders?:boolean}){

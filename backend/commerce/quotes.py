@@ -156,8 +156,18 @@ def confirm(u: Uow, p: Principal, bid: UUID, f: Confirm) -> Row:
     return get(u, p, bid)
 
 
-def plan(u: Uow, p: Principal, bid: UUID) -> Row:
+def discard(u: Uow, p: Principal, bid: UUID, expected_version: int) -> Row:
+    current = _batch(u, p, bid, lock=True)
+    require(current["version"] == expected_version, "STALE", 409)
+    return checked(u.one(
+        """UPDATE quote_batches SET status='DISCARDED',version=version+1
+           WHERE id=:id AND buyer_id=:actor RETURNING id,version,status""", id=bid, actor=p.user_id,
+    ))
+
+
+def plan(u: Uow, p: Principal, bid: UUID, expected_version: int | None = None) -> Row:
     b = get(u, p, bid)
+    require(expected_version in (None, b["version"]), "STALE", 409)
     require(
         b["status"] == "CONFIRMED"
         and b["budget_mode"] != "UNKNOWN"
@@ -182,10 +192,11 @@ def plan(u: Uow, p: Principal, bid: UUID) -> Row:
             "supplier_label": row["supplier_label"],
             "stock_kg": row["qty_kg"],
             "rate_paise_per_kg": row["rate_paise_per_kg"],
+            "divisible": row["divisible"],
             "eligibility": state,
             "reason": reason,
         }
     result = allocate(b["qty_kg"], b["budget_paise"], b["allow_multiple"], lots)
     result["selected"] = [{**considered[leg["quote_id"]], **leg} for leg in result["selected"]]
     result["limitations"].append("PRIVATE_UNVERIFIED")
-    return {**result, "inventory_kind": "QUOTE", "considered": list(considered.values())}
+    return {**result, "batch_id": bid, "version": b["version"], "inventory_kind": "QUOTE", "considered": list(considered.values())}
