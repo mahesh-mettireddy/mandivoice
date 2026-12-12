@@ -110,3 +110,39 @@ test('history renders a read-only snapshot and resumes a current task',async({pa
  await panel.getByText('Current task',{exact:true}).click()
  await expect(panel.getByRole('article',{name:'Produce draft'})).toContainText('73 kg')
 })
+
+test('partial consent preserves the selected lot but requires a separate offer review',async({page,browser,baseURL})=>{
+ await page.setViewportSize({width:1440,height:900})
+ const supplier=await browser.newPage({baseURL,viewport:{width:1440,height:900}})
+ try{
+  await register(supplier,baseURL!,'SELLER')
+  const sell=supplier.getByRole('region',{name:'Wishu'})
+  await send(supplier,sell,'Sell Tomato 39 kg at ₹23.45 per kg ready '+day(1)+' available through '+day(4)+' buyer pickup my locality divisible','DRAFT')
+  await send(supplier,sell,'publish','APPROVAL_REQUIRED')
+  await sell.getByRole('button',{name:'Review details'}).click()
+  await supplier.getByRole('button',{name:'Approve reviewed terms'}).click()
+  await expect(supplier.getByTestId('action-outcome')).toContainText('PUBLISHED')
+  await register(page,baseURL!,'BUYER')
+  const panel=page.getByRole('region',{name:'Wishu'})
+  await send(page,panel,'Buy Tomato 59 kg budget ₹2000 needed by '+day(3)+' buyer pickup any grade any location multiple sellers','DRAFT')
+  await send(page,panel,'activate goal any supplier','DRAFT')
+  await page.getByRole('navigation',{name:'Workspace'}).getByRole('button',{name:'Find produce'}).click()
+  const listing=(await (await supplier.request.get("/api/v1/seller/listings")).json()).items[0]
+  const lot=page.getByTestId("listing-"+listing.id)
+  await expect(lot).toContainText("39 kg · ₹23.45")
+  await lot.getByRole('button',{name:'Ask Wishu'}).click()
+  const terms=' 39 kg at ₹23.45 per kg pickup '+day(2)
+  for(const [request,action] of [['partial consent','PARTIAL_CONSENT'],['offer','SUBMIT_OFFER']]){
+   const answer=await send(page,panel,request+terms,'APPROVAL_REQUIRED')
+   expect(answer.cards[0].data.action).toBe(action)
+   await panel.getByRole('button',{name:'Review details'}).click()
+   const dialog=page.getByRole('dialog')
+   await expect(dialog).toContainText('₹914.55')
+   expect((await (await supplier.request.get('/api/v1/offers')).json()).items).toHaveLength(0)
+   await dialog.getByRole('button',{name:action==='PARTIAL_CONSENT'?'Allow independent offer':'Approve reviewed terms',exact:true}).click()
+   await expect(dialog).toHaveCount(0)
+   if(action==='PARTIAL_CONSENT')await expect(page.getByTestId('action-outcome')).toContainText('Consent recorded')
+  }
+  expect((await (await supplier.request.get('/api/v1/offers')).json()).items).toHaveLength(1)
+ }finally{await supplier.close()}
+})

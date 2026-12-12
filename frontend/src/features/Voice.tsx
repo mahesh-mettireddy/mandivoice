@@ -2,7 +2,7 @@ import {useEffect,useRef,useState,type FormEvent} from 'react'
 import {Mic,Square,Volume2} from 'lucide-react'
 import {request,useAction,useQuery} from '../api'
 import {useRecorder} from '../audio'
-import {Dialog,ErrorBox} from '../components/ui'
+import {Dialog,ErrorBox,money} from '../components/ui'
 import {useT} from '../i18n'
 import {WishuCard,type Card,type Selection,type TaskRef} from './WishuCard'
 import type {OpenReview} from './Goals'
@@ -34,7 +34,13 @@ export function Voice({me,close,docked,review,epoch,changed,selection,select}:Vo
    return
   }
   if(!docked)close()
-  review(proposal,()=>{if(active.current){reset();select()}})
+  review(proposal,result=>{
+   if(active.current)reset()
+   if(proposal.action==='PARTIAL_CONSENT'&&result?.status==='CONSENT_GRANTED'&&selection?.kind==='LISTING'){
+    const terms=proposal.canonical_display
+    select({...selection,label:selection.label+' · '+terms.qty_kg+' kg · '+money(terms.rate_paise_per_kg)+'/kg · '+terms.pickup})
+   }else select()
+  })
  }
  const t=useT(),cap=useQuery<VoiceCapabilities>('/capabilities'),task=useAction()
  const [input,setInput]=useState(''),[reply,setReply]=useState<Turn>(),[playing,setPlaying]=useState(false)

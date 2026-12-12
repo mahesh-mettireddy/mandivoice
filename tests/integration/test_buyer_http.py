@@ -307,3 +307,42 @@ def test_wishu_earnings_and_comparison(monkeypatch):
     assert not say(seller,text+" versus ₹4 per kg")["cards"]
     assert not say(seller,text.replace("₹3 per","5 kg at ₹3 per"))["cards"]
     assert call(seller,"/seller/earnings")==report
+
+
+def test_wishu_partial_requires_two_explicit_reviews(monkeypatch):
+    from adapters import wishu_http
+    monkeypatch.setenv("COOKIE_SECURE","0")
+    monkeypatch.setattr(wishu_http.gateway,"models",())
+    seller,who=account("SELLER")
+    buyer,_=account("BUYER")
+    crop=call(seller,"/commodities?query=tomato")["items"][0]["id"]
+    ready=datetime.now(UTC)+timedelta(days=2)
+    pickup=ready.date().isoformat()
+    draft=call(seller,"/seller/drafts",dict(commodity_id=crop,locality_id=who["locality_id"],
+       qty_kg=29,ask_rate_paise_per_kg=2050,divisible=True,pickup_mode="BUYER_PICKUP",
+       ready_on=pickup,available_until=(ready+timedelta(days=3)).isoformat()))
+    listing=decide(seller,call(seller,f"/seller/drafts/{draft['id']}/publication-review",
+                              {"expected_revision":1}))["listing_id"]
+    def say(message,ctx=None):
+        return call(buyer,"/wishu/turn",dict(client_turn_id=str(uuid4()),text=message,modality="TEXT",ui_context=ctx))
+    assert say(f"Buy Tomato 51 kg budget ₹1200 needed by {pickup} buyer pickup any grade any location multiple sellers")["outcome"]=="DRAFT"
+    goal=say("activate goal any supplier")["cards"][0]["data"]
+    scope=dict(kind="LISTING",id=listing,version=1)
+    terms=f" 29 kg at ₹20.50 per kg pickup {pickup}"
+    assert say("offer"+terms,scope)["error_code"]=="CONSENT_REQUIRED"
+    assert not say("consent and offer"+terms,scope)["cards"]
+    consent=say("partial consent"+terms,scope)["cards"][0]["data"]
+    assert consent["action"]=="PARTIAL_CONSENT"
+    grant=decide(buyer,consent)
+    assert grant["status"]=="CONSENT_GRANTED"
+    for changed in (terms.replace("20.50","20.51"),terms.replace("29 kg","28 kg")):
+        assert not say("offer"+changed,scope)["cards"]
+    assert not say("offer"+terms,{**scope,"version":2})["cards"]
+    offer=say("offer"+terms,scope)["cards"][0]["data"]
+    assert offer["action"]=="SUBMIT_OFFER" and offer["canonical_display"]["consent_id"]==grant["consent_id"]
+    assert not call(seller,"/offers")["items"]
+    result=decide(buyer,offer)
+    other=call(seller,"/offers/"+result["offer_id"])
+    assert other["state"]=="OPEN" and grant["consent_id"] not in str(other)
+    assert not say("offer"+terms,scope)["cards"]
+    assert call(buyer,f"/buyer/goals/{goal['id']}/progress")["remaining_qty_kg"]==51

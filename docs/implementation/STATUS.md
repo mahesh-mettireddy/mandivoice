@@ -1,5 +1,9 @@
 # V1 candidate · recovered implementation baseline
 
+## S7 · A04/A05/A09 consent linkage
+
+Parent 61c559f. G04–05. Wishu previously omitted the partial consent reference on the later offer. A separate explicit offer turn now resolves exactly one unbound valid grant by owner, goal and revision, remaining budget and quantity, lot version and pickup scope, requested quantity and authorized ceiling. Existing checks run again at execution. No grant is inferred when none or several match. No authority is passed to the model. Self-review challenged mixed requests, wrong quantities, ceiling, selected version, prior use and seller visibility. Two PG tests passed. Chromium initially targeted the normal approval label on the consent dialog. Using the exact distinct consent label and listing ID, a two-account run verified ₹914.55, no sent offer before second approval and one offer afterward. Build and scoped mypy/Ruff passed. Manual decisions with typed input only.
+
 ## S7 · A14/A15 unattended evidence recovery
 
 Parent 56ad0d0. D42/43/55, R25/26/44. After a disconnect, an unattended RUNNING capture could never meet terminal-only purge criteria. Added a bounded operator recovery pass with proposal-before-attempt locks, skipped busy rows and a matching-binding guard. It shares the owner reconciliation update and audits interruptions, never submits a decision. Elephant/Goldfish self-review and one PostgreSQL race case passed with synthetic audio, two concurrent proposals, an active lease, an expired held attempt, repeated cleanup, unchanged proposal, rollback and independent status recovery. Scoped mypy/Ruff passed. Storage, backup and live provider gates remain blocked.

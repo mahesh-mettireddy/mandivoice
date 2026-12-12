@@ -414,8 +414,10 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
             text+=f'\n{item["commodity"]} {item["remaining_qty_kg"]} {tr(locale,"kg")} · {rupees(item["ask_rate_paise_per_kg"])}/{tr(locale,"kg")} · {item["status"]}'
         return Answer(outcome="INFORMATION",text=text,cards=[InfoCard(kind="STOCK" if seller else "SUPPLY",data=page)])
     today=u.now().astimezone(reference.INDIA).date()
-    if not seller and ctx and ctx.kind=="LISTING" and words(s,"offer|consent|प्रस्ताव|ఆఫర్"):
+    if not seller and ctx and ctx.kind=="LISTING" and words(s,"offer|consent|प्रस्ताव|सहमति|ఆఫర్|సమ్మతి"):
         consent=words(s,"consent|सहमति|సమ్మతి")
+        if consent and words(s,"offer|प्रस्ताव|ఆఫర్") or words(s,"approve|accept|मंजूर|ఆమోదించు"):
+            raise Clarify("ambiguous")
         if model and model_tool != ("prepare_partial_consent" if consent else "prepare_offer"): raise Clarify("target")
         if not task or task.kind!="GOAL": raise Clarify("target")
         if not supply.matches_selection(u,p,ctx.id,ctx.version): raise Clarify("target")
@@ -424,7 +426,7 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
         args={"listing_id":ctx.id,"expected_revision":task.revision,**parsed}
         if consent:
             return review(locale,agreements.request_consent(u,p,task.id,agreements.GoalTerms(**args)))
-        return review(locale,agreements.linked(u,p,task.id,agreements.GoalOffer(**args)))
+        return review(locale,agreements.linked(u,p,task.id,agreements.GoalOffer(**args),selected_version=ctx.version))
     if words(s,"approve|confirm|reject|submit|offer|publish|sell now|खरीद पक्का|मंजूर|ఆమోదం"):
         raise Clarify("target")
     if (seller and words(s,"buy|purchase|खरीदना|కొనాలి")) or (not seller and words(s,"sell|बेचना|అమ్మాలి")):

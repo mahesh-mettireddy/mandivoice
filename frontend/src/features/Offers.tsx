@@ -60,7 +60,7 @@ export function SupplySearch({epoch,review,speak}:{epoch:number;review:(r:Review
  const [chosen,setChosen]=useState<Data>()
  return <section className="stack"><h2>Available produce</h2><ErrorBox error={rows.error} retry={rows.refresh}/>
   {rows.data?.items.length===0&&<p>No produce is currently published.</p>}
-  {rows.data?.items.map(row=><article className="card" key={row.id}><h3>{row.commodity}</h3><p>{row.seller_name} · {row.office_name}, {row.district}</p>
+  {rows.data?.items.map(row=><article className="card" data-testid={'listing-'+row.id} key={row.id}><h3>{row.commodity}</h3><p>{row.seller_name} · {row.office_name}, {row.district}</p>
    <p>{kg(row.remaining_qty_kg)} · {money(row.ask_rate_paise_per_kg)} / kg</p>
    <button onClick={()=>speak({kind:'LISTING',id:row.id,version:row.version,label:row.commodity})}>{t('Ask Wishu','Wishu से पूछें','Wishu ను అడగండి')}</button>
    <small>Ready {date(row.ready_on)} · available until {date(row.available_until)}</small>

@@ -27,7 +27,7 @@ Role and target are independent guards. Model input uses ModelRequest and return
 | Buyer | clone_goal | goal revision | clone → GOAL |
 | Buyer | search_supply | optional crop | listings → SUPPLY |
 | Buyer | prepare_partial_consent | selected listing and goal, GoalTerms or selected offer, Existing | request_consent or review → REVIEW |
-| Buyer | prepare_offer | selected listing and goal, GoalOffer | linked → REVIEW, prior consent linkage pending |
+| Buyer | prepare_offer | selected listing and goal, GoalOffer | linked → REVIEW, one current unbound grant for a partial lot, distinct explicit decision |
 | Buyer | prepare_withdraw | selected offer, Existing | review → REVIEW |
 | Buyer | quote_plan | current quote batch | quotes.plan → PLAN |
 | Buyer | quote_batch_prepare | explicit private crop, supplier and quoted terms | create or append to draft → QUOTE_BATCH |

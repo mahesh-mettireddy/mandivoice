@@ -289,6 +289,7 @@ def _propose(
     body: Terms | None,
     o: Row | None = None,
     goal: Row | None = None,
+    resolve_consent: bool = False,
 ) -> Row:
     data: Row
     oid = o["id"] if o else None
@@ -338,6 +339,24 @@ def _propose(
         _fresh(goal["status"] == "ACTIVE")
         versions.update(_remaining(u, goal))
         data["remaining_if_others_fail_kg"] = versions["reviewed_remaining_qty"] - data["qty_kg"]
+        if resolve_consent and action == "SUBMIT_OFFER" and data["remaining_if_others_fail_kg"] > 0:
+            # Only a standalone, unbound grant for this exact reviewed context can
+            # be attached. _check revalidates at preparation and under execution locks.
+            candidates = u.all(
+                """SELECT id FROM partial_consents WHERE buyer_id=:buyer AND goal_id=:goal
+                   AND goal_revision=:revision AND listing_id=:listing AND qty_kg=:qty
+                   AND reviewed_remaining_qty=:remaining AND reviewed_budget_mode=:mode
+                   AND reviewed_remaining_budget IS NOT DISTINCT FROM :budget
+                   AND max_rate_paise_per_kg>=:rate AND pickup_scope_hash=:scope
+                   AND state='VALID' AND bound_offer_id IS NULL AND expires_at>clock_timestamp()
+                   LIMIT 2""",
+                buyer=p.user_id, goal=gid, revision=versions["goal_revision"], listing=listing["id"],
+                qty=data["qty_kg"], remaining=versions["reviewed_remaining_qty"],
+                mode=versions["reviewed_remaining_budget_mode"], budget=versions["reviewed_remaining_budget_paise"],
+                rate=data["rate_paise_per_kg"], scope=_scope(listing, data),
+            )
+            require(len(candidates) == 1, "CONSENT_REQUIRED", 409)
+            data["consent_id"] = str(candidates[0]["id"])
     _check(
         u,
         p,
@@ -373,11 +392,14 @@ def request_consent(u: Uow, p: Principal, goal_id: UUID, body: GoalTerms) -> Row
     return _propose(u, p, "PARTIAL_CONSENT", _listing(u, body.listing_id), body, goal=goal)
 
 
-def linked(u: Uow, p: Principal, goal_id: UUID, body: GoalOffer) -> Row:
+def linked(u: Uow, p: Principal, goal_id: UUID, body: GoalOffer, *, selected_version: int | None = None) -> Row:
     _buyer(p)
     goal = _goal(u, goal_id, p.user_id)
     _fresh(goal["revision"] == body.expected_revision)
-    return _propose(u, p, "SUBMIT_OFFER", _listing(u, body.listing_id), body, goal=goal)
+    listing = _listing(u, body.listing_id)
+    if selected_version is not None:
+        _fresh(listing["version"] == selected_version and body.consent_id is None)
+    return _propose(u, p, "SUBMIT_OFFER", listing, body, goal=goal, resolve_consent=selected_version is not None)
 
 
 def standalone(u: Uow, p: Principal, body: Independent) -> Row:
