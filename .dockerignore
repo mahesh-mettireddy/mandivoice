@@ -10,3 +10,11 @@ backend/tests
 data/app.db*
 docs
 .kiro
+
+**/.mypy_cache
+**/.ruff_cache
+**/.env
+**/.env.*
+!/.env.example
+frontend/playwright-report
+frontend/test-results

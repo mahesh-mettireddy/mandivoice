@@ -83,3 +83,6 @@ blob-report/
 .claude/
 .agent/
 .gemini/
+
+# Locally generated OpenAPI declarations
+/frontend/src/api/schema.d.ts

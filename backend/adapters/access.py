@@ -1,0 +1,47 @@
+"""One SQLAlchemy connection per transaction. Never keep one across an upstream call."""
+from collections.abc import Iterator
+from datetime import datetime
+import os
+from typing import Any
+from fastapi import Request
+from sqlalchemy import Connection, NestedTransaction,create_engine,text
+from shared.core import Principal,require
+
+engine=create_engine(os.environ["DATABASE_URL"], pool_size=5,max_overflow=2,pool_timeout=5,
+                     pool_pre_ping=True,hide_parameters=True,connect_args={"options":"-c timezone=UTC -c lock_timeout=4000 -c statement_timeout=12000"})
+
+class Sql:
+    def __init__(self,connection:Connection):
+        self.conn=connection
+    def one(self,sql:str,**params:Any)->dict[str,Any]|None:
+        row=self.conn.execute(text(sql),params).mappings().first()
+        return dict(row) if row is not None else None
+    def all(self,sql:str,**params:Any)->list[dict[str,Any]]:
+        return [dict(row) for row in self.conn.execute(text(sql),params).mappings()]
+    def run(self,sql:str,**params:Any)->int:
+        return self.conn.execute(text(sql),params).rowcount
+    def savepoint(self) -> NestedTransaction:
+        return self.conn.begin_nested()
+
+    def now(self)->datetime:
+        now:datetime=self.conn.execute(text("select clock_timestamp()")).scalar_one()
+        return now
+
+def database()->Iterator[Sql]:
+    with engine.begin() as conn:
+        yield Sql(conn)
+
+def snapshot()->Iterator[Sql]:
+    with engine.begin() as conn:
+        conn.exec_driver_sql("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        yield Sql(conn)
+
+def principal(request:Request)->Principal:
+    from adapters.identity_http import authenticate, check_csrf
+    token=request.cookies.get("mv_session","")
+    require(token,"UNAUTHORIZED",401)
+    with engine.begin() as conn:
+        p=authenticate(Sql(conn),token)
+    if request.method not in ("GET","HEAD","OPTIONS"):
+        check_csrf(token,request.headers.get("x-csrf-token",""))
+    return p

@@ -1,0 +1,120 @@
+"""The only web composition root. No import from the Round 2 server."""
+from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Callable, Awaitable
+import logging
+import os
+from pathlib import Path
+from time import monotonic
+from typing import Any
+from uuid import uuid4
+
+from fastapi import FastAPI, Request, Depends
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, FileResponse
+from starlette.responses import Response
+from starlette.exceptions import HTTPException
+from starlette.concurrency import run_in_threadpool
+from sqlalchemy.exc import SQLAlchemyError, IntegrityError
+
+from adapters.access import engine, Sql, principal
+from adapters import agreement_http, buyer_http, farmer_http, identity_http, operations_http, review_http, wishu_http
+from shared.core import Fault,Principal
+
+logger=logging.getLogger("mandivoice")
+public=os.getenv("PUBLIC_BASE_URL","").rstrip("/")
+static=Path(os.getenv("STATIC_DIR",Path(__file__).resolve().parents[2]/"frontend/dist")).resolve()
+prefix="/api/v1"
+
+@asynccontextmanager
+async def lifespan(_:FastAPI)->AsyncIterator[None]:
+    yield
+    engine.dispose()
+
+app=FastAPI(title="MandiVoice powered by Wishu",version="1.0",lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url="/api/openapi.json")
+for module in (identity_http,buyer_http,farmer_http,agreement_http,review_http,operations_http,wishu_http):
+    app.include_router(module.router,prefix=prefix)
+
+def error(req:Request,code:str,status:int,**extra:Any)->JSONResponse:
+    return JSONResponse({"code":code,"request_id":req.state.request_id,"message_key":code.lower(),
+                         "retryable":status in (429,503) or code=="RETRY",**extra},status_code=status)
+
+@app.exception_handler(Fault)
+async def domain_fault(req:Request,exc:Fault)->Response:
+    return error(req,exc.code,exc.status)
+
+@app.exception_handler(RequestValidationError)
+async def invalid(req:Request,exc:RequestValidationError)->Response:
+    fields={str(e["loc"][1]):"invalid" for e in exc.errors() if len(e["loc"])>=2 and e["type"]!="extra_forbidden"}
+    return error(req,"INVALID_INPUT",422,field_errors=fields)
+
+@app.exception_handler(HTTPException)
+async def http_error(req:Request,exc:HTTPException)->Response:
+    return error(req,"NOT_FOUND" if exc.status_code==404 else "REQUEST_ERROR",exc.status_code)
+
+@app.exception_handler(SQLAlchemyError)
+async def db_error(req:Request,exc:SQLAlchemyError)->Response:
+    if isinstance(exc,IntegrityError):return error(req,"CONFLICT",409)
+    if getattr(getattr(exc,"orig",None),"sqlstate",None) in ("55P03","40P01","40001"):
+        return error(req,"RETRY",409)
+    return error(req,"DATABASE_UNAVAILABLE",503)
+
+def log_metric(request_id:str,route:str,status:int,elapsed:int)->None:
+    try:
+        with engine.begin() as c:
+            u=Sql(c)
+            u.run("""INSERT INTO request_metrics(request_id,route_kind,status,duration_ms)
+                VALUES (:rid,:route,:status,:elapsed)""",rid=request_id,route=route,status=status,elapsed=elapsed)
+            if int(request_id[-3:],16)%128==0:
+                u.run("DELETE FROM request_metrics WHERE created_at<clock_timestamp()-interval '7 days'")
+    except SQLAlchemyError:
+        logger.warning("telemetry unavailable")
+
+@app.middleware("http")
+async def boundary(req:Request,call_next:Callable[[Request],Awaitable[Response]])->Response:
+    rid=req.state.request_id=str(uuid4())
+    start=monotonic()
+    host=req.headers.get("host","")
+    origin=req.headers.get("origin")
+    if public:
+        allowed={public}
+    else:
+        allowed={f"http://{host}"} if req.url.hostname in ("localhost","127.0.0.1","testserver","::1") else set()
+    if not allowed or (public and host!=public.split("://")[-1]):
+        return error(req,"INVALID_HOST",403)
+    if req.method not in ("GET","HEAD","OPTIONS"):
+        if origin not in allowed:return error(req,"INVALID_ORIGIN",403)
+        size=req.headers.get("content-length","")
+        maximum=5500000 if req.url.path.endswith("/wishu/turn") else 131072
+        if not size.isdigit() or len(size)>10 or int(size)>maximum or 'transfer-encoding' in req.headers:
+            return error(req,"INVALID_SIZE",413)
+    try:
+        response=await call_next(req)
+    except Exception as exc:
+        logger.error("request=%s type=%s",rid,type(exc).__name__)
+        response=error(req,"INTERNAL",500)
+    response.headers.update({"Cache-Control":"no-store","X-Request-ID":rid,"X-Content-Type-Options":"nosniff",
+      "Referrer-Policy":"no-referrer","X-Frame-Options":"DENY","Permissions-Policy":"microphone=(self), camera=()",
+      "Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"})
+    route=getattr(req.scope.get("route"),"path","")
+    if route.startswith(prefix) and "/health/" not in route and response.status_code!=503:
+        await run_in_threadpool(log_metric,rid,route,response.status_code,int(1000*(monotonic()-start)))
+    return response
+
+@app.get(prefix+"/health/live")
+def live()->dict[str,str]:
+    return {"status":"ok"}
+
+@app.get(prefix+"/health/ready")
+def ready(p:Principal=Depends(principal))->dict[str,str]:
+    with engine.begin() as c:
+        Sql(c).one("SELECT id FROM users LIMIT 1")
+    return {"status":"ready"}
+
+@app.get("/{path:path}",include_in_schema=False)
+def spa(path:str)->Response:
+    if path=="api" or path.startswith("api/"): raise Fault("NOT_FOUND",404)
+    asset=(static/path).resolve()
+    if not asset.is_relative_to(static): raise Fault("NOT_FOUND",404)
+    if not asset.is_file(): asset=static/"index.html"
+    if not asset.is_file():raise Fault("UI_NOT_BUILT",503)
+    return FileResponse(asset)

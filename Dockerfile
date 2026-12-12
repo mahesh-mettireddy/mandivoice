@@ -1,34 +1,22 @@
-# syntax=docker/dockerfile:1.7
-# MandiVoice app image: compiled React SPA + FastAPI + voice + agent + SQLite.
-# Models are NOT baked in. They download (pinned, checksum verified) into the /models volume on first start.
-
 FROM node:22-bookworm-slim AS web
-WORKDIR /web
+WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci --no-audit --no-fund
-COPY frontend/ ./
-RUN npx vite build
+RUN --mount=type=secret,id=mv_cloud_ca,required=false if [ -f /run/secrets/mv_cloud_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/mv_cloud_ca; fi; npm ci --no-audit --no-fund
+COPY frontend ./
+RUN npm run build
 
-FROM python:3.11-slim-bookworm@sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1 AS py
-COPY --from=ghcr.io/astral-sh/uv:0.11.3 /uv /usr/local/bin/uv
-WORKDIR /app
-ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1
-COPY backend/pyproject.toml backend/uv.lock ./
-RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-project
-
-FROM python:3.11-slim-bookworm@sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1
-RUN useradd --uid 10001 --create-home mandi && mkdir -p /data /models && chown mandi /data /models
-COPY --from=py /opt/venv /opt/venv
-WORKDIR /app
-COPY backend/app ./app
-COPY models.lock.json ./models.lock.json
-COPY data/snapshots ./snapshots
-COPY --from=web /web/dist /srv/static
-ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
-    DATA_DIR=/data MODELS_DIR=/models STATIC_DIR=/srv/static SNAPSHOT_DIR=/app/snapshots \
-    MODELS_LOCK=/app/models.lock.json LLM_BASE_URL=http://llm:8080
-USER mandi
-EXPOSE 8000
-HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=5 \
-  CMD python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health', timeout=2)"
-CMD ["uvicorn", "app.api.app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+FROM ghcr.io/astral-sh/uv:0.13.9 AS uv
+FROM python:3.11-slim-bookworm AS server
+COPY --from=uv /uv /usr/local/bin/uv
+WORKDIR /srv
+ENV PATH="/srv/backend/.venv/bin:$PATH" PYTHONPATH=/srv/backend PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 STATIC_DIR=/srv/frontend/dist
+COPY backend/pyproject.toml backend/uv.lock /srv/backend/
+RUN --mount=type=secret,id=mv_cloud_ca,required=false if [ -f /run/secrets/mv_cloud_ca ]; then export SSL_CERT_FILE=/run/secrets/mv_cloud_ca; fi; uv sync --system-certs --directory /srv/backend --frozen --no-dev --no-install-project
+COPY backend backend
+COPY migrations migrations
+COPY alembic.ini .
+COPY data/snapshots data/snapshots
+COPY --from=web /src/frontend/dist frontend/dist
+USER 10001:10001
+EXPOSE 8010
+CMD ["sh","-c","exec uvicorn bootstrap.app:app --host 0.0.0.0 --port \"${PORT:-8010}\" --workers 1 --no-access-log"]

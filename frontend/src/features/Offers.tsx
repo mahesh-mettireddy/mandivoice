@@ -1,0 +1,70 @@
+import {useState,type FormEvent} from 'react'
+import {request,useAction,useQuery,type Page} from '../api'
+import {date,Dialog,ErrorBox,kg,money} from '../components/ui'
+import {Fields,type Data,type Review} from './Review'
+
+export function TermsForm({label,initial,submit,busy}:{label:string;initial:Data;submit:(body:Data)=>void;busy:boolean}){
+ function save(e:FormEvent<HTMLFormElement>){
+  e.preventDefault()
+  const f=new FormData(e.currentTarget)
+  submit({qty_kg:Number(f.get('qty')),rate_paise_per_kg:Number(f.get('rate')),pickup:String(f.get('pickup'))})
+ }
+ return <form onSubmit={save} className="stack">
+  <label>Quantity in kg<input name="qty" type="number" min={1} step={1} max={1000000} defaultValue={initial.qty_kg} required/></label>
+  <label>Price in paise per kg<input name="rate" type="number" min={1} step={1} max={1000000} defaultValue={initial.rate_paise_per_kg} required/></label>
+  <label>Collection date<input name="pickup" type="date" defaultValue={initial.pickup} required/></label>
+  <button className="primary" disabled={busy}>{label}</button>
+ </form>
+}
+export function Offers({epoch,review}:{epoch:number;review:(r:Review)=>void}){
+ const offers=useQuery<Page<Data>>('/offers',epoch),task=useAction()
+ const [counter,setCounter]=useState<Data>(),[receipt,setReceipt]=useState<Data>()
+ function prepare(row:Data,action:string,fields:Data={}){
+  void task.run(async()=>{
+   const r=await request<Review>('/offers/'+row.id+'/'+action+'-review',{expected_version:row.version,...fields})
+   setCounter(undefined)
+   review(r)
+  })
+ }
+ return <section className="stack"><h2>Offers</h2>
+  <ErrorBox error={task.error||offers.error} retry={offers.error?offers.refresh:undefined}/>
+  {offers.data?.items.length===0&&<article className="card">Offers between buyers and sellers will appear here.</article>}
+  {offers.data?.items.map(row=><article className="card" key={row.id}>
+   <div className="spread"><h3>{row.commodity}</h3><small>{row.state}</small></div>
+   <p>{row.seller} · {row.buyer}</p>
+   <p>{kg(row.terms.qty_kg)} × {money(row.terms.rate_paise_per_kg)} / kg · <strong>{money(row.terms.total_paise)}</strong></p>
+   <small>Collect {date(row.terms.pickup)} · Terms {row.terms.terms_version}</small>
+   <p>Buyer {row.buyer_approved?'approved':'awaiting approval'} · Seller {row.seller_approved?'approved':'awaiting approval'}</p>
+   <div className="row">
+    {row.can_approve&&<button className="primary" onClick={()=>prepare(row,'approval')}>Review terms</button>}
+    {row.consent_required&&<button onClick={()=>prepare(row,'partial-consent')}>Review partial purchase</button>}
+    {row.can_counter&&<button onClick={()=>setCounter(row)}>Counteroffer</button>}
+    {row.can_reject&&<button onClick={()=>prepare(row,'reject')}>Review rejection</button>}
+    {row.can_withdraw&&<button onClick={()=>prepare(row,'withdraw')}>Review withdrawal</button>}
+    {row.agreement_id&&<button onClick={()=>void task.run(async()=>setReceipt(await request('/agreements/'+row.agreement_id)))}>View receipt</button>}
+   </div>
+  </article>)}
+  {counter&&<Dialog title="Propose new terms" close={()=>setCounter(undefined)}><ErrorBox error={task.error}/>
+  <TermsForm label="Review counteroffer" initial={counter.terms} busy={task.busy} submit={body=>prepare(counter,'counter',body)}/></Dialog>}
+  {receipt&&<Dialog title="Agreement receipt" close={()=>setReceipt(undefined)}><p>Agreement {receipt.id}</p><Fields data={receipt}/></Dialog>}
+ </section>
+}
+export function SupplySearch({epoch,review}:{epoch:number;review:(r:Review)=>void}){
+ const rows=useQuery<Page<Data>>('/marketplace/listings',epoch),task=useAction()
+ const [chosen,setChosen]=useState<Data>()
+ return <section className="stack"><h2>Available produce</h2><ErrorBox error={rows.error} retry={rows.refresh}/>
+  {rows.data?.items.length===0&&<p>No produce is currently published.</p>}
+  {rows.data?.items.map(row=><article className="card" key={row.id}><h3>{row.commodity}</h3><p>{row.seller_name} · {row.office_name}, {row.district}</p>
+   <p>{kg(row.remaining_qty_kg)} · {money(row.ask_rate_paise_per_kg)} / kg</p>
+   <small>Ready {date(row.ready_on)} · available until {date(row.available_until)}</small>
+   <button onClick={()=>setChosen(row)}>Prepare independent offer</button></article>)}
+  {chosen&&<Dialog title={'Offer for '+chosen.commodity} close={()=>setChosen(undefined)}>
+   <p>This purchase is independent of any procurement goal.</p><ErrorBox error={task.error}/>
+   <TermsForm label="Review offer" initial={{qty_kg:chosen.remaining_qty_kg,rate_paise_per_kg:chosen.ask_rate_paise_per_kg,pickup:chosen.ready_on}}
+    busy={task.busy} submit={body=>void task.run(async()=>{
+     const r=await request<Review>('/offers/standalone-review',{...body,listing_id:chosen.id,independent:true})
+     setChosen(undefined);review(r)
+    })}/>
+  </Dialog>}
+ </section>
+}

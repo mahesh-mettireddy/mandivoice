@@ -1,0 +1,94 @@
+import {expect,test} from '@playwright/test'
+import {randomUUID} from 'node:crypto'
+
+// Fictional seller fixture uses the ordinary API, including review and explicit approval.
+test('buyer plans, previews, consents to a short independent purchase and sends one offer',async({page,request,baseURL})=>{
+  const day=(n:number)=>new Date(Date.now()+n*86400000).toISOString().slice(0,10)
+  const api='/api/v1'
+  const seller='Synthetic grower '+randomUUID().slice(0,8)
+  let csrf=''
+  async function post(path:string, data:unknown) {
+    const result=await request.post(api+path,{data,headers:{
+      Origin:new URL(baseURL!).origin,'X-CSRF-Token':csrf,'Idempotency-Key':randomUUID(),
+    }})
+    expect(result.status(),path).toBe(200)
+    return result.json()
+  }
+  const profile=await post('/auth/register',{
+    role:'SELLER',username:'pw_'+randomUUID().replaceAll('-',''),password:randomUUID(),
+    display_name:seller,language:'en',declared_locality:{
+      pin:'999999',office_name:'Fictional grower ward',district:'Example district',state:'Synthetic',confirmed:true,
+    },
+  })
+  csrf=profile.csrf
+  const crops=await (await request.get(api+'/commodities?query=Tomato')).json()
+  const crop=crops.items.find((r:{canonical_name:string})=>r.canonical_name==='Tomato')
+  expect(crop).toBeDefined()
+  const draft=await post('/seller/drafts',{
+    commodity_id:crop.id,locality_id:profile.locality_id,pickup_mode:'BUYER_PICKUP',ready_on:day(2),
+    available_until:day(5)+'T00:00:00Z',qty_kg:39,ask_rate_paise_per_kg:933,divisible:true,
+  })
+  const review=await post('/seller/drafts/'+draft.id+'/publication-review',{expected_revision:draft.version})
+  const published=await post('/proposals/'+review.id+'/decision',{decision:'APPROVE',expected_hash:review.hash})
+  expect(published.recorded_action_outcome.status).toBe('PUBLISHED')
+
+  const button=(name:string)=>page.getByRole('button',{name,exact:true})
+  const field=(name:string)=>page.locator('[name="'+name+'"]')
+  const nav=(name:string)=>page.getByRole('navigation').getByRole('button',{name,exact:true})
+  const dialog=page.getByRole('dialog')
+  const approve=dialog.getByRole('button',{name:'Approve reviewed terms'})
+  await page.setViewportSize({width:1440,height:900})
+  await page.goto('/')
+  await button('Register').click()
+  await page.getByRole('radio',{name:'Buyer'}).check()
+  await page.getByLabel('Display name').fill('Browser buyer')
+  await page.getByLabel('Username').fill('pw_'+randomUUID().replaceAll('-',''))
+  await page.getByLabel('Password',{exact:true}).fill(randomUUID())
+  await page.getByLabel('PIN code').fill('999999')
+  await button('Find').click()
+  await page.getByLabel('Village or post office').fill('Fictional browser ward')
+  await page.getByLabel('District',{exact:true}).fill('Example district')
+  await page.getByLabel('State',{exact:true}).fill('Synthetic')
+  await page.locator('input[type=checkbox]').check()
+  await button('Create account').click()
+  await nav('Goals').click()
+  await button('New goal').click()
+  await page.getByLabel('Find a crop').fill('Tomato')
+  await page.getByRole('combobox',{name:'Crop',exact:true}).selectOption({label:'Tomato'})
+  await field('qty_kg').fill('64')
+  await field('needed_by').fill(day(3))
+  await field('budget_mode').selectOption('CAPPED')
+  await field('budget').fill('420.7')
+  await field('locality_scope').selectOption('ANY')
+  await field('supplier_mode').selectOption('ONLY')
+  await page.getByLabel(new RegExp(seller)).check()
+  await field('pickup_mode').selectOption('BUYER_PICKUP')
+  await field('grade_mode').selectOption('ANY')
+  await field('allow_multiple').selectOption('YES')
+  await button('Save and plan').click()
+  await expect(page.getByText(/25 kg short/)).toBeVisible()
+  await expect(page.getByRole('heading',{name:'39 kg'})).toBeVisible()
+  await button('Revise goal').click()
+  await field('budget').fill('186.60')
+  await button('Preview changes').click()
+  await expect(page.getByText(/44 kg short/)).toBeVisible()
+  await expect(page.getByRole('heading',{name:'39 kg'})).toBeVisible()
+  await button('Apply changes').click()
+  await expect(page.getByRole('heading',{name:'20 kg'})).toBeVisible()
+  await button('Prepare offer').click()
+  await dialog.getByRole('button',{name:'Review purchase'}).click()
+  await expect(dialog).toContainText('20 kg')
+  await approve.click()
+  await expect(page.getByText('Consent recorded. Offer not sent.')).toBeVisible()
+  await button('Review offer').click()
+  await expect(dialog).toContainText('20 kg')
+  await approve.click()
+  await expect(page.getByRole('status')).toHaveText('SUBMITTED')
+  await nav('Offers').click()
+  await expect(page.getByText(/20 kg ×/)).toBeVisible()
+  const offers=await (await request.get(api+'/offers')).json()
+  expect(offers.items).toHaveLength(1)
+  expect(offers.items[0].terms.total_paise).toBe(18660)
+  expect(offers.items[0].state).toBe('OPEN')
+  expect(JSON.stringify(offers)).not.toMatch(/budget|goal_id|supplier_ids/)
+})
