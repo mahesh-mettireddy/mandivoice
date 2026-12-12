@@ -20,6 +20,26 @@ from verification.integration.config import (
 )
 
 FORBIDDEN_TARGET_ENVS = frozenset({"prod", "production", "staging", "live"})
+ALLOWED_DISPOSABLE_ENVS = frozenset({"test", "disposable", "local", "sandbox", "ci", "dev_disposable"})
+SAFE_READONLY_METHODS = frozenset({"GET", "HEAD"})
+MUTATING_HTTP_METHODS = frozenset({"POST", "PATCH", "PUT", "DELETE"})
+ALLOWED_HTTP_METHODS = SAFE_READONLY_METHODS | MUTATING_HTTP_METHODS
+
+
+def _origin_tuple(url: str) -> tuple[str, str, int]:
+    """Extract normalized (scheme, host, effective_port) tuple for strict full-origin comparison."""
+    p = urlparse(url)
+    scheme = (p.scheme or "").casefold()
+    host = (p.hostname or "").casefold()
+    if p.port is not None:
+        port = p.port
+    elif scheme == "https":
+        port = 443
+    elif scheme == "http":
+        port = 80
+    else:
+        port = 0
+    return (scheme, host, port)
 
 
 @dataclass(frozen=True)
@@ -38,18 +58,22 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
         self.config = config
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001, ARG002
-        target_host = (urlparse(newurl).hostname or "").casefold()
-        base_parsed = urlparse(self.config.base_url or "")
-        base_host = (base_parsed.hostname or "").casefold()
+        base_url = self.config.base_url or req.full_url
+        base_scheme, base_host, base_port = _origin_tuple(base_url)
+        tgt_scheme, tgt_host, tgt_port = _origin_tuple(newurl)
 
-        if target_host and target_host != base_host:
+        if base_scheme == "https" and tgt_scheme != "https":
             raise HarnessConfigError(
-                f"Blocked unsafe HTTP {code} redirect to external/mismatched host: {target_host!r} (expected {base_host!r})"
+                f"Blocked HTTPS->HTTP scheme downgrade redirect ({code}) from {base_url!r} to {newurl!r}"
             )
-        if target_host and target_host not in LOCAL_HOSTS and not (
+        if (tgt_scheme, tgt_host, tgt_port) != (base_scheme, base_host, base_port):
+            raise HarnessConfigError(
+                f"Blocked cross-origin/port HTTP {code} redirect to {(tgt_scheme, tgt_host, tgt_port)!r} (expected {(base_scheme, base_host, base_port)!r})"
+            )
+        if tgt_host not in LOCAL_HOSTS and not (
             self.config.allow_remote_disposable and self.config.disposable_env_confirmed
         ):
-            raise HarnessConfigError(f"Blocked HTTP {code} redirect to non-local host: {target_host!r}")
+            raise HarnessConfigError(f"Blocked HTTP {code} redirect to non-local host: {tgt_host!r}")
         if not self.config.allow_http_redirects:
             raise BlockedExternalDependency(
                 "HTTP_REDIRECT_BLOCKED",
@@ -89,8 +113,12 @@ class UserSessionClient:
         include_csrf: bool = True,
         retry_transient_get: bool = True,
     ) -> ApiResponse:
-        upper_method = method.upper()
-        if upper_method in ("POST", "PATCH", "PUT", "DELETE"):
+        upper_method = method.strip().upper()
+        if upper_method not in ALLOWED_HTTP_METHODS:
+            raise HarnessConfigError(
+                f"Unsupported HTTP method {method!r}; allowed methods: {sorted(ALLOWED_HTTP_METHODS)}"
+            )
+        if upper_method in MUTATING_HTTP_METHODS:
             # Transport-level fail-closed enforcement: mutations require disposable + allow_mutation_tests=True
             self.config.require_mutation_allowed()
 
@@ -160,7 +188,7 @@ class UserSessionClient:
     # --- Typed C11 /api/v1 endpoints ---
 
     def verify_target_identity(self) -> dict[str, Any]:
-        """Verify target /api/v1/health/live identity, disposable env marker, and expected revision."""
+        """Require positive MandiVoice service identity, disposable env marker, and expected revision."""
         live = self.request("GET", "/api/v1/health/live")
         if live.status != 200 or not isinstance(live.json_data, Mapping):
             raise BlockedExternalDependency(
@@ -170,17 +198,28 @@ class UserSessionClient:
         payload = live.json_data
 
         svc = payload.get("service") or payload.get("app")
-        if svc is not None and self.config.expected_service:
-            if str(svc).strip().casefold() != self.config.expected_service.strip().casefold():
-                raise BlockedExternalDependency(
-                    "TARGET_SERVICE_MISMATCH",
-                    f"Target service {svc!r} != expected {self.config.expected_service!r}",
-                )
+        if not svc or not str(svc).strip():
+            raise BlockedExternalDependency(
+                "TARGET_IDENTITY_MISSING",
+                "Target /api/v1/health/live omitted 'service'/'app' identity (bind service='mandivoice' or harness identity endpoint before running live tests).",
+            )
+        if self.config.expected_service and str(svc).strip().casefold() != self.config.expected_service.strip().casefold():
+            raise BlockedExternalDependency(
+                "TARGET_SERVICE_MISMATCH",
+                f"Target service {svc!r} != expected {self.config.expected_service!r}",
+            )
 
         env_val = payload.get("environment") or payload.get("app_env")
+        is_disposable_flag = payload.get("disposable") is True
         if env_val is not None and str(env_val).strip().casefold() in FORBIDDEN_TARGET_ENVS:
             raise HarnessConfigError(
                 f"Refusing non-disposable target environment reported by target: {env_val!r}"
+            )
+        env_ok = (env_val is not None and str(env_val).strip().casefold() in ALLOWED_DISPOSABLE_ENVS) or is_disposable_flag
+        if not env_ok:
+            raise BlockedExternalDependency(
+                "DISPOSABLE_EVIDENCE_MISSING",
+                f"Target /api/v1/health/live lacks positive disposable-environment evidence (environment={env_val!r}, disposable={payload.get('disposable')!r}).",
             )
 
         if self.config.expected_revision:

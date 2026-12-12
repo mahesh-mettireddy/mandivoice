@@ -45,6 +45,11 @@ class _FakeC1Handler(BaseHTTPRequestHandler):
             self.send_header("Location", "https://evil.example.com/steal")
             self.end_headers()
             return
+        if self.path == "/api/v1/redirect_port":
+            self.send_response(302)
+            self.send_header("Location", "http://127.0.0.1:9999/api/v1/me")
+            self.end_headers()
+            return
         if self.path == "/api/v1/redirect_local":
             self.send_response(302)
             self.send_header("Location", "/api/v1/me")
@@ -138,13 +143,29 @@ class AcceptanceHarnessTests(unittest.TestCase):
             with self.assertRaises(BlockedExternalDependency):
                 UserSessionClient(bad_rev_cfg).verify_target_identity()
 
-            # Unsafe redirect to external host & local redirect blocked by default
+            # Full-origin redirect checks (T10): external, same-host different port, HTTPS->HTTP downgrade, unsupported method
+            from verification.integration.api_client import _SafeRedirectHandler
+            cfg_allow_redir = TargetConfig(
+                base_url=f"http://127.0.0.1:{port}",
+                disposable_env_confirmed=True,
+                allow_http_redirects=True,
+            )
             with self.assertRaises(HarnessConfigError):
                 c1.request("GET", "/api/v1/redirect_external")
+            with self.assertRaises(HarnessConfigError):
+                UserSessionClient(cfg_allow_redir).request("GET", "/api/v1/redirect_port")
             with self.assertRaises(BlockedExternalDependency):
                 c1.request("GET", "/api/v1/redirect_local")
+            with self.assertRaises(HarnessConfigError):
+                c1.request("TRACE", "/api/v1/me")
 
-            # Mutating POST without allow_mutation_tests=True rejected at transport boundary
+            https_cfg = TargetConfig(base_url="https://127.0.0.1:8443", disposable_env_confirmed=True, allow_http_redirects=True)
+            redir = _SafeRedirectHandler(https_cfg)
+            dummy_req = type("Req", (), {"full_url": "https://127.0.0.1:8443/api/v1/me"})()
+            with self.assertRaises(HarnessConfigError):
+                redir.redirect_request(dummy_req, None, 302, "Found", {}, "http://127.0.0.1:8443/api/v1/me")
+
+            # Strict T07 positive target identity checks: missing service, wrong service, missing disposable evidence, prod env, missing rev
             ro_cfg = TargetConfig(
                 base_url=f"http://127.0.0.1:{port}",
                 disposable_env_confirmed=True,
@@ -153,21 +174,20 @@ class AcceptanceHarnessTests(unittest.TestCase):
             with self.assertRaises(BlockedExternalDependency):
                 UserSessionClient(ro_cfg).request("POST", "/api/v1/proposals/p1/decision", json_body={})
 
-            # Production environment marker or missing revision when expected fails closed
-            with patch.object(
-                UserSessionClient,
-                "request",
-                return_value=type("R", (), {"status": 200, "json_data": {"status": "ok", "environment": "production", "revision": "rev_abc"}})(),
+            for bad_payload, exc_cls in (
+                ({"status": "ok", "environment": "production", "service": "mandivoice", "revision": "rev_abc"}, HarnessConfigError),
+                ({"status": "ok", "environment": "test", "revision": "rev_abc"}, BlockedExternalDependency),  # missing service
+                ({"status": "ok", "environment": "test", "service": "other_app", "revision": "rev_abc"}, BlockedExternalDependency),  # wrong service
+                ({"status": "ok", "service": "mandivoice", "revision": "rev_abc"}, BlockedExternalDependency),  # missing disposable evidence
+                ({"status": "ok", "environment": "test", "service": "mandivoice"}, BlockedExternalDependency),  # missing revision
             ):
-                with self.assertRaises(HarnessConfigError):
-                    UserSessionClient(cfg).verify_target_identity()
-            with patch.object(
-                UserSessionClient,
-                "request",
-                return_value=type("R", (), {"status": 200, "json_data": {"status": "ok"}})(),
-            ):
-                with self.assertRaises(BlockedExternalDependency):
-                    UserSessionClient(cfg).verify_target_identity()
+                with patch.object(
+                    UserSessionClient,
+                    "request",
+                    return_value=type("R", (), {"status": 200, "json_data": bad_payload})(),
+                ):
+                    with self.assertRaises(exc_cls):
+                        UserSessionClient(cfg).verify_target_identity()
         finally:
             srv.shutdown()
             srv.server_close()

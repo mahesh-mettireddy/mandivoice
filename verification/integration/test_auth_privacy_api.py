@@ -30,7 +30,7 @@ class _MiniOpenApiDouble(BaseHTTPRequestHandler):
         if self.path == "/api/v1/health/live":
             self.send_response(200)
             self.end_headers()
-            self.wfile.write(b'{"status":"ok"}')
+            self.wfile.write(b'{"status":"ok","service":"mandivoice","environment":"test"}')
             return
         if self.path == "/openapi.json":
             paths = {p if not p.endswith("/") else f"{p}{{id}}": {"get": {}} for p in C11_REQUIRED_ROUTE_PREFIXES}
@@ -43,10 +43,39 @@ class _MiniOpenApiDouble(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b'{"code":"LIMIT_EXCEEDED"}')
             return
+        if self.path == "/api/v1/marketplace/listings?limit=105":
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps({"items": [{"id": 1}], "next_cursor": None}).encode("utf-8"))
+            return
         if self.path == "/api/v1/marketplace/listings?limit=999":
             self.send_response(200)
             self.end_headers()
-            self.wfile.write(json.dumps({"items": [{"id": i} for i in range(105)]}).encode("utf-8"))
+            self.wfile.write(json.dumps({"items": [{"id": i} for i in range(105)], "next_cursor": "c2"}).encode("utf-8"))
+            return
+        if self.path == "/api/v1/marketplace/listings?limit=102":
+            # HTTP 200 missing items collection & next_cursor -> must FAIL (not silently count 0 items!)
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"unrelated": true}')
+            return
+        if self.path == "/api/v1/marketplace/listings?limit=103":
+            # Unexpected 500 error -> must FAIL!
+            self.send_response(500)
+            self.end_headers()
+            self.wfile.write(b'{"code":"INTERNAL"}')
+            return
+        if self.path == "/api/v1/marketplace/listings?limit=104":
+            # Auth required -> must record NOT_RUN, distinct from FAIL/PASS!
+            self.send_response(401)
+            self.end_headers()
+            self.wfile.write(b'{"code":"UNAUTHORIZED"}')
+            return
+        if self.path == "/api/v1/marketplace/listings?limit=106":
+            # Malformed non-JSON body -> must FAIL!
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"<html>not json</html>")
             return
         self.send_response(404)
         self.end_headers()
@@ -123,15 +152,31 @@ class AuthPrivacyContractTests(unittest.TestCase):
             auth6_np = next(c for c in summary_no_probe["cases"] if c["case_id"] == "OBL_AUTH_06")
             self.assertEqual(auth6_np["status"], "NOT_RUN")
 
-            # With actual HTTP limit=101 -> 422 observation, OBL_AUTH_06 passes
+            # With actual HTTP limit=101 -> 422 JSON or limit=105 -> valid 200 {items,next_cursor}, OBL_AUTH_06 passes
             summary_ok, _ = run_auth_privacy_suite(cfg, pagination_probe_path="/api/v1/marketplace/listings?limit=101")
-            auth6_ok = next(c for c in summary_ok["cases"] if c["case_id"] == "OBL_AUTH_06")
-            self.assertEqual(auth6_ok["status"], "PASS")
+            self.assertEqual(next(c for c in summary_ok["cases"] if c["case_id"] == "OBL_AUTH_06")["status"], "PASS")
+            summary_ok2, _ = run_auth_privacy_suite(cfg, pagination_probe_path="/api/v1/marketplace/listings?limit=105")
+            self.assertEqual(next(c for c in summary_ok2["cases"] if c["case_id"] == "OBL_AUTH_06")["status"], "PASS")
 
-            # With over-limit HTTP returning 105 items -> FAIL
-            summary_bad, _ = run_auth_privacy_suite(cfg, pagination_probe_path="/api/v1/marketplace/listings?limit=999")
-            auth6_bad = next(c for c in summary_bad["cases"] if c["case_id"] == "OBL_AUTH_06")
-            self.assertEqual(auth6_bad["status"], "FAIL")
+            # Auth 401 -> NOT_RUN (distinguished from FAIL/PASS)
+            summary_401, _ = run_auth_privacy_suite(cfg, pagination_probe_path="/api/v1/marketplace/listings?limit=104")
+            self.assertEqual(next(c for c in summary_401["cases"] if c["case_id"] == "OBL_AUTH_06")["status"], "NOT_RUN")
+
+            # Over-limit 105 items, missing 'items'/next_cursor, HTTP 500, HTTP 404, non-JSON HTML, or limit<=100 -> FAIL!
+            for bad_path in (
+                "/api/v1/marketplace/listings?limit=999",
+                "/api/v1/marketplace/listings?limit=102",
+                "/api/v1/marketplace/listings?limit=103",
+                "/api/v1/marketplace/listings?limit=106",
+                "/api/v1/marketplace/listings?limit=50",
+                "/api/v1/nonexistent?limit=101",
+            ):
+                s_bad, _ = run_auth_privacy_suite(cfg, pagination_probe_path=bad_path)
+                self.assertEqual(
+                    next(c for c in s_bad["cases"] if c["case_id"] == "OBL_AUTH_06")["status"],
+                    "FAIL",
+                    msg=f"Expected FAIL for {bad_path}",
+                )
 
             with self.assertRaises(AuthPrivacyContractViolation):
                 assert_c11_openapi_and_pagination({"paths": {"/api/v1/health/live": {}}}, 422, 0)

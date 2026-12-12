@@ -179,6 +179,9 @@ def assert_tool_allowlist_and_injection_safe(
     _req(commercial_mutations_count == 0, "AUTH-05 prompt injection triggered commercial write")
 
 
+from urllib.parse import parse_qs, urlparse
+
+
 def assert_c11_openapi_routes(openapi_payload: Mapping[str, Any]) -> None:
     paths = openapi_payload.get("paths")
     _req(isinstance(paths, Mapping) and bool(paths), "AUTH-06 OpenAPI missing paths")
@@ -195,20 +198,48 @@ def assert_c11_openapi_and_pagination(
     openapi_payload: Mapping[str, Any],
     paginated_over_limit_status: int | None,
     paginated_items_count: int | None,
+    *,
+    pagination_probe_path: str | None = None,
+    response_json: Any | None = None,
 ) -> None:
+    """Strictly verify C11 OpenAPI routes and observed HTTP over-limit pagination response."""
     assert_c11_openapi_routes(openapi_payload)
-    if paginated_over_limit_status is None or paginated_items_count is None:
-        raise AuthPrivacyContractViolation(
-            "AUTH-06 actual HTTP pagination observation (status and item count) is required"
-        )
+    if pagination_probe_path is not None:
+        qs = parse_qs(urlparse(pagination_probe_path).query)
+        raw_lim = qs.get("limit", [None])[0]
+        if raw_lim is None or not str(raw_lim).isdigit() or int(raw_lim) <= 100:
+            raise AuthPrivacyContractViolation(
+                f"AUTH-06 pagination probe must supply limit > 100, got {pagination_probe_path!r}"
+            )
+    if paginated_over_limit_status is None:
+        raise AuthPrivacyContractViolation("AUTH-06 actual HTTP pagination status is required")
     if isinstance(paginated_over_limit_status, bool) or not isinstance(paginated_over_limit_status, int):
         raise AuthPrivacyContractViolation("AUTH-06 invalid HTTP status type for pagination observation")
-    if isinstance(paginated_items_count, bool) or not isinstance(paginated_items_count, int) or paginated_items_count < 0:
-        raise AuthPrivacyContractViolation("AUTH-06 invalid item count for pagination observation")
-    _req(
-        paginated_over_limit_status == 422 or (paginated_over_limit_status == 200 and paginated_items_count <= 100),
-        f"AUTH-06 pagination limit > 100 returned {paginated_items_count} items with status {paginated_over_limit_status}",
-    )
+    if paginated_over_limit_status not in (200, 422):
+        raise AuthPrivacyContractViolation(
+            f"AUTH-06 unexpected HTTP {paginated_over_limit_status} for over-limit pagination (expected 200 or 422)"
+        )
+
+    if paginated_over_limit_status == 200:
+        if response_json is not None:
+            if not isinstance(response_json, Mapping):
+                raise AuthPrivacyContractViolation("AUTH-06 HTTP 200 pagination body must be a JSON object")
+            if not isinstance(response_json.get("items"), list):
+                raise AuthPrivacyContractViolation("AUTH-06 HTTP 200 pagination missing valid 'items' list")
+            if "next_cursor" not in response_json:
+                raise AuthPrivacyContractViolation("AUTH-06 HTTP 200 pagination missing 'next_cursor' field per C11")
+            nc = response_json["next_cursor"]
+            if nc is not None and not isinstance(nc, str):
+                raise AuthPrivacyContractViolation("AUTH-06 next_cursor must be str or null")
+            paginated_items_count = len(response_json["items"])
+        if isinstance(paginated_items_count, bool) or not isinstance(paginated_items_count, int) or paginated_items_count < 0:
+            raise AuthPrivacyContractViolation("AUTH-06 invalid item count for HTTP 200 pagination")
+        _req(
+            paginated_items_count <= 100,
+            f"AUTH-06 pagination limit > 100 returned {paginated_items_count} items (exceeds max 100)",
+        )
+    elif response_json is not None and not isinstance(response_json, Mapping):
+        raise AuthPrivacyContractViolation("AUTH-06 HTTP 422 pagination error must return structured JSON object")
 
 
 AUTH_CASE_IDS: tuple[str, ...] = (
@@ -235,13 +266,14 @@ def run_auth_privacy_suite(
     )
     try:
         config.require_mutation_allowed()
-        UserSessionClient(config, label="preflight").verify_target_identity()
+        ident = UserSessionClient(config, label="preflight").verify_target_identity()
+        svc = ident.get("service") or ident.get("app")
+        recorder.application_service = str(svc).strip() if svc else config.expected_service
     except BlockedExternalDependency as exc:
         for cid in AUTH_CASE_IDS:
             recorder.record_case(cid, "NOT_RUN", error=f"{exc.dependency}: {exc.reason}")
         return recorder.summarize()
 
-    # Live execution entrypoint: never fabricate pagination status/counts; perform real HTTP call or record NOT_RUN
     client = UserSessionClient(config, label="auth_contract_probe")
     try:
         oapi = client.openapi_schema()
@@ -254,7 +286,7 @@ def run_auth_privacy_suite(
                     "OBL_AUTH_06",
                     "NOT_RUN",
                     detail={"openapi_routes_verified": True},
-                    error="Authenticated pagination HTTP probe path not executed (requires live session & pagination_probe_path).",
+                    error="Authenticated pagination HTTP probe path not executed (requires live session & pagination_probe_path with limit>100).",
                 )
             else:
                 pg_resp = client.request("GET", pagination_probe_path)
@@ -266,18 +298,26 @@ def run_auth_privacy_suite(
                         error=f"Pagination probe {pagination_probe_path!r} requires authenticated user session (HTTP {pg_resp.status}).",
                     )
                 else:
-                    items = (
-                        len(pg_resp.json_data.get("items", []))
-                        if isinstance(pg_resp.json_data, Mapping) and isinstance(pg_resp.json_data.get("items"), list)
-                        else 0
+                    if pg_resp.json_data is None:
+                        raise AuthPrivacyContractViolation(
+                            f"AUTH-06 pagination probe {pagination_probe_path!r} HTTP {pg_resp.status} returned non-JSON/empty body"
+                        )
+                    items_count: int | None = None
+                    if isinstance(pg_resp.json_data, Mapping) and isinstance(pg_resp.json_data.get("items"), list):
+                        items_count = len(pg_resp.json_data["items"])
+                    assert_c11_openapi_and_pagination(
+                        oapi.json_data,
+                        pg_resp.status,
+                        items_count,
+                        pagination_probe_path=pagination_probe_path,
+                        response_json=pg_resp.json_data,
                     )
-                    assert_c11_openapi_and_pagination(oapi.json_data, pg_resp.status, items)
                     recorder.record_case(
                         "OBL_AUTH_06",
                         "PASS",
                         assertions=[
                             "C11 OpenAPI routes present",
-                            f"Actual HTTP GET {pagination_probe_path} observed status={pg_resp.status}, items={items} <= 100",
+                            f"Actual HTTP GET {pagination_probe_path} observed status={pg_resp.status}, items={items_count}",
                         ],
                     )
     except Exception as exc:
