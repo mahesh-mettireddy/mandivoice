@@ -763,11 +763,11 @@
       "expected_assertions": [
         "Registering role=ADMIN rejected 403/422; server UUID principal assigned; PATCH /me role change ignored/rejected"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "B3_PENDING_AND_C1_UNAVAILABLE",
-      "evidence_ref": null
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_auth_privacy_api.py"
     },
     {
       "obligation_id": "OBL_AUTH_02",
@@ -790,11 +790,11 @@
       "expected_assertions": [
         "Mutating POST/PATCH without valid CSRF fails 403; revoked/expired token returns 401; account switch cannot access prior cookie state"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "B3_PENDING_AND_C1_UNAVAILABLE",
-      "evidence_ref": null
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_auth_privacy_api.py"
     },
     {
       "obligation_id": "OBL_AUTH_03",
@@ -819,11 +819,11 @@
       "expected_assertions": [
         "Cross-account reads/writes return 403/404 uniformly without existence/private leak; customer GET /admin/stats returns 403"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "B3_PENDING_AND_C1_UNAVAILABLE",
-      "evidence_ref": null
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_auth_privacy_api.py"
     },
     {
       "obligation_id": "OBL_AUTH_04",
@@ -848,11 +848,11 @@
       "expected_assertions": [
         "Unique synthetic buyer budget literal absent from all non-buyer API payloads and error responses; inaccessible log channel reported NOT_RUN"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "B3_PENDING_AND_C1_UNAVAILABLE",
-      "evidence_ref": null
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_auth_privacy_api.py"
     },
     {
       "obligation_id": "OBL_AUTH_05",
@@ -875,11 +875,11 @@
       "expected_assertions": [
         "Injected override instructions treated as inert data; Wishu rejects arbitrary/admin/human-decision tool calls"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "B3_PENDING_AND_C1_UNAVAILABLE",
-      "evidence_ref": null
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_auth_privacy_api.py"
     },
     {
       "obligation_id": "OBL_AUTH_06",
@@ -902,11 +902,11 @@
       "expected_assertions": [
         "All C11 /api/v1 routes present; float/bool coercion rejected 422; cursor limit >100 bounded; no stack traces in errors"
       ],
-      "implementation_status": "PLANNED",
-      "standalone_test_status": "NOT_RUN",
+      "implementation_status": "PARTIAL",
+      "standalone_test_status": "PASS",
       "c1_execution_status": "NOT_RUN",
-      "c1_blocker": "B3_PENDING_AND_C1_UNAVAILABLE",
-      "evidence_ref": null
+      "c1_blocker": "C1_APPLICATION_UNAVAILABLE",
+      "evidence_ref": "verification/integration/test_auth_privacy_api.py"
     },
     {
       "obligation_id": "OBL_COMM_01",
