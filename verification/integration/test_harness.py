@@ -244,23 +244,60 @@ class AcceptanceHarnessTests(unittest.TestCase):
         self.assertFalse(chk_leak["canary_absent"])
         self.assertEqual(chk_leak["leaked_channel_indices"], [0])
 
+        valid_obs = [{"assertion_id": "status_match", "expected": 200, "observed": 200, "passed": True}]
         with tempfile.TemporaryDirectory() as td:
-            rec_pass = SuiteRunRecorder("s1", "HARNESS", "r1", expected_case_ids=("C1",), runs_dir=Path(td))
+            rec_pass = SuiteRunRecorder("s1", "HARNESS", "r1", expected_case_ids=("C1",), canary_values=(canary,), runs_dir=Path(td))
             with self.assertRaises(ValueError):
-                # PASS without non-empty assertions must fail!
+                # PASS without assertions or observed_assertions must fail!
                 rec_pass.record_case("C1", "PASS", assertions=())
-            rec_pass.record_case("C1", "PASS", assertions=("observed=ok",))
+            with self.assertRaises(ValueError):
+                # PASS with ONLY generic prose assertion description (no structured observed_assertions) must fail!
+                rec_pass.record_case("C1", "PASS", assertions=("check succeeded",))
+            with self.assertRaises(ValueError):
+                # PASS with contradictory observed_assertion (expected=200, observed=409, passed=True) must fail!
+                rec_pass.record_case(
+                    "C1",
+                    "PASS",
+                    observed_assertions=[{"assertion_id": "x", "expected": 200, "observed": 409, "passed": True}],
+                )
+            with self.assertRaises(ValueError):
+                # PASS with generic prose expected/observed must fail!
+                rec_pass.record_case(
+                    "C1",
+                    "PASS",
+                    observed_assertions=[{"assertion_id": "x", "expected": "ok", "observed": "ok", "passed": True}],
+                )
+            rec_pass.record_case(
+                "C1",
+                "PASS",
+                assertions=("HTTP status 200 verified",),
+                observed_assertions=[
+                    {
+                        "assertion_id": "http_and_redaction",
+                        "expected": {"status": 200, "budget": f"hidden {canary}"},
+                        "observed": {"status": 200, "budget": f"hidden {canary}"},
+                        "passed": True,
+                    }
+                ],
+                evidence_ref="runs/r1/s1.json",
+            )
             with self.assertRaises(ValueError):
                 # Duplicate case_id rejected!
-                rec_pass.record_case("C1", "PASS", assertions=("dup",))
+                rec_pass.record_case("C1", "PASS", assertions=("dup",), observed_assertions=valid_obs)
             _, sum_p, ec_p = rec_pass.write_artifacts()
             self.assertEqual(ec_p, EXIT_PASS)
             self.assertEqual(sum_p["overall_status"], "PASS")
             self.assertTrue(sum_p["coverage_complete"])
+            self.assertNotIn(canary, json.dumps(sum_p))
+
+            # Commercial COMP-* PASS without before_state/after_state rejected (T09)!
+            rec_comp = SuiteRunRecorder("sc", "COMMERCE", "rc", expected_case_ids=("COMP-01",), runs_dir=Path(td))
+            with self.assertRaises(ValueError):
+                rec_comp.record_case("COMP-01", "PASS", observed_assertions=valid_obs)
 
             # Incomplete coverage against expected_case_ids cannot return EXIT_PASS!
             rec_inc = SuiteRunRecorder("s_inc", "HARNESS", "r_inc", expected_case_ids=("C1", "C2"), runs_dir=Path(td))
-            rec_inc.record_case("C1", "PASS", assertions=("ok",))
+            rec_inc.record_case("C1", "PASS", assertions=("http 200",), observed_assertions=valid_obs)
             _, sum_inc, ec_inc = rec_inc.write_artifacts()
             self.assertEqual(ec_inc, EXIT_BLOCKED)
             self.assertFalse(sum_inc["coverage_complete"])

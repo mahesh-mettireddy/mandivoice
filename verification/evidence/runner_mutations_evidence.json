@@ -1,7 +1,7 @@
 {
   "scope_note": "Targeted adversarial mutants against verification boundaries (not production code mutation coverage).",
-  "targeted_mutants": 16,
-  "detected_mutants": 16,
+  "targeted_mutants": 21,
+  "detected_mutants": 21,
   "surviving_mutants": 0,
   "surviving_ids": [],
   "passed": true,
@@ -133,6 +133,46 @@
       "description": "Missing module tests fail closed and flag stale MODULE_STATUS",
       "detected": true,
       "detail": "exit_code=1, accepted=False, stale=True"
+    },
+    {
+      "mutant_id": "MUT_T03_01",
+      "issue_ref": "T03",
+      "module": "integration",
+      "description": "Malformed pagination payload without items rejected",
+      "detected": true,
+      "detail": "rejected=AUTH-06 OpenAPI missing C11 routes: ['/api/v1/auth/login', '/api/v1/auth/logout', '/api/v1/me', '/api/v1/localities', '/api/v1/capabilities', '/api/v1/market/references', '/api/v1/seller/drafts', '/api/v1/seller/listings', '/api/v1/marketplace/listings', '/api/v1/marketplace/demands', '/api/v1/buyer/goals', '/api/v1/buyer/quotes', '/api/v1/offers', '/api/v1/proposals/', '/api/v1/actions/', '/api/v1/agreements/', '/api/v1/activity', '/api/v1/history', '/api/v1/wishu/turn', '/api/v1/admin/stats', '/api/v1/health/live', '/api/v1/health/ready']"
+    },
+    {
+      "mutant_id": "MUT_T04_01",
+      "issue_ref": "T04",
+      "module": "integration",
+      "description": "Unknown selected quote ID rejected even when confirmed list non-empty",
+      "detected": true,
+      "detail": "rejected=COMM-04 unknown/unconfirmed quote IDs selected: ['q_unknown']"
+    },
+    {
+      "mutant_id": "MUT_T05_01",
+      "issue_ref": "T05",
+      "module": "integration",
+      "description": "CREATE_DRAFT without patches rejected by C09 union validator",
+      "detected": true,
+      "detail": "rejected=WISHU-01 'CREATE_DRAFT' requires at least one grounded patch"
+    },
+    {
+      "mutant_id": "MUT_T08_01",
+      "issue_ref": "T08",
+      "module": "integration",
+      "description": "partial_consents unique index missing partial WHERE predicate rejected",
+      "detected": true,
+      "detail": "valid=False, errors=[\"Missing partial UNIQUE index on partial_consents(bound_offer_id, bound_terms_version) WHERE state='VALID' AND bound_offer_id IS NOT NULL\"]"
+    },
+    {
+      "mutant_id": "MUT_T09_01",
+      "issue_ref": "T09",
+      "module": "evidence",
+      "description": "Prose-only PASS without observed_assertions rejected",
+      "detected": true,
+      "detail": "rejected=C1: PASS requires non-empty structured observed_assertions (assertion_id, expected, observed, passed=True); generic assertion descriptions alone are rejected"
     }
   ]
 }

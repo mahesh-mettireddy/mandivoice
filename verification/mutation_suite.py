@@ -21,6 +21,27 @@ from unittest.mock import patch
 
 from verification.challenges.evaluator import evaluate_challenge_results
 from verification.challenges.schema import load_and_validate_scenarios
+from verification.integration.auth_api_suite import (
+    AuthPrivacyContractViolation,
+    assert_c11_openapi_and_pagination,
+)
+from verification.integration.c1_commercial_driver import (
+    REQUIRED_C05_INDEX_TABLES,
+    REQUIRED_C05_TABLES,
+    REQUIRED_COLUMN_TYPES,
+    REQUIRED_FOREIGN_KEYS,
+    REQUIRED_UNIQUE_SCOPES,
+    validate_c05_pg_catalog,
+)
+from verification.integration.commerce_market_suite import (
+    CommerceContractViolation,
+    assert_quotes_clone_and_demand_contracts,
+)
+from verification.integration.evidence import SuiteRunRecorder
+from verification.integration.wishu_provider_suite import (
+    WishuProviderContractViolation,
+    validate_model_interpretation_contract,
+)
 from verification.market.validator import evaluate_comparable_evidence
 from verification.oracle.comparator import (
     ProductionAllocationResult,
@@ -364,6 +385,89 @@ def _mut_run_01_missing_module() -> tuple[bool, str]:
         return detected, f"exit_code={summary['exit_code']}, accepted={summary['complete_toolkit_accepted']}, stale={summary['stale_status_detected']}"
 
 
+def _mut_t03_pagination_missing_items() -> tuple[bool, str]:
+    openapi = {"paths": {"/api/v1/auth/register": {}, "/api/v1/market/reference": {}, "/health/live": {}, "/health/ready": {}}}
+    try:
+        assert_c11_openapi_and_pagination(
+            openapi,
+            200,
+            None,
+            pagination_probe_path="/api/v1/listings?limit=500",
+            response_json={"wrong": "shape"},
+        )
+        return False, "accepted malformed pagination payload without items"
+    except AuthPrivacyContractViolation as exc:
+        return True, f"rejected={exc}"
+
+
+def _mut_t04_unknown_selected_quote() -> tuple[bool, str]:
+    try:
+        assert_quotes_clone_and_demand_contracts(
+            quote_plan_response={"executable": False, "selected_quote_ids": ["q1", "q_unknown"]},
+            confirmed_quote_ids=["q1"],
+            unconfirmed_quote_ids=["q2"],
+            cloned_goal_payload={"cloned_from_id": "g0", "offers_count": 0, "agreements_count": 0, "approvals_count": 0},
+            original_goal_id="g0",
+            public_demand_payload={"commodity": "tomato", "qty_kg": 300},
+            private_canary="13987654",
+            farmer_opportunities_payload=[{"demand_id": "d1", "qty_kg": 300}],
+        )
+        return False, "accepted unknown selected quote ID q_unknown"
+    except CommerceContractViolation as exc:
+        return True, f"rejected={exc}"
+
+
+def _mut_t05_incomplete_wishu_interpretation() -> tuple[bool, str]:
+    try:
+        validate_model_interpretation_contract({"intent": "CREATE_DRAFT", "target": {"kind": "SELLER_DRAFT"}, "patches": []})
+        return False, "accepted CREATE_DRAFT with empty patches"
+    except WishuProviderContractViolation as exc:
+        return True, f"rejected={exc}"
+
+
+def _mut_t08_missing_partial_consent_predicate() -> tuple[bool, str]:
+    cols = {
+        tbl: {c: {"data_type": ts[0], "udt_name": ts[0], "nullable": False} for c, ts in cmap.items()}
+        for tbl, cmap in REQUIRED_COLUMN_TYPES.items()
+    }
+    indexes: dict[str, list[dict[str, Any]]] = {}
+    for tbl, ucols in REQUIRED_UNIQUE_SCOPES:
+        indexes.setdefault(tbl, []).append({"unique": True, "primary": False, "columns": list(ucols), "predicate": None})
+    # Missing WHERE state='VALID' AND bound_offer_id IS NOT NULL predicate!
+    indexes.setdefault("partial_consents", []).append(
+        {"unique": True, "primary": False, "columns": ["bound_offer_id", "bound_terms_version"], "predicate": None}
+    )
+    for tbl in REQUIRED_C05_INDEX_TABLES:
+        indexes.setdefault(tbl, []).append({"unique": False, "primary": False, "columns": ["id"], "predicate": None})
+    cat = {
+        "tables": list(REQUIRED_C05_TABLES) + ["alembic_version"],
+        "columns": cols,
+        "checks": {
+            "listings": ["CHECK ((remaining_qty_kg >= 0) AND (remaining_qty_kg <= initial_qty_kg))", "CHECK ((ask_rate_paise_per_kg > 0))"],
+            "buyer_goals": ["CHECK (((budget_mode = 'CAPPED') AND (budget_paise >= 0)) OR (budget_mode IN ('UNKNOWN','UNLIMITED')))"],
+            "offer_terms": ["CHECK ((qty_kg > 0) AND (rate_paise_per_kg > 0) AND (total_paise = qty_kg * rate_paise_per_kg))"],
+            "agreements": ["CHECK ((qty_kg > 0) AND (rate_paise_per_kg > 0) AND (total_paise = qty_kg * rate_paise_per_kg))"],
+            "partial_consents": ["CHECK (state IN ('VALID', 'INVALIDATED'))"],
+        },
+        "indexes": indexes,
+        "foreign_keys": [{"table": t, "ref_table": r, "delete_rule": "RESTRICT"} for t, r in REQUIRED_FOREIGN_KEYS],
+        "cascade_fks": [],
+        "alembic_revisions": ["0001_head"],
+    }
+    res = validate_c05_pg_catalog(cat)
+    return (not res["valid"]), f"valid={res['valid']}, errors={res['errors']}"
+
+
+def _mut_t09_prose_only_evidence() -> tuple[bool, str]:
+    with tempfile.TemporaryDirectory() as td:
+        rec = SuiteRunRecorder("mut_t09", "HARNESS", "run_mut", expected_case_ids=("C1",), runs_dir=Path(td))
+        try:
+            rec.record_case("C1", "PASS", assertions=("check succeeded",))
+            return False, "accepted prose-only PASS without structured observed_assertions"
+        except ValueError as exc:
+            return True, f"rejected={exc}"
+
+
 MUTANTS: tuple[MutantCheck, ...] = (
     MutantCheck("MUT_OR_01", "OR-01", "oracle", "Correct arithmetic with executable=False rejected", _mut_or_01_wrong_executable),
     MutantCheck("MUT_OR_02", "OR-02", "oracle", "Forbidden COMMITTED authorization status rejected", _mut_or_02_forbidden_auth_status),
@@ -381,6 +485,11 @@ MUTANTS: tuple[MutantCheck, ...] = (
     MutantCheck("MUT_UI_04", "UI-04", "responsive", "Parent-directory traversal in evidence inventory rejected", _mut_ui_04_escaping_evidence_path),
     MutantCheck("MUT_UI_07", "UI-07", "responsive", "HTTP 500 response classified INVALID_HTTP_RESPONSE", _mut_ui_07_http_500_smoke),
     MutantCheck("MUT_RUN_01", "RUN-01", "runner", "Missing module tests fail closed and flag stale MODULE_STATUS", _mut_run_01_missing_module),
+    MutantCheck("MUT_T03_01", "T03", "integration", "Malformed pagination payload without items rejected", _mut_t03_pagination_missing_items),
+    MutantCheck("MUT_T04_01", "T04", "integration", "Unknown selected quote ID rejected even when confirmed list non-empty", _mut_t04_unknown_selected_quote),
+    MutantCheck("MUT_T05_01", "T05", "integration", "CREATE_DRAFT without patches rejected by C09 union validator", _mut_t05_incomplete_wishu_interpretation),
+    MutantCheck("MUT_T08_01", "T08", "integration", "partial_consents unique index missing partial WHERE predicate rejected", _mut_t08_missing_partial_consent_predicate),
+    MutantCheck("MUT_T09_01", "T09", "evidence", "Prose-only PASS without observed_assertions rejected", _mut_t09_prose_only_evidence),
 )
 
 

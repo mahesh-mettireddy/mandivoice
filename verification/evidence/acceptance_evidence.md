@@ -1,6 +1,6 @@
 # MandiVoice Acceptance Evidence Report
 
-- **Tested revision:** `c7ecbc07d15b8158f80e204717c0a0cc184e8f80`
+- **Tested revision:** `6331416eb75c094a33494844ef666579fc5e2719`
 - **Verification branch:** `test/verification-toolkit`
 - **Complete Toolkit Acceptance:** `PASS`
 - **Declared Scope Toolkit Status:** `PASS`

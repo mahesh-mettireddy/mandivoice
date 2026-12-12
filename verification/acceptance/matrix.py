@@ -9,6 +9,8 @@ import sys
 from pathlib import Path
 from typing import Any, Mapping
 
+from verification.integration.evidence import validate_observed_assertion
+
 ACCEPTANCE_DIR = Path(__file__).resolve().parent
 VERIFICATION_DIR = ACCEPTANCE_DIR.parent
 REPO_ROOT = VERIFICATION_DIR.parent
@@ -291,8 +293,12 @@ def reconcile_obligations_from_evidence(
         raise MatrixValidationError("Toolkit evidence came from undisclosed dirty workspace")
 
     mod_by_key = {r["module"]: r for r in toolkit_summary.get("results", []) if isinstance(r, Mapping) and "module" in r}
+    known_live_ids = {
+        str(r.get("live_case_id") or r["obligation_id"]).strip()
+        for r in matrix_data["obligations"]
+    }
 
-    # Build verified case map across external suite outputs with separate revision, run_id & service checks
+    # Build verified case map across external suite outputs with separate revision, run_id, counts & observed evidence checks
     ext_cases: dict[str, str] = {}
     for suite_name, suite_payload in external_suites.items():
         s_run_id = suite_payload.get("run_id")
@@ -329,7 +335,34 @@ def reconcile_obligations_from_evidence(
                 )
 
         suite_cases = suite_payload.get("cases", [])
-        has_live_pass_or_fail = any(c.get("status") in ("PASS", "FAIL") for c in suite_cases)
+        if not isinstance(suite_cases, list):
+            raise MatrixValidationError(f"External suite {suite_name!r}: 'cases' must be a list")
+        counts_obj = suite_payload.get("counts")
+        if isinstance(counts_obj, Mapping):
+            actual_total = len(suite_cases)
+            actual_passed = sum(1 for c in suite_cases if isinstance(c, Mapping) and c.get("status") == "PASS")
+            actual_failed = sum(1 for c in suite_cases if isinstance(c, Mapping) and c.get("status") == "FAIL")
+            actual_blocked = sum(1 for c in suite_cases if isinstance(c, Mapping) and c.get("status") == "BLOCKED")
+            actual_not_run = sum(1 for c in suite_cases if isinstance(c, Mapping) and c.get("status") == "NOT_RUN")
+            declared = {
+                "total": counts_obj.get("total"),
+                "passed": counts_obj.get("passed"),
+                "failed": counts_obj.get("failed"),
+                "blocked": counts_obj.get("blocked"),
+                "not_run": counts_obj.get("not_run"),
+            }
+            if (
+                declared["total"] != actual_total
+                or declared["passed"] != actual_passed
+                or declared["failed"] != actual_failed
+                or declared["blocked"] != actual_blocked
+                or declared["not_run"] != actual_not_run
+            ):
+                raise MatrixValidationError(
+                    f"External suite {suite_name!r}: inconsistent counts {declared!r} vs actual cases"
+                )
+
+        has_live_pass_or_fail = any(isinstance(c, Mapping) and c.get("status") in ("PASS", "FAIL") for c in suite_cases)
         s_app_rev = suite_payload.get("application_revision") or suite_payload.get("tested_revision")
         if app_expected or has_live_pass_or_fail:
             s_app_str = str(s_app_rev).strip() if s_app_rev else ""
@@ -346,15 +379,36 @@ def reconcile_obligations_from_evidence(
 
         seen_local: set[str] = set()
         for c in suite_cases:
+            if not isinstance(c, Mapping):
+                raise MatrixValidationError(f"External suite {suite_name!r}: case entry must be mapping")
             cid = str(c.get("case_id", "")).strip()
             st = str(c.get("status", "")).strip()
             if not cid or st not in ALLOWED_EXEC_STATUSES:
                 raise MatrixValidationError(f"Invalid case entry in {suite_name!r}: {c!r}")
+            if cid not in known_live_ids:
+                raise MatrixValidationError(f"Unknown case_id {cid!r} in external suite {suite_name!r}")
             if cid in seen_local or cid in ext_cases:
                 raise MatrixValidationError(f"Duplicate live case_id {cid!r} across external evidence")
+            if c.get("run_id") is not None and str(c["run_id"]).strip() != s_run_id.strip():
+                raise MatrixValidationError(f"{suite_name}.{cid}: case run_id {c['run_id']!r} != suite run_id {s_run_id!r}")
+            if c.get("application_revision") is not None and app_expected and str(c["application_revision"]).strip() != app_expected:
+                raise MatrixValidationError(f"{suite_name}.{cid}: case application_revision mismatch")
             seen_local.add(cid)
-            if st == "PASS" and not c.get("assertions"):
-                raise MatrixValidationError(f"{suite_name}.{cid}: PASS without observed assertions rejected")
+            if st == "PASS":
+                obs_list = c.get("observed_assertions")
+                if not isinstance(obs_list, list) or not obs_list:
+                    raise MatrixValidationError(
+                        f"{suite_name}.{cid}: PASS without structured observed_assertions rejected (generic descriptions alone are insufficient)"
+                    )
+                for obs in obs_list:
+                    try:
+                        validate_observed_assertion(obs, case_id=cid, require_pass=True)
+                    except ValueError as exc:
+                        raise MatrixValidationError(str(exc)) from exc
+                if cid.startswith("COMP-") and (c.get("before_state") is None or c.get("after_state") is None):
+                    raise MatrixValidationError(
+                        f"{suite_name}.{cid}: commercial transaction PASS requires before_state and after_state"
+                    )
             ext_cases[cid] = st
 
     manual_map = manual_evidence or {}
@@ -399,12 +453,26 @@ def reconcile_obligations_from_evidence(
                 if not m_rev or (app_expected and me.get("application_revision") and str(me["application_revision"]).strip() != app_expected) or (me.get("verification_revision") and str(me["verification_revision"]).strip() != tk_expected) or (not me.get("application_revision") and not me.get("verification_revision") and m_rev not in (tk_expected, app_expected or "")):
                     raise MatrixValidationError(f"Manual evidence for {oid} has missing or stale revision: {m_rev!r}")
                 m_st = str(me.get("status", "NOT_RUN")).strip()
+                if m_st not in ALLOWED_EXEC_STATUSES:
+                    raise MatrixValidationError(f"Manual evidence for {oid} has invalid status: {m_st!r}")
                 if m_st == "PASS":
-                    if oid == "OBL_MANUAL_NATIVE_SPEAKER_REVIEW" and not me.get("native_reviewer_id"):
-                        raise MatrixValidationError(f"{oid}: PASS requires native_reviewer_id")
-                    if not me.get("reviewer_id") or not me.get("procedure_ref"):
-                        raise MatrixValidationError(f"{oid}: PASS requires reviewer_id and procedure_ref")
-                derived_c1 = m_st if m_st in ALLOWED_EXEC_STATUSES else "NOT_RUN"
+                    if not isinstance(me.get("reviewer_id"), str) or not me["reviewer_id"].strip():
+                        raise MatrixValidationError(f"{oid}: PASS requires reviewer_id")
+                    if not isinstance(me.get("procedure_ref"), str) or not me["procedure_ref"].strip():
+                        raise MatrixValidationError(f"{oid}: PASS requires procedure_ref")
+                    outcome = me.get("review_outcome")
+                    if not isinstance(outcome, str) or not outcome.strip() or any(bad in outcome.casefold() for bad in ("fail", "reject", "not run", "blocked")):
+                        raise MatrixValidationError(f"{oid}: PASS requires explicit consistent review_outcome")
+                    if oid == "OBL_MANUAL_NATIVE_SPEAKER_REVIEW":
+                        if not me.get("native_reviewer_id") or me.get("fluent_speaker_verified") is not True:
+                            raise MatrixValidationError(f"{oid}: PASS requires native_reviewer_id and fluent_speaker_verified=True")
+                    if oid == "OBL_MANUAL_INDEPENDENT_EGM_AND_COUNCIL":
+                        if me.get("independent_fresh_context") is not True or me.get("live_audio_executed") is not True:
+                            raise MatrixValidationError(f"{oid}: PASS requires independent_fresh_context=True and live_audio_executed=True")
+                        ext_models = me.get("external_models_executed")
+                        if not isinstance(ext_models, list) or len(ext_models) < 2:
+                            raise MatrixValidationError(f"{oid}: PASS requires external_models_executed (>=2 distinct models)")
+                derived_c1 = m_st
             else:
                 derived_c1 = "NOT_RUN"
         else:

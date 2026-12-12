@@ -70,9 +70,26 @@ class AcceptanceRunnerAndControlsTests(unittest.TestCase):
                 "application_revision": "c1_app_sha_222",
                 "application_service": "mandivoice",
                 "workspace_dirty": False,
+                "counts": {"total": 2, "passed": 2, "failed": 0, "blocked": 0, "not_run": 0},
                 "cases": [
-                    {"case_id": "COMP-01", "status": "PASS", "assertions": ["race <= stock"]},
-                    {"case_id": "C1_UNIT_MONEY_BOUNDS", "status": "PASS", "assertions": ["422 on bool"]},
+                    {
+                        "case_id": "COMP-01",
+                        "status": "PASS",
+                        "assertions": ["race <= stock"],
+                        "observed_assertions": [
+                            {"assertion_id": "remaining_kg", "expected": 0, "observed": 0, "passed": True}
+                        ],
+                        "before_state": {"remaining_qty_kg": 300},
+                        "after_state": {"remaining_qty_kg": 0},
+                    },
+                    {
+                        "case_id": "C1_UNIT_MONEY_BOUNDS",
+                        "status": "PASS",
+                        "assertions": ["422 on bool"],
+                        "observed_assertions": [
+                            {"assertion_id": "bool_http_status", "expected": 422, "observed": 422, "passed": True}
+                        ],
+                    },
                 ],
             }
         }
@@ -184,7 +201,46 @@ class AcceptanceRunnerAndControlsTests(unittest.TestCase):
                 },
             )
 
-        # 8. External PASS without observed assertions rejected
+        # 8. External PASS without structured observed_assertions (description-only or empty) rejected (T09)
+        for bad_case in (
+            {"case_id": "COMP-01", "status": "PASS", "assertions": []},
+            {"case_id": "COMP-01", "status": "PASS", "assertions": ["generic success description"]},
+            {
+                "case_id": "UNKNOWN_FAKE_CASE",
+                "status": "PASS",
+                "observed_assertions": [{"assertion_id": "a", "expected": 1, "observed": 1, "passed": True}],
+            },
+            {
+                "case_id": "COMP-01",
+                "status": "PASS",
+                "observed_assertions": [{"assertion_id": "stock", "expected": 0, "observed": 50, "passed": True}],
+                "before_state": {"remaining": 300},
+                "after_state": {"remaining": 50},
+            },
+            {
+                "case_id": "COMP-01",
+                "status": "PASS",
+                "observed_assertions": [{"assertion_id": "stock", "expected": 0, "observed": 0, "passed": True}],
+            },  # missing before_state / after_state
+        ):
+            with self.assertRaises(MatrixValidationError):
+                reconcile_obligations_from_evidence(
+                    mat,
+                    verification_revision="tk_sha_111",
+                    application_revision="c1_app_sha_222",
+                    expected_run_id="run_xyz",
+                    toolkit_summary=toolkit,
+                    external_suites={
+                        "s1": {
+                            "run_id": "run_xyz",
+                            "application_revision": "c1_app_sha_222",
+                            "application_service": "mandivoice",
+                            "cases": [bad_case],
+                        }
+                    },
+                )
+
+        # 9. Inconsistent suite counts rejected, and unexecuted EGM/AI Council/native speaker PASS rejected (T09)
         with self.assertRaises(MatrixValidationError):
             reconcile_obligations_from_evidence(
                 mat,
@@ -197,7 +253,27 @@ class AcceptanceRunnerAndControlsTests(unittest.TestCase):
                         "run_id": "run_xyz",
                         "application_revision": "c1_app_sha_222",
                         "application_service": "mandivoice",
-                        "cases": [{"case_id": "COMP-01", "status": "PASS", "assertions": []}],
+                        "counts": {"total": 10, "passed": 10, "failed": 0, "blocked": 0, "not_run": 0},
+                        "cases": ext_diff_rev["s1"]["cases"],
+                    }
+                },
+            )
+        with self.assertRaises(MatrixValidationError):
+            reconcile_obligations_from_evidence(
+                mat,
+                verification_revision="tk_sha_111",
+                application_revision="c1_app_sha_222",
+                expected_run_id="run_xyz",
+                toolkit_summary=toolkit,
+                external_suites={},
+                manual_evidence={
+                    "OBL_MANUAL_INDEPENDENT_EGM_AND_COUNCIL": {
+                        "application_revision": "c1_app_sha_222",
+                        "status": "PASS",
+                        "reviewer_id": "self_same_agent",
+                        "procedure_ref": "skills/mandivoice-egm",
+                        "review_outcome": "APPROVED",
+                        "independent_fresh_context": False,  # self-review cannot pass independent EGM!
                     }
                 },
             )

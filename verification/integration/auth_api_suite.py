@@ -319,6 +319,15 @@ def run_auth_privacy_suite(
                             "C11 OpenAPI routes present",
                             f"Actual HTTP GET {pagination_probe_path} observed status={pg_resp.status}, items={items_count}",
                         ],
+                        observed_assertions=[
+                            {
+                                "assertion_id": "openapi_and_pagination_bound",
+                                "expected": {"http_status_in": [200, 422], "items_len_max": 100},
+                                "observed": {"http_status": pg_resp.status, "items_len": items_count},
+                                "passed": True,
+                            }
+                        ],
+                        http_outcomes=[pg_resp.status],
                     )
     except Exception as exc:
         recorder.record_case("OBL_AUTH_06", "FAIL", error=str(exc))

@@ -46,10 +46,58 @@ _INLINE_SECRET_RE = re.compile(
     r"(Bearer\s+[A-Za-z0-9._-]+|AIza[0-9A-Za-z_-]{20,}|postgresql://[^\s\"']+|-----BEGIN [A-Z ]*PRIVATE KEY-----)",
     re.IGNORECASE,
 )
+_GENERIC_PROSE_ONLY = frozenset({"ok", "pass", "passed", "success", "succeeded", "done", "valid", "true", "verified", "succeeded."})
 
 
 def _sha256_prefix(val: str, length: int = 12) -> str:
     return hashlib.sha256(val.encode("utf-8")).hexdigest()[:length]
+
+
+def _is_generic_prose(val: Any) -> bool:
+    return isinstance(val, str) and (not val.strip() or val.strip().casefold() in _GENERIC_PROSE_ONLY)
+
+
+def validate_observed_assertion(
+    obs: Mapping[str, Any],
+    *,
+    case_id: str,
+    require_pass: bool = False,
+    canary_values: Sequence[str] = (),
+) -> dict[str, Any]:
+    """Validate structured observed assertion evidence (reject generic descriptions & contradictions)."""
+    if not isinstance(obs, Mapping):
+        raise ValueError(f"{case_id}: observed_assertion entry must be a mapping")
+    aid = obs.get("assertion_id")
+    if not isinstance(aid, str) or not aid.strip():
+        raise ValueError(f"{case_id}: observed_assertion requires non-empty assertion_id")
+    if "expected" not in obs or obs["expected"] is None or _is_generic_prose(obs["expected"]):
+        raise ValueError(f"{case_id}.{aid}: observed_assertion requires concrete 'expected' invariant/value")
+    if "observed" not in obs or obs["observed"] is None or _is_generic_prose(obs["observed"]):
+        raise ValueError(f"{case_id}.{aid}: observed_assertion requires concrete 'observed' measurement")
+    passed = obs.get("passed")
+    if not isinstance(passed, bool):
+        raise ValueError(f"{case_id}.{aid}: observed_assertion requires boolean 'passed'")
+    if require_pass and passed is not True:
+        raise ValueError(f"{case_id}.{aid}: PASS case cannot contain failed/unverified observed_assertion")
+
+    exp_val = obs["expected"]
+    obs_val = obs["observed"]
+    if passed is True:
+        if type(exp_val) is type(obs_val) and isinstance(exp_val, (bool, int)) and exp_val != obs_val:
+            raise ValueError(
+                f"{case_id}.{aid}: contradictory observation (passed=True with expected={exp_val!r} != observed={obs_val!r})"
+            )
+        if isinstance(exp_val, Mapping) and isinstance(obs_val, Mapping):
+            for k in set(exp_val.keys()) & set(obs_val.keys()):
+                ev, ov = exp_val[k], obs_val[k]
+                if type(ev) is type(ov) and isinstance(ev, (bool, int, str)) and ev != ov:
+                    raise ValueError(
+                        f"{case_id}.{aid}: contradictory key {k!r} (expected={ev!r} != observed={ov!r})"
+                    )
+
+    sanitized = sanitize_evidence_payload(dict(obs), canary_values=canary_values)
+    sanitized["assertion_id"] = aid.strip()
+    return sanitized
 
 
 def sanitize_evidence_payload(obj: Any, *, canary_values: Sequence[str] = ()) -> Any:
@@ -141,11 +189,20 @@ class SuiteRunRecorder:
         status: str,
         *,
         assertions: Sequence[str] = (),
+        observed_assertions: Sequence[Mapping[str, Any]] = (),
+        evidence_ref: str | None = None,
+        before_state: Mapping[str, Any] | None = None,
+        after_state: Mapping[str, Any] | None = None,
+        http_outcomes: Sequence[Any] | None = None,
+        db_invariants: Mapping[str, Any] | None = None,
+        run_id: str | None = None,
         detail: Mapping[str, Any] | None = None,
         error: str | None = None,
     ) -> None:
         if not isinstance(case_id, str) or not case_id.strip():
             raise ValueError("case_id must be a non-empty string")
+        if run_id is not None and str(run_id).strip() != self.run_id:
+            raise ValueError(f"{case_id}: run_id mismatch {run_id!r} != {self.run_id!r}")
         if case_id in self._seen_case_ids:
             raise ValueError(f"Duplicate case_id in integration evidence: {case_id!r}")
         if self.expected_case_ids and case_id not in self.expected_case_ids:
@@ -153,15 +210,42 @@ class SuiteRunRecorder:
         if status not in ("PASS", "FAIL", "NOT_RUN", "BLOCKED"):
             raise ValueError(f"Invalid case status: {status!r}")
         clean_assertions = [str(a).strip() for a in assertions if isinstance(a, str) and a.strip()]
-        if status == "PASS" and not clean_assertions:
-            raise ValueError(f"{case_id}: PASS requires at least one non-empty observed assertion")
+        clean_observed = [
+            validate_observed_assertion(
+                o,
+                case_id=case_id,
+                require_pass=(status == "PASS"),
+                canary_values=self.canary_values,
+            )
+            for o in observed_assertions
+        ]
+        if status == "PASS" and not clean_observed:
+            raise ValueError(
+                f"{case_id}: PASS requires non-empty structured observed_assertions (assertion_id, expected, observed, passed=True); generic assertion descriptions alone are rejected"
+            )
+        if status == "PASS" and case_id.startswith("COMP-") and (before_state is None or after_state is None):
+            raise ValueError(
+                f"{case_id}: commercial transaction PASS requires before_state and after_state observations"
+            )
 
         self._seen_case_ids.add(case_id)
         entry: dict[str, Any] = {
             "case_id": case_id,
+            "run_id": self.run_id,
             "status": status,
             "assertions": clean_assertions,
+            "observed_assertions": clean_observed,
         }
+        if evidence_ref is not None:
+            entry["evidence_ref"] = sanitize_evidence_payload(str(evidence_ref), canary_values=self.canary_values)
+        if before_state is not None:
+            entry["before_state"] = sanitize_evidence_payload(before_state, canary_values=self.canary_values)
+        if after_state is not None:
+            entry["after_state"] = sanitize_evidence_payload(after_state, canary_values=self.canary_values)
+        if http_outcomes is not None:
+            entry["http_outcomes"] = sanitize_evidence_payload(list(http_outcomes), canary_values=self.canary_values)
+        if db_invariants is not None:
+            entry["db_invariants"] = sanitize_evidence_payload(db_invariants, canary_values=self.canary_values)
         if detail is not None:
             entry["detail"] = sanitize_evidence_payload(detail, canary_values=self.canary_values)
         if error is not None:

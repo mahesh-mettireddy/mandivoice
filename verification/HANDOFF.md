@@ -10,7 +10,7 @@
 ## Fail-Closed Runner & Targeted Adversarial Mutation Suite
 
 - `python verification/run_all.py`: Executes all 6 verification modules with bounded per-module timeouts (`--timeout`, default `120s`), parses actual `unittest` counts (`tests_run`, `failures`, `errors`, `skipped`), rejects `0`-test runs and skipped tests, detects stale `MODULE_STATUS.json` claims, and records `tested_revision` + `execution_scope` (`FULL_SUITE` vs `PARTIAL_MODULE`).
-- `python -m verification.mutation_suite`: Runs 16 deterministic targeted mutants against hardened verification boundaries across all modules + runner (`surviving_mutants` must be `0`). Tests toolkit boundaries only; NOT production code mutation coverage.
+- `python -m verification.mutation_suite`: Runs 21 deterministic targeted mutants (16 V2 + 5 T03/T04/T05/T08/T09) against hardened verification boundaries across all modules, runner, integration contracts, and evidence reconciliation (`surviving_mutants` must be `0`). Tests toolkit boundaries only; NOT production code mutation coverage.
 - `python -m unittest discover -s verification -p "test_runner_*.py" -v`: Executes runner failure modes (`RUN-01..04`), cross-module acceptance distinctions, and mutation detection assertions.
 
 ## Verified Integration Schemas for Future Codex / AntiGravity C1 Runs

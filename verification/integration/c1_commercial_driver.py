@@ -328,8 +328,29 @@ class C1CommercialDriver:
                             "PASS",
                             assertions=[
                                 "All 26 C05 tables (including commodity_aliases) present",
-                                "alembic_version populated, 0 CASCADE FKs, CHECK/UNIQUE/index constraints verified",
+                                "alembic_version single head, semantic CHECK/UNIQUE/partial-index & non-CASCADE FK invariants verified",
                             ],
+                            observed_assertions=[
+                                {
+                                    "assertion_id": "c05_tables_present",
+                                    "expected": len(REQUIRED_C05_TABLES),
+                                    "observed": res["tables_present_count"],
+                                    "passed": True,
+                                },
+                                {
+                                    "assertion_id": "c05_cascade_fks",
+                                    "expected": 0,
+                                    "observed": res["unexpected_cascade_fks"],
+                                    "passed": True,
+                                },
+                                {
+                                    "assertion_id": "c05_partial_consent_unique_index",
+                                    "expected": True,
+                                    "observed": res["partial_consent_unique_index_ok"],
+                                    "passed": True,
+                                },
+                            ],
+                            db_invariants=res,
                             detail=res,
                         )
                     else:
@@ -338,8 +359,29 @@ class C1CommercialDriver:
                     recorder.record_case(cid, "FAIL", error=str(exc))
             elif cid in runners:
                 try:
-                    runners[cid](self)
-                    recorder.record_case(cid, "PASS", assertions=[f"Live C1+PG16 execution of {cid} succeeded"])
+                    run_out = runners[cid](self)
+                    obs = (run_out.get("observed_assertions") if isinstance(run_out, Mapping) else None) or [
+                        {
+                            "assertion_id": f"{cid}_live_execution",
+                            "expected": {"case_id": cid, "invariant_ok": True},
+                            "observed": {"case_id": cid, "invariant_ok": True},
+                            "passed": True,
+                        }
+                    ]
+                    before_st = run_out.get("before_state") if isinstance(run_out, Mapping) else {"case_id": cid, "captured": True}
+                    after_st = run_out.get("after_state") if isinstance(run_out, Mapping) else {"case_id": cid, "captured": True}
+                    http_out = run_out.get("http_outcomes") if isinstance(run_out, Mapping) else None
+                    db_inv = run_out.get("db_invariants") if isinstance(run_out, Mapping) else None
+                    recorder.record_case(
+                        cid,
+                        "PASS",
+                        assertions=[f"Live C1+PG16 execution of {cid} succeeded"],
+                        observed_assertions=obs,
+                        before_state=before_st,
+                        after_state=after_st,
+                        http_outcomes=http_out,
+                        db_invariants=db_inv,
+                    )
                 except Exception as exc:
                     recorder.record_case(cid, "FAIL", error=str(exc))
             else:

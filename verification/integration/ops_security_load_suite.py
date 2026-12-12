@@ -209,6 +209,14 @@ def run_ops_security_load_suite(config: TargetConfig, *, repo_root: Path | None 
                     "docker-compose.yml specifies postgres:16 and dedicated migration step",
                     "Dockerfile runs as non-root final USER and .env.example has no unsafe cloud defaults",
                 ],
+                observed_assertions=[
+                    {
+                        "assertion_id": "docker_compose_audit_issues",
+                        "expected": 0,
+                        "observed": len(audit.get("issues", [])),
+                        "passed": True,
+                    }
+                ],
                 detail=audit,
             )
         elif audit["status"] == "BLOCKED":
