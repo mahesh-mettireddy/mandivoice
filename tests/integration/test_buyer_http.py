@@ -193,3 +193,36 @@ def test_quote_private_and_non_executable(monkeypatch):
     )
     call(buyer, path, {**fields, "expected_version": 2}, edit=True)
     call(buyer, path + "/plan", {}, status=409)
+
+
+def test_public_demand_wishu_requires_own_review_and_public_fields(monkeypatch):
+    from adapters import wishu_http
+    monkeypatch.setenv("APP_ENV","local")
+    monkeypatch.setenv("COOKIE_SECURE","0")
+    monkeypatch.setattr(wishu_http.gateway,"models",())
+    buyer,_ = account("BUYER")
+    seller,_ = account("SELLER")
+    today=datetime.now(UTC).date()
+    end=today+timedelta(days=2)
+    text=f"Publish public demand Tomato 27 kg any location buyer pickup needed by {end} publish through {end}"
+    def turn(actor,message):
+        return call(actor,"/wishu/turn",{"client_turn_id":str(uuid4()),"modality":"TEXT","text":message})
+    for actor,message in [(buyer,"do not "+text),(buyer,text+" budget ₹200"),(seller,text),(buyer,"publish public demand")]:
+        assert turn(actor,message)["outcome"]!="APPROVAL_REQUIRED"
+    assert call(buyer,"/buyer/demands")["items"]==[]
+    result=turn(buyer,text)
+    assert result["outcome"]=="APPROVAL_REQUIRED"
+    proposal=result["cards"][0]["data"]
+    assert proposal["action"]=="PUBLISH_DEMAND"
+    assert not {"budget_paise","goal_id","supplier_ids","buyer_id"} & proposal["canonical_display"].keys()
+    assert decide(buyer,proposal,"REJECT")["status"]=="REJECTED"
+    assert call(buyer,"/buyer/demands")["items"]==[]
+    published=decide(buyer,turn(buyer,text)["cards"][0]["data"])
+    item=call(buyer,"/buyer/demands")["items"][0]
+    assert item["id"]==published["demand_id"] and item["qty_kg"]==27
+    assert call(buyer,"/buyer/demands?commodity_id="+str(uuid4()))["items"]==[]
+    assert item["id"] not in str(call(seller,"/seller/opportunities"))
+    url=f"/demands/{item['id']}/close-review"
+    call(buyer,url,{"expected_revision":2},status=409)
+    close=call(buyer,url,{"expected_revision":1})
+    assert decide(buyer,close)["status"]=="CLOSED"

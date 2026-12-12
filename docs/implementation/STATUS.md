@@ -1,5 +1,9 @@
 # V1 candidate · recovered implementation baseline
 
+## S6 M06 · public demand on f3fb26fc81bda618dcbb3e71e495ef4ad9a4ccca
+
+Verified remote base and tested feature/v1-m06-public-demand working tree. A10 D28–30, G06 partial. Explicit Wishu public fields and expiry go through demand.publish and human review. No active goal projection. Added native UI, crop and variety controls, separate public browse and seller matching, pagination and owner closure. Reviewed role confusion, accidental publication, missing fields, stale versions, unknown supplier terms and private data exposure. PG16 mv_r2_evidence pytest test_buyer_http.py -k demand passed two and targeted seller guard recheck passed. Scoped mypy, Ruff F/E9 and npm build passed. Chromium c1-support verified unpublished until approval, publication and closure. Private logs /workspace/assessment/m01/r2-demand*.log. Outstanding live interpretation, larger filter and acceptance binding checks. Next M08.
+
 ## S4 · A13 locale binding and S5 disposition on be6445e7f8b180b2a7fea2a06cf2d45e4b310466
 
 Verified prior remote integration and the isolated restoration of /workspace/recovery/exports/MandiVoice-V1-R2-Evidence.tar.gz. Tested feature/v1-m10-locale-review working tree on that parent. Owner language, configured verification list, listener, speaker and encryption key gate every capture. Readback, challenge, recording, provider language, decision and profile are checked through the transaction. Reviewed amount units, release of old consent and language switches. Native PG16 pytest -q tests/integration/test_voice_review.py passed nine, then both new hi/te HTTP cases passed with synthetic speech. npm build and scoped backend Ruff F/E9 and mypy passed. Logs /workspace/assessment/m01/r2-{locale,hite,locale-build}.log.

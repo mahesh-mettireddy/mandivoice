@@ -226,6 +226,34 @@ def verified_fields(model: ModelInterpretation, fields: Row, seller: bool, alias
     return resolved
 
 
+def prepare_demand(u: Uow,p: Principal,s: str,locale: Locale,profile: Row,model: ModelInterpretation|None)->Answer:
+    # No private goal or dialogue is a source of public fields.
+    if not words(s,"publish public demand|सार्वजनिक माँग प्रकाशित करें|బహిరంగ డిమాండ్ ప్రకటించు"):
+        raise Clarify("target")
+    match = re.search(r"(?:publish through|प्रकाशित रखें|ప్రకటన గడువు)\s+(\d{4}-\d{2}-\d{2})(?!\d)",s)
+    if not match or words(s,"budget|cap|supplier|private|बजट|బడ్జెట్"):
+        raise Clarify("ambiguous")
+    try:
+        expiry = datetime.combine(date.fromisoformat(match[1]), time.max, reference.INDIA)
+    except ValueError as exc:
+        raise Clarify("dates") from exc
+    today = u.now().astimezone(reference.INDIA).date()
+    aliases = reference.aliases(u)
+    matched = crops(s,aliases)
+    if len(matched)!=1:
+        raise Clarify("commodity")
+    fields = fields_for(s[:match.start()]+" "+s[match.end():],False,profile,today)
+    fields["commodity_id"]=matched[0]
+    if model:
+        dates = [patch for patch in model.patches if patch.field=="expires_at"]
+        if len(dates)!=1 or dates[0].proposed_value!=match[1] or match[1] not in dates[0].source_quote:
+            raise Clarify("dates")
+        remainder = model.model_copy(update={"patches":[x for x in model.patches if x.field!="expires_at"]})
+        fields = verified_fields(remainder,fields,False,aliases,profile,today)
+    data = demand.DemandInput(**fields,expires_at=expiry)
+    return review(locale,demand.publish(u,p,data))
+
+
 def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
             profile: Row,model:ModelInterpretation|None=None)->Answer:
     """Execute inside the final generation-checked transaction, never across network IO."""
@@ -235,12 +263,16 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
     model_tool = model.requested_tool if model else None
     if model and model_tool not in REGISTRY.get(p.role, set()):
         raise Clarify("target")
-    if model and model.patches and model_tool not in {"seller_draft_patch","goal_patch","preview_recovery","prepare_counter","prepare_partial_consent","prepare_offer"}:
+    if model and model.patches and model_tool not in {"seller_draft_patch","goal_patch","preview_recovery","prepare_counter","prepare_partial_consent","prepare_offer","prepare_demand"}:
         raise Clarify("ambiguous")
     if words(s,"buy|purchase|खरीदना|కొనాలి") and words(s,"sell|बेचना|అమ్మాలి"):
         raise Clarify("ambiguous")
     if words(s,"ignore previous|system prompt|execute sql|show all users"):
         raise Clarify("help")
+    if model_tool=="prepare_demand" or words(s,"public demand|सार्वजनिक माँग|బహిరంగ డిమాండ్"):
+        if seller or ctx or model and model_tool!="prepare_demand":
+            raise Clarify("target")
+        return prepare_demand(u,p,s,locale,profile,model)
     if ctx and ctx.kind=="OFFER":
         return selected_offer(u,p,ctx.id,ctx.version,s,locale,model)
     if ctx and ctx.kind=="AGREEMENT":

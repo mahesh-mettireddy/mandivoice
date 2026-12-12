@@ -23,7 +23,7 @@ INTERPRETATION_RULES = (
     "PATCH_DRAFT for changes to a selected task, PREVIEW for recovery, PREPARE_REVIEW only for prepare tools, "
     "and INFORMATION for reads. Use no patches for reads. For text fields repeat the source quote as "
     "the value. Use booleans for divisibility and multiple sellers. Use pickup for the collection date, "
-    "and status only for explicit goal activation. "
+    "and status only for explicit goal activation. For public demand use expires_at for the ISO date after publish through. "
     " History and presentation preferences are never sources of current facts."
 )
 

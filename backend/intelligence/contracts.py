@@ -90,7 +90,7 @@ ROLE_TOOLS = {
 # Exclude pending tools from both provider prompts and execution.
 PENDING_TOOLS = frozenset({
     "compare_offer", "compare_expenses", "prepare_replace", "prepare_renew",
-    "quote_batch_prepare", "prepare_demand",
+    "quote_batch_prepare",
 })
 REGISTRY = {role: tools - PENDING_TOOLS for role, tools in ROLE_TOOLS.items()}
 
@@ -151,6 +151,7 @@ class FieldPatch(Contract):
         "pickup",
         "status",
         "available_until",
+        "expires_at",
         "budget_mode",
         "supplier_mode",
         "pickup_mode",

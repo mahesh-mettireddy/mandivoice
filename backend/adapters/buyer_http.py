@@ -167,12 +167,13 @@ def close_demand(
 
 @router.get("/buyer/demands")
 def own_demands(
+    commodity_id: UUID | None = None,
     limit: int = Query(50, ge=1, le=100),
     cursor: UUID | None = None,
     p: Principal = Depends(principal),
     u: Uow = Depends(snapshot),
 ) -> procurement.Row:
-    return demand.browse(u, p, limit, cursor, own=True)
+    return demand.browse(u, p, limit, cursor, own=True, commodity_id=commodity_id)
 
 
 @router.get("/marketplace/demands")
@@ -188,9 +189,10 @@ def public_demands(
 
 @router.get("/seller/opportunities")
 def opportunities(
+    commodity_id: UUID | None = None,
     limit: int = Query(50, ge=1, le=100),
     cursor: UUID | None = None,
     p: Principal = Depends(principal),
     u: Uow = Depends(snapshot),
 ) -> procurement.Row:
-    return demand.browse(u, p, limit, cursor, opportunities=True)
+    return demand.browse(u, p, limit, cursor, opportunities=True, commodity_id=commodity_id)
