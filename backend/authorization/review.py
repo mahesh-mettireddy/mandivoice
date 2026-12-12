@@ -127,8 +127,9 @@ def decide(u: Uow,p: Principal,id: UUID,key: str,decision: str,h: str,handlers: 
             else:
                 require(u.one("""SELECT id FROM turns WHERE actor_id=:actor AND voice_session_id=:session
                         AND target_id=:proposal AND id=:attempt AND status='RUNNING' AND voice_action_key=:key
-                        AND voice_metadata->>'duplicate_audio'='false' AND expires_at>clock_timestamp()""",
-                        actor=p.user_id, session=p.session_id, proposal=id, attempt=voice_attempt, key=key),
+                        AND voice_metadata->>'duplicate_audio'='false' AND expires_at>clock_timestamp()
+                        AND locale=:locale AND locale=(SELECT language FROM profiles WHERE user_id=:actor)""",
+                        actor=p.user_id, session=p.session_id, proposal=id, attempt=voice_attempt, key=key, locale=binding.get("locale")),
                         "VOICE_CHALLENGE_INACTIVE", 409)
                 assert_challenge(binding, p, "CAPTURED", u.now(), h)
                 require(binding.get("attempt")==str(voice_attempt) and row["state"]=="PENDING",

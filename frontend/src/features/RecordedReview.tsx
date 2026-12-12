@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {Failure,key,request,useAction,useQuery} from '../api'
 import {micSupport,useRecorder} from '../audio'
+import {useT} from '../i18n'
 import {ErrorBox} from '../components/ui'
 import type {Data,Review} from './Review'
 
@@ -8,6 +9,7 @@ type Challenge = {nonce:string;expires_at:string;phrases:[string,string]}
 type Readback = {url:string;node:HTMLAudioElement}
 
 export function RecordedReview({view,done,manualBusy,onBusy}:{onBusy:(busy:boolean)=>void;view:Review;done:(result:Data)=>void;manualBusy:boolean}){
+ const t=useT()
  const path='/proposals/'+view.id+'/voice'
  const capability=useQuery<{available:boolean}>(path)
  const task=useAction()
@@ -47,7 +49,7 @@ export function RecordedReview({view,done,manualBusy,onBusy}:{onBusy:(busy:boole
    if(signal?.aborted)return
    const url=URL.createObjectURL(blob),node=new Audio(url)
    playback.current={url,node}
-   node.onerror=()=>{if(playback.current?.node===node){releaseReadback();setPlaying(false);setMessage('Playback unavailable. Use manual review.')}}
+   node.onerror=()=>{if(playback.current?.node===node){releaseReadback();setPlaying(false);setMessage(t('Playback unavailable. Use manual review.','आवाज़ उपलब्ध नहीं है। बटन से जाँचें।','ఆడియో అందుబాటులో లేదు. బటన్లతో సమీక్షించండి.'))}}
    node.onended=()=>{if(playback.current?.node===node){releaseReadback();setPlaying(false);setPlayed(true)}}
    try{await node.play();if(playback.current?.node===node)setPlaying(true)}catch(error){releaseReadback();throw error}
   })
@@ -68,10 +70,10 @@ export function RecordedReview({view,done,manualBusy,onBusy}:{onBusy:(busy:boole
      if(!(error instanceof Failure)||error.code!=='ACTION_UNKNOWN')throw error
      return request<Data>(path+'/status',{},{signal:active.current?.signal})
     })
-   if(status.pending){setMessage('Still processing. Check again shortly.');return}
+   if(status.pending){setMessage(t('Still processing. Check again shortly.','प्रक्रिया जारी है। फिर जाँचें।','ప్రక్రియ జరుగుతోంది. మళ్లీ చూడండి.'));return}
    previous.current=null;setCanRetry(false)
    if(status.result&&!status.result.recorded_action_outcome.status.startsWith('VOICE_'))done(status.result)
-   else setMessage('No decision recorded. Review again or use the manual controls.')
+   else setMessage(t('No decision recorded. Review again or use the manual controls.','निर्णय दर्ज नहीं हुआ। दोबारा जाँचें या बटन इस्तेमाल करें।','నిర్ణయం నమోదు కాలేదు. మళ్లీ చూడండి లేదా బటన్లను వాడండి.'))
   })
  }
  function send(attempt:{id:string;blob:Blob;challenge:Challenge}){
@@ -81,11 +83,11 @@ export function RecordedReview({view,done,manualBusy,onBusy}:{onBusy:(busy:boole
    })
    const status=String(result.recorded_action_outcome?.status||'')
    if(status==='VOICE_CAPTURE_PENDING'){
-    setMessage('Recording received. Check the recorded outcome again.');return
+    setMessage(t('Recording received. Check the recorded outcome again.','रिकॉर्डिंग मिली। परिणाम दोबारा जाँचें।','రికార్డింగ్ అందింది. ఫలితం మళ్లీ చూడండి.'));return
    }
    setCanRetry(false);previous.current=null
    if(status.startsWith('VOICE_')){
-    setMessage('No decision was recorded. Review the terms again or use the manual controls.');return
+    setMessage(t('No decision was recorded. Review the terms again or use the manual controls.','निर्णय दर्ज नहीं हुआ। शर्तें फिर जाँचें या बटन इस्तेमाल करें।','నిర్ణయం నమోదు కాలేదు. నిబంధనలు మళ్లీ చూడండి లేదా బటన్లను వాడండి.'));return
    }
    done(result)
   })
@@ -112,24 +114,24 @@ export function RecordedReview({view,done,manualBusy,onBusy}:{onBusy:(busy:boole
  },[recorder.discard])
 
  if(!capability.data?.available||micSupport()!=='ok')return null
- return <section className="stack" aria-label="Recorded decision">
+ return <section className="stack" aria-label={t('Recorded decision','रिकॉर्ड किया निर्णय','నమోదైన నిర్ణయం')}>
   <ErrorBox error={task.error}/>
   {message&&<p role="status">{message}</p>}
-  {recorder.error&&<p role="status">Microphone unavailable. You can still use the manual controls.</p>}
-  {playing?<button onClick={()=>{releaseReadback();setPlaying(false)}}>Stop reading terms</button>:
-   !canRetry&&!played&&!ready&&!recorder.recording&&attempts.current<2&&<button disabled={task.busy||manualBusy} onClick={readback}>Read terms aloud</button>}
-  {played&&!ready&&<><p>You can access the original decision recording privately for 30 days.</p>
-   <button disabled={task.busy||manualBusy} onClick={consent}>Consent to recording</button></>}
-  {ready&&<p>Say “{capture.current?.phrases[0]}” or “{capture.current?.phrases[1]}”.</p>}
-  {ready&&(recorder.pending?<button onClick={recorder.discard}>Cancel microphone request</button>:
-   recorder.recording?<><button onClick={recorder.stop}>Finish recording</button>
-   <button onClick={recorder.discard}>Discard recording</button></>:
+  {recorder.error&&<p role="status">{t('Microphone unavailable. You can still use the manual controls.','माइक्रोफ़ोन उपलब्ध नहीं। बटन का उपयोग कर सकते हैं।','మైక్రోఫోన్ అందుబాటులో లేదు. బటన్లను ఉపయోగించవచ్చు.')}</p>}
+  {playing?<button onClick={()=>{releaseReadback();setPlaying(false)}}>{t('Stop reading terms','पढ़ना रोकें','చదవడం ఆపండి')}</button>:
+   !canRetry&&!played&&!ready&&!recorder.recording&&attempts.current<2&&<button disabled={task.busy||manualBusy} onClick={readback}>{t('Read terms aloud','शर्तें सुनें','నిబంధనలు వినండి')}</button>}
+  {played&&!ready&&<><p>{t('You can access the original decision recording privately for 30 days.','निर्णय की मूल रिकॉर्डिंग आप निजी तौर पर 30 दिन तक सुन सकते हैं।','అసలు నిర్ణయ రికార్డింగ్‌ను మీరు 30 రోజుల పాటు ప్రైవేట్‌గా వినవచ్చు.')}</p>
+   <button disabled={task.busy||manualBusy} onClick={consent}>{t('Consent to recording','रिकॉर्डिंग की सहमति दें','రికార్డింగ్‌కు సమ్మతించండి')}</button></>}
+  {ready&&<p>{t('Say','बोलें','చెప్పండి')} “{capture.current?.phrases[0]}” {t('or','या','లేదా')} “{capture.current?.phrases[1]}”</p>}
+  {ready&&(recorder.pending?<button onClick={recorder.discard}>{t('Cancel microphone request','माइक्रोफ़ोन अनुरोध रद्द करें','మైక్రోఫోన్ అభ్యర్థన రద్దు చేయండి')}</button>:
+   recorder.recording?<><button onClick={recorder.stop}>{t('Finish recording','रिकॉर्डिंग पूरी करें','రికార్డింగ్ ముగించండి')}</button>
+   <button onClick={recorder.discard}>{t('Discard recording','रिकॉर्डिंग हटाएँ','రికార్డింగ్ తీసివేయండి')}</button></>:
    <button disabled={manualBusy} onClick={()=>{
     if(!capture.current||Date.parse(capture.current.expires_at)<=Date.now()){
-     setReady(false);setPlayed(false);setMessage('Recording expired. Review the terms again.');return
+     setReady(false);setPlayed(false);setMessage(t('Recording expired. Review the terms again.','समय समाप्त। शर्तें फिर जाँचें।','గడువు ముగిసింది. నిబంధనలు మళ్లీ చూడండి.'));return
     }
     releaseReadback();void recorder.start()
-   }}>Start decision recording</button>)}
-  {canRetry&&<button disabled={task.busy||manualBusy} onClick={checkOutcome}>Check recorded outcome</button>}
+   }}>{t('Start decision recording','निर्णय रिकॉर्ड करना शुरू करें','నిర్ణయం రికార్డ్ చేయండి')}</button>)}
+  {canRetry&&<button disabled={task.busy||manualBusy} onClick={checkOutcome}>{t('Check recorded outcome','दर्ज परिणाम जाँचें','నమోదైన ఫలితం చూడండి')}</button>}
  </section>
 }

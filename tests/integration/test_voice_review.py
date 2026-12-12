@@ -216,9 +216,9 @@ def test_simultaneous_identical_captures_and_interrupted_recovery(monkeypatch):
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(capture, attempts))
-    assert sorted(bool(prior) for _,_,prior in results)==[False,True]
-    for (pid,key,nonce,h),(attempt,new,duplicate) in sorted(zip(attempts,results,strict=True),key=lambda x:not x[1][2]):
-        assert new
+    assert sorted(bool(prior) for _,_,prior,_ in results)==[False,True]
+    for (pid,key,nonce,h),(attempt,new,duplicate,locale) in sorted(zip(attempts,results,strict=True),key=lambda x:not x[1][2]):
+        assert new and locale=="en"
         path = f"proposals/{pid}"
         status = path+"/voice/status"
         assert post(seller,status,{})["pending"]
@@ -345,3 +345,71 @@ def test_upgrade_legacy_evidence_round_trip(monkeypatch):
         assert result["provider_transcript"]=="Yes I approve." and result["normalized"]=="yes i approve"
         assert result["outcome"]==row["safe_result"] and capture["review"]==metadata["review"]
         conn.rollback()
+
+
+@pytest.mark.parametrize(("language","outcome","price"),[
+    ("hi","REJECTED","2 रुपये और 93 पैसे प्रति किलो"),
+    ("te","PUBLISHED","2 రూపాయలు 93 పైసలు కిలోకు"),
+])
+def test_verified_profile_language_binds_readback_and_decision(monkeypatch,language,outcome,price):
+    from authorization.spoken import PHRASES
+    from adapters.google_speech import LOCALES
+
+    class Speaker:
+        voices={"en":"synthetic",language:"synthetic"}
+
+        async def synthesize(self,speech,locale,deadline):
+            assert locale==language
+            assert price in speech.text and PHRASES[language][0] in speech.text
+            assert "ask_rate_paise_per_kg" not in speech.text
+            return b"synthetic playback"
+
+    class Listener:
+        locales={"en",language}
+
+        async def transcribe(self,audio,locale,deadline):
+            assert locale==language
+            phrase=PHRASES[language][int(outcome=="REJECTED")]
+            return TranscriptResult(text=phrase,raw_text=phrase,confidence=.97,
+                provider="synthetic",locale=LOCALES[language],mode="RECOGNIZED")
+
+    monkeypatch.setenv("APP_ENV","local")
+    monkeypatch.setenv("COOKIE_SECURE","0")
+    monkeypatch.setenv("REVIEW_VOICE_VERIFIED_LOCALES","en")
+    monkeypatch.setattr(voice_review.gateway,"listeners",(Listener(),))
+    monkeypatch.setattr(voice_review.gateway,"speaker",Speaker())
+    seller=client()
+    profile=post(seller,"auth/register",{"username":"locale_"+uuid4().hex,"password":token_urlsafe(16),
+        "role":"SELLER","language":language,"display_name":"Synthetic locale",
+        "declared_locality":{"pin":"999999","district":"Example","state":"Synthetic","office_name":"Fixture","confirmed":True}})
+    seller.headers["X-CSRF-Token"]=profile["csrf"]
+    crop=seller.get("commodities?query=tomato").json()["items"][0]["id"]
+    now=datetime.now(UTC)
+    draft=post(seller,"seller/drafts",{"commodity_id":crop,"locality_id":profile["locality_id"],
+        "pickup_mode":"BUYER_PICKUP","qty_kg":33,"ask_rate_paise_per_kg":293,"divisible":True,
+        "ready_on":(now+timedelta(days=1)).date().isoformat(),"available_until":(now+timedelta(days=3)).isoformat()})
+    proposal=post(seller,f"seller/drafts/{draft['id']}/publication-review",{"expected_revision":1})
+    path=f"proposals/{proposal['id']}/voice"
+    data={"expected_hash":proposal["hash"]}
+    assert not seller.get(path).json()["available"]
+    assert seller.post(path+"/readback",json=data).status_code==503
+    monkeypatch.setenv("REVIEW_VOICE_VERIFIED_LOCALES","en,"+language)
+    assert seller.get(path).json()["available"]
+    assert seller.post(path+"/readback",json=data).status_code==200
+    consent={**data,"consent_to_record":True}
+    def switch(current,new):
+        response=seller.patch("me/preferences",json={"expected_version":current["version"],"patch":{"language":new}})
+        assert response.status_code==200
+        return response.json()
+    changed=switch(profile,"en")
+    assert seller.post(path+"/challenge",json=consent).status_code==409
+    switch(changed,language)
+    assert seller.post(path+"/readback",json=data).status_code==200
+    challenge=post(seller,path+"/challenge",consent)
+    assert challenge["phrases"]==list(PHRASES[language])
+    headers={"Content-Type":"audio/wav","X-Voice-Challenge":challenge["nonce"],"Idempotency-Key":uuid4().hex}
+    result=seller.post(path+"/recording",headers=headers,content=wav())
+    assert result.status_code==200 and result.json()["recorded_action_outcome"]["status"]==outcome
+    evidence=seller.get("history/timeline?category=DECISION").json()["items"]
+    item=next(entry["details"]["evidence_id"] for entry in evidence if "evidence_id" in entry["details"])
+    assert seller.get("voice/evidence/"+item+"/details").json()["locale"]==language
