@@ -10,7 +10,7 @@ from time import monotonic
 from typing import Any
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Request, WebSocket
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -224,3 +224,9 @@ def spa(path: str) -> Response:
     if not asset.is_file():
         raise Fault("UI_NOT_BUILT", 503)
     return FileResponse(asset)
+
+
+@app.websocket(prefix + "/wishu/live")
+async def live_voice(ws: WebSocket) -> None:
+    from adapters.wishu_live import endpoint
+    await endpoint(ws,public)

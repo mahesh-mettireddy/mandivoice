@@ -54,8 +54,10 @@ MAX_BYTES = 5 * 1024 * 1024
 
 @router.get("/capabilities")
 def capabilities(p: Principal = Depends(principal)) -> dict[str, Any]:
+    from adapters.wishu_live import enabled
     require(p.role in REGISTRY, "WISHU_ROLE", 403)
     return {
+        "native_live": enabled(),
         "tools": sorted(REGISTRY[p.role]),
         "llm": bool(gateway.models),
         "stt": bool(gateway.listeners),

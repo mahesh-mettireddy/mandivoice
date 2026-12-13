@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react'
 import {Mic,Square,Trash2,Volume2,X,Keyboard,ChevronDown,MessageCircle} from 'lucide-react'
 import {request,useAction,useQuery} from '../api'
+import {startNative,type LiveState} from './nativeVoice'
 import {useRecorder} from '../audio'
 import {Dialog,ErrorBox,money} from '../components/ui'
 import {Waveform} from '../components/Waveform'
@@ -21,7 +22,7 @@ const silence=setting(import.meta.env.VITE_WISHU_SILENCE_MS,1500,500,3000)
 const sessionMs=setting(import.meta.env.VITE_WISHU_SESSION_MS,600000,30000,600000)
 const maxTurns=setting(import.meta.env.VITE_WISHU_TURNS,50,1,100)
 
-type VoiceCapabilities = {recognition_locales:string[];speech_locales:string[];history_retention_days:number}
+type VoiceCapabilities = {native_live?:boolean;recognition_locales:string[];speech_locales:string[];history_retention_days:number}
 type Context={active_task:TaskRef|null;active_card?:Card;items:TaskRef[];conversation_id:string|null;generation:number;next_cursor:string|null}
 type Turn = {error_code?:string|null;cards:Card[];proposal_id?:string;task_ref?:TaskRef|null;generation:number;client_turn_id:string;outcome:string;text:string;transcript?:string|null;speech_status:string}
 type Phase='loading'|'idle'|'unavailable'|'permission'|'recording'|'processing'|'speaking'|'clarify'|'review'|'result'|'failed'
@@ -86,7 +87,28 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
  const playbackGeneration=useRef(0)
 
  const loop=useRef<{turns:number;timer:number;retry?:string;lastPrompt?:string;heard?:boolean}|null>(null)
- const [handsFree,setHandsFree]=useState(false)
+ const [ordinary,setHandsFree]=useState(false)
+ const [native,setNative]=useState<LiveState>()
+ const liveStop=useRef<(()=>void)|undefined>(undefined)
+ const handsFree=ordinary||!!native
+ function beginLive(){
+  if(busy||liveStop.current||document.hidden||selection||needsReview)return
+  stopSpeech();task.clear();setWarning('');setNative('connecting')
+  const finish=(failed:boolean)=>{
+   liveStop.current=undefined
+   if(!active.current)return
+   setNative(undefined);reload(n=>n+1)
+   if(failed)setWarning(t('Live voice stopped. Check saved tasks, then use the regular microphone or type.',
+     'लाइव आवाज़ रुक गई। सहेजे काम देखें, फिर माइक या लिखकर जारी रखें।',
+     'లైవ్ వాయిస్ ఆగింది. సేవ్ చేసిన పనులు చూసి మైక్ లేదా టైపింగ్ వాడండి.'))
+  }
+  try{
+   liveStop.current=startNative<Turn>(setNative,turn=>{
+    setReply(turn);setInput('');reload(n=>n+1)
+    if(turn.outcome==='DRAFT')changed()
+   },finish)
+  }catch{finish(true)}
+ }
  const [resumeAt,setResumeAt]=useState<number|null>(null)
  function endLoop(){
   if(!loop.current)return
@@ -95,6 +117,7 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
   if(active.current){setHandsFree(false);setResumeAt(null)}
  }
  function stopLoop(){
+  liveStop.current?.()
   endLoop()
   recorder.discard()
   cancelTurn()
@@ -220,6 +243,7 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
   window.addEventListener('review-voice-active',stopAudio)
   return ()=>{
    active.current=false
+   liveStop.current?.()
    endLoop()
    document.removeEventListener('visibilitychange',hidden)
    window.removeEventListener('review-voice-active',stopAudio)
@@ -442,12 +466,19 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
    </button>
   </div>
   <div className="mic-status" aria-live="polite" data-testid="wishu-status">
-   <p className="mic-caption" data-testid={cap.data&&!available?'voice-unavailable':undefined}>{caption[phase][0]}</p>
-   <p className="mic-sub">{caption[phase][1]}</p>
+   {native?<p className="mic-caption" data-testid="native-state">{{
+    connecting:t('Connecting…','जुड़ रहे हैं…','కనెక్ట్ అవుతోంది…'),
+    listening:t('Listening','सुन रहा हूँ','వింటున్నాను'),
+    thinking:t('Thinking…','सोच रहा हूँ…','ఆలోచిస్తున్నాను…'),
+    speaking:t('Wishu is speaking','Wishu बोल रहा है','Wishu మాట్లాడుతోంది')
+   }[native]}</p>:<><p className="mic-caption"  data-testid={cap.data&&!available?'voice-unavailable':undefined}>{caption[phase][0]}</p>
+   <p className="mic-sub">{caption[phase][1]}</p></>}
   </div>
   {recorder.recording&&<><Waveform level={recorder.level} zone={zone}/>
    <meter className="sr-only" ref={meter} min={0} max={1} value={0} aria-label={t('Microphone level','माइक्रोफ़ोन स्तर','మైక్రోఫోన్ స్థాయి')}/></>}
   <div className="stage-controls">
+   {cap.data?.native_live&&!handsFree&&!selection&&!needsReview&&!playing&&
+    <button type="button" className="primary" disabled={busy} data-testid="wishu-live" onClick={beginLive}>{t('Talk live with Wishu','Wishu से लाइव बात करें','Wishuతో లైవ్ మాట్లాడండి')}</button>}
    {handsFree?<button type="button" className="danger" onClick={stopLoop} data-testid="wishu-session-stop">{t('Stop conversation','बातचीत रोकें','సంభాషణ ఆపండి')}</button>:
     available&&cap.data?.speech_locales?.includes(me.language)&&!needsReview&&!playing&&
     <button type="button" disabled={busy} onClick={startLoop} data-testid="wishu-session-start">{t('Start hands-free conversation','हाथ लगाए बिना बातचीत शुरू करें','హ్యాండ్స్ ఫ్రీ సంభాషణ ప్రారంభించండి')}</button>}

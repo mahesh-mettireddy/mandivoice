@@ -130,3 +130,16 @@ export function useOptions<T>(path:string|null,epoch=0){
  const latest=result?.path===path?result:undefined
  return {data:latest,error:latest?.error,loading:!!path&&!latest,refresh:()=>refresh(v=>v+1)}
 }
+
+// Use the same session lifetime as HTTP. Never put the CSRF token in a URL.
+export function liveSocket(){
+ const url=new URL('/api/v1/wishu/live',location.href)
+ url.protocol=location.protocol==='https:'?'wss:':'ws:'
+ const socket=new WebSocket(url)
+ const signal=scope.signal
+ const close=()=>socket.close()
+ signal.addEventListener('abort',close,{once:true})
+ socket.addEventListener('close',()=>signal.removeEventListener('abort',close),{once:true})
+ socket.onopen=()=>{if(!signal.aborted)socket.send(csrf)}
+ return socket
+}

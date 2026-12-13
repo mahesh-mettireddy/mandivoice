@@ -395,6 +395,10 @@ def check_dispatch(s: str, p: Principal, task: Task | None, req: TurnRequest, mo
 
 
 def draft_rate_reply(text: str, task: Task | None) -> str:
+    if task and task.kind == "PRODUCE_DRAFT" and re.fullmatch(
+        r"\s*(?:₹\s*\d+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?\s+rupees?)\.?\s*", text, re.I
+    ):
+        return text.rstrip().removesuffix(".") + " per kg"
     # A narrowly scoped correction to a produce draft, never an offer or a budget.
     # Append the draft unit after the source span so number offsets stay intact.
     if task and task.kind == "PRODUCE_DRAFT" and re.fullmatch(
@@ -607,8 +611,15 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
         return Answer(outcome="DRAFT",text=tr(locale,"draft")+"\n"+"\n".join(terms_text(locale,r) for r in records),
                       cards=[TaskCard(kind="PRODUCE_DRAFT",data=r) for r in records])
     corrected = draft_rate_reply(s, task)
-    if corrected != s and (not seller or not task or not supply.get_draft(u,p,task.id)["fields"].get("ask_rate_paise_per_kg")):
-        raise Clarify("repeat_rate")
+    if corrected != s:
+        if not seller or not task:
+            raise Clarify("repeat_rate")
+        current = supply.get_draft(u,p,task.id)["fields"]
+        if words(s, "make that"):
+            if not current.get("ask_rate_paise_per_kg"):
+                raise Clarify("repeat_rate")
+        elif missing(current, True, locale) != ask_field(locale, "price"):
+            raise Clarify("repeat_rate")
     fields=fields_for(corrected,seller,profile,today)
     if cid: fields["commodity_id"]=cid
     if model:

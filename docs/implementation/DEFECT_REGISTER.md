@@ -34,3 +34,6 @@ A14 · Dialog lock propagation now precedes paint. Delayed challenge and readbac
 A02 · Optional session controller on feature/v1-m12-hands-free. Synthetic five-turn browser probe and late-grant cancellation passed. Require physical EN/HI/TE and noisy-room checks before release.
 
 December 13 demo — reproduced multi-segment locale/confidence loss and transcript-only fallback. Verified conservative minimum confidence, repeat against a current clarification, typed fallback after repeated uncertainty, and explicit review stop. Self-review checked stale turns, draft duplication, price source offsets, secret exposure and recorded authority. Missing confidence still cannot authorize a mutation. Physical chirp_2 behavior, voice quality and live latency require hosted verification.
+
+### Native voice preflight, December 13
+Vertex Live connection failed with DefaultCredentialsError before the handshake. The workspace ADC reference has no valid credential type. No evidence of entitlement, real Live audio, final transcript events, or physical interruption quality. Keep WISHU_LIVE off until a credentialed smoke test. Final transcripts only, no tool execution from partial input. Pending tool interruption terminates the socket and uses the existing cancellation tombstone. Check saved tasks before reconnecting because cancellation cannot undo a completed private draft.

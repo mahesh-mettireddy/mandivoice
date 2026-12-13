@@ -796,3 +796,132 @@ def test_spoken_repeat_and_publication_boundary(monkeypatch):
         assert display["gross_paise"] == 1_250_000
         tasks = owner.get("/api/v1/wishu/tasks").json()
         assert len(tasks["items"]) == 1 and tasks["active_card"]["data"]["state"] == "DRAFT"
+
+
+def test_live_socket_native_protocol_and_grounding(monkeypatch):
+    """SDK event fixtures, real websocket auth, Wishu and PostgreSQL. No live audio claim."""
+    import asyncio
+    from contextlib import asynccontextmanager
+    from adapters import wishu_live
+    from starlette.websockets import WebSocketDisconnect
+    t = pytest.importorskip("google.genai.types")
+    monkeypatch.setenv("WISHU_LIVE","1")
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT","test-only")
+    assert wishu_live.config("en").realtime_input_config.automatic_activity_detection.silence_duration_ms == 1500
+    phrases = ["Hi Wishu, I have 500 kilos of tomatoes to sell.", "24 rupees.",
+               "Actually, change the price to 25 rupees. They are ready today.",
+               "Change price to 42 rupees per kg", "My location, buyer collects, partial purchase, until 2031-12-20",
+               "publish"]
+    responses = []
+
+    class Provider:
+        async def send_realtime_input(self,audio):
+            assert audio.mime_type == "audio/pcm;rate=16000" and len(audio.data)==1024
+            self.frames.put_nowait(audio.data[0])
+
+        async def send_tool_response(self,function_responses):
+            responses.append(function_responses[0].response)
+            self.answered.set()
+
+        async def receive(self):
+            i = await self.frames.get()
+            self.answered.clear()
+            if i==1:
+                yield t.LiveServerMessage(server_content={"interrupted":True})
+            yield t.LiveServerMessage(server_content={"input_transcription":{"text":phrases[i][:4],"finished":False}})
+            args={"price":9999} if i==3 else {}
+            yield t.LiveServerMessage(tool_call={"function_calls":[{"name":"wishu_turn","args":args,"id":str(i)}]})
+            assert not self.answered.is_set()
+            yield t.LiveServerMessage(server_content={"input_transcription":{"text":phrases[i][4:],"finished":True}})
+            await asyncio.wait_for(self.answered.wait(),5)
+            yield t.LiveServerMessage(server_content={"model_turn":{"parts":[{"inline_data":{
+                "mime_type":"audio/pcm;rate=24000","data":bytes(480)}}]}})
+            yield t.LiveServerMessage(server_content={"turn_complete":True})
+
+    @asynccontextmanager
+    async def fixture(language):
+        assert language=="en"
+        provider = Provider()
+        provider.frames=asyncio.Queue()
+        provider.answered=asyncio.Event()
+        yield provider
+
+    monkeypatch.setattr(wishu_live,"connect",fixture)
+    url="ws://127.0.0.1/api/v1/wishu/live"
+    with client() as owner:
+        _,profile=register(owner)
+        with pytest.raises(WebSocketDisconnect), owner.websocket_connect(url,headers={"origin":"https://elsewhere.invalid"}):
+            pytest.fail("wrong origin")
+        with owner.websocket_connect(url) as ws:
+            ws.send_text("wrong")
+            with pytest.raises(WebSocketDisconnect):
+                ws.receive_json()
+        with owner.websocket_connect(url) as ws:
+            ws.send_text(profile["csrf"])
+            assert ws.receive_json()["type"]=="ready"
+            for i in range(len(phrases)):
+                ws.send_bytes(bytes([i])*1024)
+                if i==1:
+                    assert ws.receive_json()["type"]=="interrupt"
+                assert ws.receive_json()["type"]=="thinking"
+                if i!=3:
+                    result=ws.receive_json()["turn"]
+                    if i==5:
+                        assert result["outcome"]=="APPROVAL_REQUIRED"
+                        assert result["cards"][0]["data"]["canonical_display"]["gross_paise"]==1250000
+                    else:
+                        assert result["outcome"]=="DRAFT",result
+                        fields=result["cards"][0]["data"]["fields"]
+                        assert fields["qty_kg"]==500
+                        if i==1:
+                            assert fields["ask_rate_paise_per_kg"]==2400
+                        if i>=2:
+                            assert fields["ask_rate_paise_per_kg"]==2500 and fields["ready_on"]
+                assert ws.receive_bytes()==bytes(480)
+                assert ws.receive_json()["type"]=="complete"
+            with pytest.raises(WebSocketDisconnect):
+                ws.receive_json()
+        assert responses[3]["outcome"]=="CLARIFICATION"
+        tasks=owner.get("/api/v1/wishu/tasks").json()
+        assert len(tasks["items"])==1 and tasks["active_card"]["data"]["state"]=="DRAFT"
+
+
+def test_live_barge_in_tombstones_pending_turn(monkeypatch):
+    import asyncio
+    from contextlib import asynccontextmanager
+    from starlette.websockets import WebSocketDisconnect
+    from adapters import wishu_live
+    t = pytest.importorskip("google.genai.types")
+    monkeypatch.setenv("WISHU_LIVE","1")
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT","test-only")
+    keys = []
+    class Interrupt:
+        async def receive(self):
+            yield t.LiveServerMessage(server_content={"input_transcription":{"text":"Sell tomato 30 kg","finished":True}})
+            yield t.LiveServerMessage(tool_call={"function_calls":[{"name":"wishu_turn","args":{}}]})
+            await asyncio.wait_for(self.started.wait(), 3)
+            yield t.LiveServerMessage(server_content={"interrupted":True})
+
+    live = Interrupt()
+    @asynccontextmanager
+    async def fixture(language):
+        live.started = asyncio.Event()
+        yield live
+
+    async def pending(p,request):
+        keys.append(request.client_turn_id)
+        live.started.set()
+        await asyncio.sleep(30)
+        raise AssertionError("stale tool continued")
+    monkeypatch.setattr(wishu_live,"connect",fixture)
+    monkeypatch.setattr(wishu_http,"process",pending)
+    with client() as owner:
+        _,profile=register(owner)
+        with owner.websocket_connect("ws://127.0.0.1/api/v1/wishu/live") as ws:
+            ws.send_text(profile["csrf"])
+            for event in ("ready","thinking","interrupt"):
+                assert ws.receive_json()["type"]==event
+            with pytest.raises(WebSocketDisconnect):
+                ws.receive_json()
+        assert owner.get("/api/v1/wishu/turns/"+str(keys[0])).json()["outcome"]=="CANCELLED"
+        assert not owner.get("/api/v1/wishu/tasks").json()["items"]
