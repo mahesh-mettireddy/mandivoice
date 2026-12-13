@@ -128,7 +128,7 @@ export default function Shell({me,onSession,logout}:ShellProps){
   </div>
   <nav className="bottom" aria-label="Workspace">{primary.slice(0,2).map(nav)}{!admin&&<button aria-label={voiceLabel} className="wishu-mobile" onClick={()=>speak()}><Mic size={23}/>Wishu</button>}{primary.slice(2).map(nav)}{!admin&&<button onClick={()=>toggleMore(true)}><Ellipsis size={20}/>{moreLabel}</button>}</nav>
   {more&&<Dialog title={moreLabel} close={()=>toggleMore(false)}>{routes.filter(route=>!primary.includes(route)).map(nav)}</Dialog>}
-  {(wide||voice)&&!admin&&<Voice key={[me.user_id,screen,me.language,selection?.id].join('/')} me={me}
+  {(wide||voice)&&!admin&&<Voice key={[me.user_id,me.language,selection?.id].join('/')} me={me}
     docked={wide} epoch={epoch} changed={()=>refresh(n=>n+1)} review={show} selection={selection} select={select}
     close={()=>setVoice(false)}/>}
   {review&&<ReviewDialog initial={review.view} close={()=>setReview(undefined)} done={done}/>}

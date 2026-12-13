@@ -2,7 +2,7 @@ import {Rupees,paise,rupeeInput,parseRupees} from '../components/Rupees'
 import {useState,type FormEvent} from 'react'
 import {ArrowRight, Leaf, MapPin, Sprout} from 'lucide-react'
 import {request,useAction,useCreate,useOptions,useQuery,type Page} from '../api'
-import {ErrorBox,kg,money,date,Loading} from '../components/ui'
+import {ErrorBox,kg,money,date,Loading,statusText} from '../components/ui'
 import {type Data,type Review} from './Review'
 import type {Me,Locality} from '../auth/types'
 import {useT} from '../i18n'
@@ -143,7 +143,7 @@ export function ProduceSummary({epoch,review,go}:ReviewProps&{go:(screen:string)
    {!listings.data?.items.length&&<button onClick={()=>go('produce')}><Sprout/>{t('Prepare a listing','उपज दर्ज करें','పంట నమోదు చేయండి')}</button>}
    {listings.data?.items.slice(0,3).map(row=><div className="spread" key={row.id}>
     <span className="row"><Leaf size={18}/>{row.commodity} {row.variety} · {kg(row.remaining_qty_kg)}</span>
-    <strong>{money(row.ask_rate_paise_per_kg)}/kg · {row.status}</strong>
+    <strong>{money(row.ask_rate_paise_per_kg)}/kg · {statusText(t,row.status)}</strong>
    </div>)}
   </section>
  </>
@@ -208,7 +208,7 @@ function Listing({row,edit,review}:{row:Data;edit:()=>void;review:ReviewProps['r
    setRenew(false)
   })
  }
- return <article className="card"><div className="spread"><h3>{row.commodity} {row.variety}</h3><small>{row.status}</small></div>
+ return <article className="card"><div className="spread"><h3>{row.commodity} {row.variety}</h3><small>{statusText(t,row.status)}</small></div>
   <p>{kg(row.remaining_qty_kg)} {t('available','उपलब्ध','అందుబాటులో ఉంది')} · {money(row.ask_rate_paise_per_kg)} / kg</p>
   <small>{row.office_name}, {row.district} · {date(row.ready_on)} – {date(row.available_until)}</small>
   {row.status==='PUBLISHED'&&<>

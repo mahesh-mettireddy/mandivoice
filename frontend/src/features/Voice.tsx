@@ -15,9 +15,10 @@ type Turn = {cards:Card[];proposal_id?:string;generation:number;client_turn_id:s
 
 type VoiceProps={me:Me;close:()=>void;docked:boolean;review:OpenReview;epoch:number;changed:()=>void;selection?:Selection;select:(s?:Selection)=>void}
 export function Voice({me,close,docked,review,epoch,changed,selection,select}:VoiceProps){
- const [page,setPage]=useState(''),[generation,reload]=useState(0)
+ const [page,setPage]=useState(''),[generation,reload]=useState(0),[cached,setCached]=useState<{page:string;data:Context}>()
  const context=useQuery<Context>('/wishu/tasks'+(page?'?cursor='+page:''),epoch+generation)
- const session=context.data
+ useEffect(()=>{if(context.data)setCached({page,data:context.data});else if(context.error)setCached(undefined)},[page,context.data,context.error])
+ const session=context.data??(cached?.page===page?cached.data:undefined)
  const editor=useRef<HTMLTextAreaElement>(null)
  function reset(){setReply(undefined);setInput('');stopSpeech();task.clear()}
  async function resume(ref:TaskRef){

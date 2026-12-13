@@ -6,13 +6,17 @@ import secrets
 from fastapi.testclient import TestClient
 from bootstrap.app import app
 
+def _peer() -> tuple[str, int]:
+    return (f"127.{1 + secrets.randbelow(250)}.{secrets.randbelow(255)}.{1 + secrets.randbelow(254)}", 50000)
+
+
 def test_listing_and_bilateral_commit(monkeypatch):
     monkeypatch.setenv("APP_ENV", "local")
     monkeypatch.setenv("COOKIE_SECURE","0")
     headers={"Origin":"http://127.0.0.1"}
-    seller=TestClient(app,base_url="http://127.0.0.1",client=("127.0.0.1",50000),headers=headers)
-    buyer=TestClient(app,base_url="http://127.0.0.1",client=("127.0.0.1",50000),headers=headers)
-    other=TestClient(app,base_url="http://127.0.0.1",client=("127.0.0.1",50000),headers=headers)
+    seller=TestClient(app,base_url="http://127.0.0.1",client=_peer(),headers=headers)
+    buyer=TestClient(app,base_url="http://127.0.0.1",client=_peer(),headers=headers)
+    other=TestClient(app,base_url="http://127.0.0.1",client=_peer(),headers=headers)
 
     def invoke(client,path,body=None,**kwargs):
         if body is None:
@@ -75,7 +79,7 @@ def test_wishu_owner_renew_and_replace_require_distinct_current_reviews(monkeypa
     from adapters import wishu_http
     monkeypatch.setenv("COOKIE_SECURE","0")
     monkeypatch.setattr(wishu_http.gateway,"models",())
-    seller=TestClient(app,base_url="http://127.0.0.1",client=("127.0.0.1",50000),headers={"Origin":"http://127.0.0.1"})
+    seller=TestClient(app,base_url="http://127.0.0.1",client=_peer(),headers={"Origin":"http://127.0.0.1"})
     def post(path,body):
         response=seller.post("/api/v1/"+path,json=body,headers={"Idempotency-Key":uuid4().hex})
         assert response.status_code==200

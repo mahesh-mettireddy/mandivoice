@@ -1,7 +1,7 @@
 """Fictional accounts through C1 HTTP, backed by PostgreSQL. No providers."""
 
 from datetime import UTC, datetime, timedelta
-from secrets import token_urlsafe
+from secrets import randbelow, token_urlsafe
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -20,7 +20,8 @@ def call(client, path, body=None, *, edit=False, status=200, key=None):
 
 
 def account(role):
-    client = TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 50000), headers={"Origin": "http://127.0.0.1"})
+    peer = f"127.{1 + randbelow(250)}.{randbelow(255)}.{1 + randbelow(254)}"
+    client = TestClient(app, base_url="http://127.0.0.1", client=(peer, 50000), headers={"Origin": "http://127.0.0.1"})
     user = call(
         client,
         "/auth/register",
@@ -348,3 +349,106 @@ def test_wishu_partial_requires_two_explicit_reviews(monkeypatch):
     assert other["state"]=="OPEN" and grant["consent_id"] not in str(other)
     assert not say("offer"+terms,scope)["cards"]
     assert call(buyer,f"/buyer/goals/{goal['id']}/progress")["remaining_qty_kg"]==51
+
+
+def test_f5_stock_budget_errors_and_f6_sold_out_cancels_competing_offer(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "local")
+    monkeypatch.setenv("COOKIE_SECURE", "0")
+    seller, who = account("SELLER")
+    buyer1, _ = account("BUYER")
+    buyer2, _ = account("BUYER")
+    crop = call(seller, "/commodities?query=tomato")["items"][0]["id"]
+    ready = datetime.now(UTC) + timedelta(days=2)
+    pickup = ready.date().isoformat()
+    draft = call(
+        seller,
+        "/seller/drafts",
+        dict(
+            commodity_id=crop,
+            locality_id=who["locality_id"],
+            qty_kg=100,
+            ask_rate_paise_per_kg=3000,
+            divisible=True,
+            pickup_mode="BUYER_PICKUP",
+            ready_on=pickup,
+            available_until=(ready + timedelta(days=3)).isoformat(),
+        ),
+    )
+    listing = decide(
+        seller,
+        call(seller, f"/seller/drafts/{draft['id']}/publication-review", {"expected_revision": 1}),
+    )["listing_id"]
+
+    # F5a: Over-stock request reports INSUFFICIENT_STOCK and remaining stock.
+    overstock = call(
+        buyer1,
+        "/offers/standalone-review",
+        {"listing_id": listing, "independent": True, "qty_kg": 150, "rate_paise_per_kg": 3000, "pickup": pickup},
+        status=409,
+    )
+    assert overstock["code"] == "INSUFFICIENT_STOCK" and overstock["available_qty_kg"] == 100
+
+    # F5b: Over-budget request reports BUDGET_EXCEEDED and remaining budget for buyer only.
+    goal = call(
+        buyer1,
+        "/buyer/goals",
+        {
+            "commodity_id": crop,
+            "qty_kg": 100,
+            "budget_mode": "CAPPED",
+            "budget_paise": 100000,
+            "locality_scope": {"mode": "ANY", "locality_ids": []},
+            "needed_by": pickup,
+            "pickup_mode": "BUYER_PICKUP",
+            "grade_policy": {"mode": "ANY"},
+            "allow_multiple": True,
+            "supplier_mode": "ANY",
+            "status": "ACTIVE",
+        },
+    )
+    overcap = call(
+        buyer1,
+        f"/buyer/goals/{goal['id']}/partial-consent-review",
+        {"listing_id": listing, "expected_revision": 1, "qty_kg": 34, "rate_paise_per_kg": 3000, "pickup": pickup},
+        status=409,
+    )
+    assert overcap["code"] == "BUDGET_EXCEEDED" and overcap["remaining_budget_paise"] == 100000
+    assert "budget" not in str(call(seller, "/offers"))
+
+    # F6: Two competing full-lot offers; winning commit transitions loser to terminal CANCELLED.
+    o1 = decide(
+        buyer1,
+        call(
+            buyer1,
+            "/offers/standalone-review",
+            {"listing_id": listing, "independent": True, "qty_kg": 100, "rate_paise_per_kg": 3000, "pickup": pickup},
+        ),
+    )["offer_id"]
+    o2 = decide(
+        buyer2,
+        call(
+            buyer2,
+            "/offers/standalone-review",
+            {"listing_id": listing, "independent": True, "qty_kg": 100, "rate_paise_per_kg": 3000, "pickup": pickup},
+        ),
+    )["offer_id"]
+    decide(buyer1, call(buyer1, f"/offers/{o1}/approval-review", {"expected_version": 1}))
+    decide(buyer2, call(buyer2, f"/offers/{o2}/approval-review", {"expected_version": 1}))
+    win = decide(seller, call(seller, f"/offers/{o1}/approval-review", {"expected_version": 1}))
+    assert win["status"] == "COMMITTED"
+
+    loser_buyer = call(buyer2, f"/offers/{o2}")
+    loser_seller = call(seller, f"/offers/{o2}")
+    for view in (loser_buyer, loser_seller):
+        assert view["state"] == "CANCELLED"
+        assert not any(view[k] for k in ("can_approve", "can_counter", "can_reject", "can_withdraw"))
+    call(buyer2, f"/offers/{o2}/withdraw-review", {"expected_version": loser_buyer["version"]}, status=409)
+
+    # F5c: Offer against sold-out lot reports INSUFFICIENT_STOCK with 0 kg available.
+    sold_out = call(
+        buyer2,
+        "/offers/standalone-review",
+        {"listing_id": listing, "independent": True, "qty_kg": 1, "rate_paise_per_kg": 3000, "pickup": pickup},
+        status=409,
+    )
+    assert sold_out["code"] == "INSUFFICIENT_STOCK" and sold_out["available_qty_kg"] == 0

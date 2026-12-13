@@ -3,7 +3,7 @@ import {useEffect,useRef,useState, type FormEvent} from 'react'
 import {Plus,ShieldCheck,RefreshCw} from 'lucide-react'
 import {request,useAction,useCreate,useOptions,useQuery,type Page} from '../api'
 import type {GoalInput, GoalOffer} from '../api/procurement'
-import {date,Dialog,ErrorBox,kg,money,Loading} from '../components/ui'
+import {date,Dialog,ErrorBox,kg,money,Loading,statusText} from '../components/ui'
 import {useT} from '../i18n'
 import type {Me} from '../auth/types'
 import {Catalogue} from './Market'
@@ -76,10 +76,10 @@ function Summary({plan}:{plan:Plan}){
 }
 function GoalSummary({goal:g}:{goal:Goal}){
  const t=useT(),p=g.progress
- return <><div className="spread"><h3>{g.commodity??t('Unspecified crop','फ़सल तय नहीं','పంట నిర్ణయించలేదు')} · {kg(g.qty_kg)}</h3><small>{g.status} · {date(g.needed_by)}</small></div>
+ return <><div className="spread"><h3>{g.commodity??t('Unspecified crop','फ़सल तय नहीं','పంట నిర్ణయించలేదు')} · {kg(g.qty_kg)}</h3><small>{statusText(t,g.status)} · {date(g.needed_by)}</small></div>
  <p>{t('Agreed','सहमति','ఒప్పందం')} {kg(p.committed_qty_kg)} · {money(p.committed_paise)}</p>
  {g.qty_kg&&<progress max={g.qty_kg} value={p.committed_qty_kg} aria-label={t('Agreed quantity','सहमत मात्रा','ఒప్పంద పరిమాణం')}/>}
- <p>{t('Remaining','शेष','మిగిలినది')} {kg(p.remaining_qty_kg)} · {g.budget_mode==='CAPPED'?money(p.remaining_budget_paise):g.budget_mode}</p>
+ <p>{t('Remaining','शेष','మిగిలినది')} {kg(p.remaining_qty_kg)} · {g.budget_mode==='CAPPED'?money(p.remaining_budget_paise):statusText(t,g.budget_mode)}</p>
  <small>{t('Pending offers','लंबित प्रस्ताव','పెండింగ్ ఆఫర్లు')} {kg(p.pending_qty_kg)} · {money(p.pending_paise)}</small></>
 }
 export function Goals({me,epoch,review}:Props){
@@ -144,7 +144,7 @@ export function Goals({me,epoch,review}:Props){
  <button onClick={clear}>{t('All goals','सभी लक्ष्य','అన్ని లక్ష్యాలు')}</button></div>
  {plan&&<><h3>{t('Current plan','वर्तमान योजना','ప్రస్తుత ప్రణాళిక')}</h3><Summary plan={plan}/></>}
  {preview&&<><h3>{t('Proposed plan','प्रस्तावित योजना','ప్రతిపాదిత ప్రణాళిక')}</h3><Summary plan={preview.plan}/>
- <p>{kg(preview.body.qty_kg)} · {preview.body.budget_mode==='CAPPED'?money(preview.body.budget_paise):preview.body.budget_mode} · {preview.body.supplier_mode}</p>
+ <p>{kg(preview.body.qty_kg)} · {preview.body.budget_mode==='CAPPED'?money(preview.body.budget_paise):statusText(t,preview.body.budget_mode)} · {preview.body.supplier_mode}</p>
  <button className="primary" disabled={task.busy} onClick={()=>void task.run(async()=>{const goal=await request<Goal>(path,{...preview.body,expected_revision:active.revision},{method:'PATCH'});goals.refresh();await load(goal)})}>{t('Apply changes','बदलाव लागू करें','మార్పులు వర్తింపజేయండి')}</button><button onClick={()=>setPreview(undefined)}>{t('Keep current plan','वर्तमान योजना रखें','ప్రస్తుత ప్రణాళిక ఉంచండి')}</button></>}
  </article>}
  {allowed&&<article className="card"><h3>{t('Consent recorded. Offer not sent.','सहमति दर्ज हुई। प्रस्ताव नहीं भेजा।','సమ్మతి నమోదైంది. ఆఫర్ పంపలేదు.')}</h3>

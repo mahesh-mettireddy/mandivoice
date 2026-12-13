@@ -1,7 +1,7 @@
 import {Rupees,paise,rupeeInput} from '../components/Rupees'
 import {useState,type FormEvent} from 'react'
 import {request,useAction,useOptions,useQuery,type Page} from '../api'
-import {date,Dialog,ErrorBox,kg,Loading,money} from '../components/ui'
+import {date,Dialog,ErrorBox,kg,Loading,money,statusText} from '../components/ui'
 import {Fields,type Data,type Review} from './Review'
 import type {Selection} from './WishuCard'
 import {useT} from '../i18n'
@@ -32,12 +32,12 @@ export function Offers({epoch,review,speak}:{epoch:number;review:(r:Review)=>voi
   })
  }
  return <section className="stack"><div className="spread"><h2>{t('Offers','प्रस्ताव','ఆఫర్లు')}</h2>
-  <button disabled={offers.loading} onClick={offers.refresh}>{t('Refresh offers','प्रस्ताव फिर देखें','ఆఫర్లను మళ్లీ చూడండి')}</button></div>
+  <button disabled={offers.loading} onClick={()=>{task.clear();offers.refresh()}}>{t('Refresh offers','प्रस्ताव फिर देखें','ఆఫర్లను మళ్లీ చూడండి')}</button></div>
   {offers.loading&&<Loading/>}
-  <ErrorBox error={task.error||offers.error} retry={offers.error?offers.refresh:undefined}/>
+  <ErrorBox error={task.error||offers.error} retry={offers.error?()=>{task.clear();offers.refresh()}:undefined}/>
   {offers.data?.items.length===0&&<article className="card">{t('Offers between buyers and sellers will appear here.','खरीदारों और विक्रेताओं के प्रस्ताव यहाँ दिखेंगे।','కొనుగోలుదారులు, రైతుల ఆఫర్లు ఇక్కడ కనిపిస్తాయి.')}</article>}
   {offers.data?.items.map(row=><article className="card" key={row.id}>
-   <div className="spread"><h3>{row.commodity}</h3><small>{row.state}</small></div>
+   <div className="spread"><h3>{row.commodity}</h3><small>{statusText(t,row.state)}</small></div>
    <p>{row.seller} · {row.buyer}</p>
    <p>{kg(row.terms.qty_kg)} × {money(row.terms.rate_paise_per_kg)} / kg · <strong>{money(row.terms.total_paise)}</strong></p>
    <small>{t('Collect','माल उठाना','సేకరణ')} {date(row.terms.pickup)} · {t('Terms','शर्तें','నిబంధనలు')} {row.terms.terms_version}</small>
@@ -67,9 +67,9 @@ export function SupplySearch({epoch,review,speak}:{epoch:number;review:(r:Review
   {rows.data?.items.map(row=><article className="card" data-testid={'listing-'+row.id} key={row.id}><h3>{row.commodity}</h3><p>{row.seller_name} · {row.office_name}, {row.district}</p>
    <p>{kg(row.remaining_qty_kg)} · {money(row.ask_rate_paise_per_kg)} / kg</p>
    <button onClick={()=>speak({kind:'LISTING',id:row.id,version:row.version,label:row.commodity})}>{t('Ask Wishu','Wishu से पूछें','Wishu ను అడగండి')}</button>
-   <small>{t('Ready','तैयार','సిద్ధం')} {date(row.ready_on)} · {t('available until','तक उपलब्ध','వరకు అందుబాటు')} {date(row.available_until)}</small>
+   <small>{t('Ready','तैयार','సిద్ధం')} {date(row.ready_on)} · {t(`available until ${date(row.available_until)}`,`${date(row.available_until)} तक उपलब्ध`,`${date(row.available_until)} వరకు అందుబాటులో`)}</small>
    <button onClick={()=>setChosen(row)}>{t('Prepare independent offer','स्वतंत्र प्रस्ताव तैयार करें','స్వతంత్ర ఆఫర్ సిద్ధం చేయండి')}</button></article>)}
-  {chosen&&<Dialog title={t('Offer for ','के लिए प्रस्ताव: ','కోసం ఆఫర్: ')+chosen.commodity} close={()=>setChosen(undefined)}>
+  {chosen&&<Dialog title={t(`Offer for ${chosen.commodity}`,`${chosen.commodity} के लिए प्रस्ताव`,`${chosen.commodity} కోసం ఆఫర్`)} close={()=>setChosen(undefined)}>
    <p>{t('This purchase is independent of any procurement goal.','यह खरीद किसी भी खरीद लक्ष्य से स्वतंत्र है।','ఈ కొనుగోలు ఏ కొనుగోలు లక్ష్యానికి సంబంధం లేనిది.')}</p><ErrorBox error={task.error}/>
    <TermsForm label={t('Review offer','प्रस्ताव जाँचें','ఆఫర్ చూడండి')} initial={{...chosen,qty_kg:chosen.remaining_qty_kg,rate_paise_per_kg:chosen.ask_rate_paise_per_kg,pickup:chosen.earliest_pickup}}
     busy={task.busy} submit={body=>void task.run(async()=>{

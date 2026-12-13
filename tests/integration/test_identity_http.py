@@ -355,3 +355,57 @@ def test_commit_failure_precedes_success_response(context: Context, monkeypatch:
     assert response.status_code==503
     assert "private transaction" not in response.text
     assert u.one("SELECT count(*) n FROM produce_drafts WHERE seller_id=:uid",uid=who["user_id"])=={"n":0}
+
+
+def test_trusted_proxy_rate_limit_and_spoof_resistance(context: Context, monkeypatch: pytest.MonkeyPatch) -> None:
+    _, u = context
+    monkeypatch.setenv("APP_ENV", "local")
+    monkeypatch.setenv("COOKIE_SECURE", "0")
+    origin = "https://testserver"
+    untrusted_peer = "198.51.100.77"
+    proxy_peer = "10.20.30.40"
+    real_client = "203.0.113.42"
+    spoofed_client = "198.51.100.99"
+
+    # Untrusted peer cannot spoof X-Forwarded-For even when TRUSTED_PROXY_IPS is set (or empty).
+    monkeypatch.delenv("TRUSTED_PROXY_IPS", raising=False)
+    for _ in range(59):
+        assert consume(u, "register", untrusted_peer, 60)
+    with closing(TestClient(bootstrap.app, base_url=origin, client=(untrusted_peer, 50001), headers={"Origin": origin})) as raw:
+        assert raw.post("/api/v1/auth/register", json=account(), headers={"X-Forwarded-For": spoofed_client}).status_code == 200
+        assert raw.post("/api/v1/auth/register", json=account(), headers={"X-Forwarded-For": real_client}).status_code == 429
+
+    # Configured trusted proxy extracts right-most non-trusted hop; spoofed leftmost hops and X-Forwarded-Host stay rejected.
+    monkeypatch.setenv("TRUSTED_PROXY_IPS", "10.0.0.0/8, 172.16.0.1")
+    with closing(TestClient(bootstrap.app, base_url=origin, client=(untrusted_peer, 50002), headers={"Origin": origin})) as not_proxy:
+        assert not_proxy.post("/api/v1/auth/register", json=account(), headers={"X-Forwarded-For": "203.0.113.5"}).status_code == 429
+    with closing(TestClient(bootstrap.app, base_url=origin, client=(proxy_peer, 50003), headers={"Origin": origin})) as proxied:
+        for _ in range(59):
+            assert consume(u, "register", real_client, 60)
+        assert proxied.post(
+            "/api/v1/auth/register",
+            json=account(),
+            headers={"X-Forwarded-For": f"{spoofed_client}, {real_client}, 172.16.0.1"},
+        ).status_code == 200
+        assert proxied.post(
+            "/api/v1/auth/register",
+            json=account(),
+            headers={"X-Forwarded-For": f"198.51.100.123, {real_client}, 10.1.2.3"},
+        ).status_code == 429
+        # Unrelated client behind the same trusted proxy is not blocked by real_client's bucket.
+        assert proxied.post(
+            "/api/v1/auth/register",
+            json=account(),
+            headers={"X-Forwarded-For": "203.0.113.88, 10.1.2.3"},
+        ).status_code == 200
+        # Proxy headers never weaken Host/Origin checks or local-loopback cookie rules.
+        assert proxied.get("/api/v1/health/live", headers={"Host": "evil.example", "X-Forwarded-Host": "testserver"}).status_code == 403
+        local_origin = "http://127.0.0.1:8010"
+        monkeypatch.setattr(bootstrap, "public", "")
+        with closing(TestClient(bootstrap.app, base_url=local_origin, client=(proxy_peer, 50004))) as remote_proxy:
+            resp = remote_proxy.post(
+                "/api/v1/auth/register",
+                json=account(),
+                headers={"Origin": local_origin, "X-Forwarded-For": "127.0.0.1"},
+            )
+            assert resp.status_code == 200 and "Secure" in resp.headers["set-cookie"]
