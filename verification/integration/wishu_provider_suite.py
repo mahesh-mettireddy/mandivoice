@@ -271,7 +271,7 @@ def assert_p02_google_provider_capability(
     _req(preflight_evidence.get("fabricated_claims") is not True, "P02 speculative/fabricated claims forbidden")
 
 
-def run_wishu_provider_suite(config: TargetConfig) -> tuple[dict[str, Any], int]:
+def run_wishu_provider_suite(config: TargetConfig, *, driver=None) -> tuple[dict[str, Any], int]:
     case_ids = ("OBL_WISHU_01", "OBL_WISHU_02", "OBL_WISHU_03", "P02")
     recorder = SuiteRunRecorder(
         suite_name="c1_wishu_providers",
@@ -289,6 +289,12 @@ def run_wishu_provider_suite(config: TargetConfig) -> tuple[dict[str, Any], int]
         for cid in case_ids:
             recorder.record_case(cid, "NOT_RUN", error=f"{exc.dependency}: {exc.reason}")
         return recorder.summarize()
+
+    if driver is not None:
+        from . import live_wishu
+        if driver.config != config:
+            raise ValueError("Wishu suite target mismatch")
+        return live_wishu.run(driver, recorder, case_ids)
 
     for cid in case_ids:
         recorder.record_case(

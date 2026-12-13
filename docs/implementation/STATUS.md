@@ -1,5 +1,9 @@
 # V1 candidate · recovered implementation baseline
 
+## S8 · WISHU-01/03 input, tool and provider failure contracts
+
+Parent e29f83a. Two cases passed with dirty harness on PG16.16/007 and actual local HTTP handlers, FFmpeg and Google adapter classes with synthetic transports. Three toolkit controls and scoped Ruff passed. Checked text and audio limits (4000/4001, >5 MiB, 30/31 s), MIME, XOR, additional model keys and authority rejection, observed one earnings dispatch. Measured one attempt on refusal, ambiguity and invalid input, two on timeout, invalid schema, rate limit and outage. Written response survives TTS 503. Self-review verified no live network call, unconfigured gateway prerequisite, original actor/DB scope, no inventory side effects and no inference about actual Google thinking capability. P02 remains NOT_RUN. WISHU-02 needs confirmed defaults, source display and ambiguity probes.
+
 ## S8 · A02/A03/A16 Wishu input ambiguity and late playback
 
 Parent 8b20089. D10–18/20–21 R06/07/09/11/12/14–16/18. Reproduced 200 on duplicate JSON instructions and AVAILABLE after TTS timeout. Reject duplicate JSON/multipart fields before claiming turns. Persist failed speech state only for the current play request without losing canonical text. Gate retry and late audio release on ownership, retention, expiry and latest attempt. No transaction across synthesis. Two red tests became green, then five focused PG16.16/007 tests passed including late failure after a newer success and deletion during synthesis. Real HTTP adapters via TestClient and synthetic speech, no live Google. Scoped mypy, Ruff, frontend typecheck and build passed. Elephant/Goldfish reviewed history cleanup and retry, duplicate multipart and nested JSON keys, cancellation and active playback. Physical playback still open.
