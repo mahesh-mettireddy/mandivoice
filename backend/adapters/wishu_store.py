@@ -342,6 +342,11 @@ def save(
     return response
 
 
+# Bound optional prompt history independently of the current user input. UTF-8 bytes
+# are a conservative upper bound for a byte-fallback tokenizer, not provider usage.
+HISTORY_CONTEXT_BYTES = 512
+
+
 def bounded_context(u: Uow, p: Principal, task: Task | None) -> Row:
     """Only actor-owned status context. Never send old deal text or private caps."""
     session(u, p)
@@ -360,7 +365,12 @@ def bounded_context(u: Uow, p: Principal, task: Task | None) -> Row:
             task=task.id,
             rev=task.revision,
         )
-    return {
+    context: Row = {
         "recent_statuses": recent,
         "communication_style": safe_visible(style)[:100] if isinstance(style, str) else None,
     }
+    while recent and len(canonical(context).encode("utf-8")) > HISTORY_CONTEXT_BYTES:
+        recent.pop()
+    if len(canonical(context).encode("utf-8")) > HISTORY_CONTEXT_BYTES:
+        context["communication_style"] = None
+    return context

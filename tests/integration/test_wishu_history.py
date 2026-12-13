@@ -319,3 +319,43 @@ def test_sanitized_gateway_metrics_for_fallback(monkeypatch):
             (502,"RATE_LIMIT",0),(200,None,1)]
         assert metrics[1]["tokens_in"]==49 and metrics[1]["tokens_out"]==17
         assert all(m["duration_ms"]>=0 for m in metrics) and "orchardcanary" not in str(metrics)
+
+
+def test_bounded_context_is_target_specific(monkeypatch):
+    from intelligence.contracts import ProviderError
+
+    seen = []
+
+    class Observe:
+        async def interpret(self, request, deadline):
+            seen.append(request)
+            raise ProviderError("REFUSAL")
+
+    with client() as owner:
+        _, profile = register(owner)
+        style = "తెలుగు" * 14
+        assert owner.patch("/api/v1/me/preferences", json={
+            "expected_version":profile["version"],"patch":{"communication_style":style},
+        }).status_code == 200
+
+        def ask(text, **fields):
+            r = owner.post("/api/v1/wishu/turn", json={
+                "client_turn_id":str(uuid4()), "modality":"TEXT", "text":text, **fields,
+            })
+            assert r.status_code == 200
+            return r.json()
+
+        draft = ask("Sell Tomato 51 kg at ₹25 per kg")
+        for _ in range(6):
+            ask("my offers")
+        monkeypatch.setattr(wishu_http.gateway,"models",(Observe(),))
+        ask("my offers")
+        assert len(seen[-1].recent_statuses) == 4
+        assert seen[-1].communication_style == style
+        entry=owner.get("/api/v1/wishu/history?q=Tomato").json()["items"][-1]
+        assert entry["generation"]==draft["generation"]
+        assert entry["task_ref"]==draft["task_ref"]
+        ask("new draft")
+        assert seen[-1].target.kind=="NONE" and seen[-1].recent_statuses==[]
+        ask("my offers",ui_context={"kind":"OFFER","id":str(uuid4()),"version":1})
+        assert seen[-1].target.kind=="OFFER" and seen[-1].recent_statuses==[]

@@ -22,7 +22,8 @@ def list_history(u: Uow, actor: Principal, *, query: str, cursor: UUID | None, l
         )
         require(cursor_row, "NOT_FOUND", 404)
     entries = u.all(
-        f"""SELECT id,client_turn_id,created_at,status,error_code,modality,locale,
+        f"""SELECT id,client_turn_id,created_at,status,error_code,modality,locale,generation,
+               context_ref #> '{{snapshot,task_ref}}' AS task_ref,
                original_text,provider_transcript,corrected_text,response_text,context_ref
            FROM turns WHERE {_VISIBLE}
            AND (CAST(:cursor AS uuid) IS NULL OR (created_at,id) < (CAST(:stamp AS timestamptz),:cursor))

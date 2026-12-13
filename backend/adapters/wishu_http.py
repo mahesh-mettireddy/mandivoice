@@ -203,7 +203,8 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
             )
         elif gateway.models:
             new_task = words(normalize(r.text or ""), "new|new draft|नया|కొత్త")
-            selected = r.ui_context or (None if new_task else claim.task)
+            relevant_task = None if new_task or r.ui_context else claim.task
+            selected = r.ui_context or relevant_task
             target = Target(kind=selected.kind, id=selected.id) if selected else Target(kind="NONE")
             model_req = ModelRequest(
                 role="BUYER" if p.role == "BUYER" else "SELLER",
@@ -211,7 +212,7 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
                 allowed_tools=sorted(REGISTRY[p.role]),
                 transcript=r.text or "",
                 target=target,
-                **await run_in_threadpool(_bounded_context, p, claim.task),
+                **await run_in_threadpool(_bounded_context, p, relevant_task),
             )
             until = min(deadline, monotonic() + gateway.model_seconds)
             interpretation = await gateway.call(
