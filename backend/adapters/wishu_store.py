@@ -371,17 +371,228 @@ def save(
 
 # Bound optional prompt history independently of the current user input. UTF-8 bytes
 # are a conservative upper bound for a byte-fallback tokenizer, not provider usage.
-HISTORY_CONTEXT_BYTES = 512
+HISTORY_CONTEXT_BYTES = 4096
 
 
-def bounded_context(u: Uow, p: Principal, task: Task | None) -> Row:
-    """Only actor-owned status context. Never send old deal text or private caps."""
+def _missing_task_fields(row: Row, kind: str) -> list[str]:
+    if kind == "PRODUCE_DRAFT":
+        checks = ("commodity_id", "qty_kg", "ask_rate_paise_per_kg", "ready_on", "available_until", "locality_id", "pickup_mode", "divisible")
+        return [k for k in checks if row.get(k) is None]
+    if kind == "GOAL":
+        missing = [k for k in ("commodity_id", "qty_kg", "needed_by", "pickup_mode") if row.get(k) is None]
+        if row.get("budget_mode") == "UNKNOWN":
+            missing.append("budget_mode")
+        if (row.get("locality_scope") or {}).get("mode", "UNKNOWN") == "UNKNOWN":
+            missing.append("locality_scope")
+        if (row.get("grade_policy") or {}).get("mode", "UNKNOWN") == "UNKNOWN":
+            missing.append("grade_policy")
+        if row.get("allow_multiple") is None:
+            missing.append("allow_multiple")
+        return missing
+    return []
+
+
+def task_context_data(u: Uow, p: Principal, task: Task) -> dict[str, Any]:
+    task = owned(u, p, task)
+    if task.kind == "PRODUCE_DRAFT":
+        row = u.one(
+            "SELECT state,fields FROM produce_drafts WHERE id=:id AND seller_id=:actor",
+            id=task.id,
+            actor=p.user_id,
+        )
+        if not row:
+            raise Fault("NOT_FOUND", 404)
+        f = row.get("fields") or {}
+        cid = f.get("commodity_id")
+        lid = f.get("locality_id")
+        crop_row = u.one("SELECT canonical_name FROM commodities WHERE id=:cid", cid=cid) if cid else None
+        loc_row = u.one("SELECT district,state FROM localities WHERE id=:lid", lid=lid) if lid else None
+        locality = f'{loc_row["district"]}, {loc_row["state"]}' if loc_row and loc_row.get("district") else None
+        return {
+            "kind": "PRODUCE_DRAFT",
+            "id": str(task.id),
+            "revision": task.revision,
+            "lifecycle_state": row["state"],
+            "commodity_id": str(cid) if cid else None,
+            "commodity": crop_row.get("canonical_name") if crop_row else None,
+            "qty_kg": f.get("qty_kg"),
+            "rate_paise_per_kg": f.get("ask_rate_paise_per_kg"),
+            "budget_paise": None,
+            "locality": locality,
+            "missing_fields": _missing_task_fields(f, "PRODUCE_DRAFT"),
+        }
+    if task.kind == "GOAL":
+        row = u.one(
+            """SELECT g.status,g.commodity_id,c.canonical_name AS commodity,g.qty_kg,g.budget_mode,g.budget_paise,
+                      g.needed_by,g.pickup_mode,g.grade_policy,g.allow_multiple,g.locality_scope
+                 FROM buyer_goals g
+            LEFT JOIN commodities c ON c.id=g.commodity_id
+                WHERE g.id=:id AND g.buyer_id=:actor""",
+            id=task.id,
+            actor=p.user_id,
+        )
+        if not row:
+            raise Fault("NOT_FOUND", 404)
+        return {
+            "kind": "GOAL",
+            "id": str(task.id),
+            "revision": task.revision,
+            "lifecycle_state": row["status"],
+            "commodity_id": str(row["commodity_id"]) if row.get("commodity_id") else None,
+            "commodity": row.get("commodity"),
+            "qty_kg": row.get("qty_kg"),
+            "rate_paise_per_kg": None,
+            "budget_paise": row.get("budget_paise"),
+            "locality": None,
+            "missing_fields": _missing_task_fields(row, "GOAL"),
+        }
+    row = u.one(
+        """SELECT q.status,q.commodity_id,c.canonical_name AS commodity
+             FROM quote_batches q
+        LEFT JOIN commodities c ON c.id=q.commodity_id
+            WHERE q.id=:id AND q.buyer_id=:actor""",
+        id=task.id,
+        actor=p.user_id,
+    )
+    if not row:
+        raise Fault("NOT_FOUND", 404)
+    return {
+        "kind": "QUOTE_BATCH",
+        "id": str(task.id),
+        "revision": task.revision,
+        "lifecycle_state": row["status"],
+        "commodity_id": str(row["commodity_id"]) if row.get("commodity_id") else None,
+        "commodity": row.get("commodity"),
+        "qty_kg": None,
+        "rate_paise_per_kg": None,
+        "budget_paise": None,
+        "locality": None,
+        "missing_fields": [],
+    }
+
+
+def _commodity_id_by_name(u: Uow, name: str | None) -> str | None:
+    if not name:
+        return None
+    row = u.one("SELECT id FROM commodities WHERE lower(canonical_name)=lower(:name) LIMIT 1", name=name)
+    return str(row["id"]) if row else None
+
+
+def recent_topic_context(u: Uow, p: Principal) -> dict[str, Any] | None:
+    """Bounded semantic summary of the actor's latest completed non-expired turn."""
+    session(u, p)
+    turns = u.all(
+        """SELECT safe_result, context_ref FROM turns
+            WHERE actor_id=:actor AND modality IN ('TEXT','AUDIO') AND status='COMPLETED'
+              AND history_deleted_at IS NULL AND history_expires_at>clock_timestamp()
+              AND safe_result->'result' IS NOT NULL
+            ORDER BY created_at DESC, id DESC LIMIT 4""",
+        actor=p.user_id,
+    )
+    for row in turns:
+        res = (row.get("safe_result") or {}).get("result") or {}
+        outcome = res.get("outcome")
+        if outcome not in {"INFORMATION", "DRAFT", "RECOMMENDATION", "APPROVAL_REQUIRED", "CLARIFICATION"}:
+            continue
+        cards = res.get("cards") or []
+        question = safe_visible(str(res.get("text") or ""))[:200] or None
+        if cards:
+            card = cards[0]
+            kind = card.get("kind")
+            data = card.get("data") or {}
+            if kind == "MARKET":
+                crop = data.get("commodity")
+                prices = data.get("prices") or []
+                modal = prices[0].get("modal_paise_per_kg") if prices else None
+                district = data.get("district")
+                state = data.get("state")
+                locality = f"{district}, {state}" if district and state else district
+                return {
+                    "outcome": outcome,
+                    "intent": "market_reference",
+                    "commodity_id": _commodity_id_by_name(u, crop),
+                    "commodity": crop,
+                    "locality_id": str(data["locality_id"]) if data.get("locality_id") else None,
+                    "locality": safe_visible(locality)[:100] if locality else None,
+                    "modal_paise_per_kg": modal if isinstance(modal, int) else None,
+                    "observed_on": data.get("observed_on"),
+                    "last_question": question,
+                }
+            if kind in {"PRODUCE_DRAFT", "GOAL"}:
+                crop = data.get("commodity")
+                fields = data.get("fields") if kind == "PRODUCE_DRAFT" else data
+                cid = (fields or {}).get("commodity_id") or _commodity_id_by_name(u, crop)
+                return {
+                    "outcome": outcome,
+                    "intent": kind.lower(),
+                    "commodity_id": str(cid) if cid else None,
+                    "commodity": crop,
+                    "last_question": question,
+                }
+            if kind in {"SUPPLY", "DEMAND"}:
+                items = data.get("items") or []
+                crops_seen = {item.get("commodity") for item in items if item.get("commodity")}
+                crop = next(iter(crops_seen)) if len(crops_seen) == 1 else None
+                return {
+                    "outcome": outcome,
+                    "intent": "search_supply" if kind == "SUPPLY" else "discover_demand",
+                    "commodity_id": _commodity_id_by_name(u, crop),
+                    "commodity": crop,
+                    "last_question": question,
+                }
+        if outcome != "CLARIFICATION" or question:
+            return {"outcome": outcome, "intent": outcome.lower(), "last_question": question}
+    return None
+
+
+def recent_exchanges(u: Uow, p: Principal, limit: int = 6) -> list[dict[str, Any]]:
+    """Bounded chronological window of the actor's recent spoken/typed exchanges."""
+    session(u, p)
+    rows = u.all(
+        """SELECT locale,
+                  COALESCE(corrected_text, original_text, safe_result#>>'{result,transcript}', provider_transcript) AS user_said,
+                  COALESCE(response_text, safe_result#>>'{result,text}') AS assistant_said,
+                  safe_result->'result' AS result_json
+             FROM turns
+            WHERE actor_id=:actor AND modality IN ('TEXT','AUDIO') AND status='COMPLETED'
+              AND history_deleted_at IS NULL AND history_expires_at>clock_timestamp()
+              AND safe_result->'result' IS NOT NULL
+            ORDER BY created_at DESC, id DESC LIMIT :limit""",
+        actor=p.user_id,
+        limit=limit,
+    )
+    items: list[dict[str, Any]] = []
+    for row in reversed(rows):
+        res = row.get("result_json") or {}
+        outcome = str(res.get("outcome") or "INFORMATION")
+        crop = None
+        cards = res.get("cards") or []
+        if cards and isinstance(cards[0], dict):
+            crop = (cards[0].get("data") or {}).get("commodity")
+        u_txt = safe_visible(str(row.get("user_said") or ""))[:240] or None
+        a_txt = safe_visible(str(row.get("assistant_said") or ""))[:240] or None
+        if not u_txt and not a_txt:
+            continue
+        items.append({
+            "locale": row.get("locale"),
+            "outcome": outcome,
+            "user_said": u_txt,
+            "assistant_said": a_txt,
+            "commodity": safe_visible(str(crop))[:80] if crop else None,
+        })
+    return items
+
+
+def bounded_context(u: Uow, p: Principal, task: Task | None, *, include_topic: bool = True) -> Row:
+    """Only actor-owned status and authoritative task context. Never expose counterparties."""
     session(u, p)
     profile = u.one("SELECT preferences FROM profiles WHERE user_id=:actor", actor=p.user_id)
     style = profile["preferences"].get("communication_style") if profile else None
     recent = []
+    task_ctx = None
     if task is not None:
         task = owned(u, p, task)
+        task_ctx = task_context_data(u, p, task)
         recent = u.all(
             """SELECT locale,status FROM turns WHERE actor_id=:actor AND target_kind=:kind AND target_id=:task
                AND expected_revision=:rev AND status IN ('COMPLETED','FAILED','CANCELLED')
@@ -392,12 +603,23 @@ def bounded_context(u: Uow, p: Principal, task: Task | None) -> Row:
             task=task.id,
             rev=task.revision,
         )
+    topic = recent_topic_context(u, p) if include_topic else None
+    exchanges = recent_exchanges(u, p) if include_topic else []
     context: Row = {
         "recent_statuses": recent,
         "communication_style": safe_visible(style)[:100] if isinstance(style, str) else None,
+        "task_context": task_ctx,
+        "recent_topic": topic,
+        "recent_exchanges": exchanges,
     }
+    while exchanges and len(canonical(context).encode("utf-8")) > HISTORY_CONTEXT_BYTES:
+        exchanges.pop(0)
     while recent and len(canonical(context).encode("utf-8")) > HISTORY_CONTEXT_BYTES:
         recent.pop()
+    if topic and topic.get("last_question") and len(canonical(context).encode("utf-8")) > HISTORY_CONTEXT_BYTES:
+        topic["last_question"] = None
+    if len(canonical(context).encode("utf-8")) > HISTORY_CONTEXT_BYTES:
+        context["recent_topic"] = None
     if len(canonical(context).encode("utf-8")) > HISTORY_CONTEXT_BYTES:
         context["communication_style"] = None
     return context

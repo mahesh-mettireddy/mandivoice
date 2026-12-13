@@ -6,6 +6,7 @@ from datetime import date, datetime, time
 from typing import Any
 from uuid import UUID
 
+from adapters import wishu_store as store
 from commerce import agreements, comparisons, demand, procurement, quotes, supply
 from intelligence.contracts import REGISTRY, Answer, Clarify, InfoCard, Locale, ModelInterpretation, ReviewCard, Task, TaskCard, TurnRequest
 from intelligence.dialogue import seller_prompt, ask_field, clarification, crops, extract, rupees, terms_text, tr, words
@@ -33,6 +34,15 @@ def plan_result(locale:Locale,result:Row,task:Task)->Answer:
 def market_question(s: str) -> bool:
     return words(s,"price today|market price|mandi|market rates?|what price|भाव|मंडी|మార్కెట్|మండి") or (
         not re.search(r"\d",s) and words(s,"price|rate|कीमत|ధర")
+    )
+
+
+def value_question(s: str) -> bool:
+    if words(s, "sell|buy|purchase|publish|draft|offer|counter|reject|close|approve|exclude|budget|cap|बेचना|खरीदना|बजट|అమ్మాలి|కొనాలి|బడ్జెట్"):
+        return False
+    return words(
+        s,
+        "how much|worth|value|receive|will i get|total|कितने|कितना|मिलेगा|मिलेंगे|विలువ|ఎంత వస్తుంది|మొత్తం ఎంత|ఎంత అవుతుంది",
     )
 
 
@@ -402,7 +412,7 @@ def draft_rate_reply(text: str, task: Task | None) -> str:
     # A narrowly scoped correction to a produce draft, never an offer or a budget.
     # Append the draft unit after the source span so number offsets stay intact.
     if task and task.kind == "PRODUCE_DRAFT" and re.fullmatch(
-        r"\s*(?:actually[, ]+)?make that\s+(?:₹\s*\d+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?\s+rupees?)\.?\s*",
+        r"\s*(?:actually[, ]+)?(?:make (?:that|it)|change (?:that|it) to)\s+(?:₹\s*\d+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?\s+rupees?)\.?\s*",
         text, re.I,
     ):
         return text.rstrip().removesuffix(".") + " per kg"
@@ -455,13 +465,16 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
             fields=verified_fields(model,fields,True,aliases,profile,today)
         replacement=supply.Replace(expected_revision=ctx.version,replacement=supply.DraftFields(**fields))
         return review(locale,supply.change(u,p,ctx.id,replacement,"REPLACE_LISTING"))
-    if words(s,"compare|तुलना|పోల్చండి") or model_tool in {"compare_offer","compare_expenses"}:
-        if model and model_tool != ("compare_offer" if seller else "compare_expenses"):
+    if words(s,"compare|तुलना|పోల్చండి") or model_tool in {"compare_offer","compare_expenses"} or (not ctx and value_question(s)):
+        if model and model_tool not in {None, "compare_offer" if seller else "compare_expenses"}:
             raise Clarify("target")
         parts = re.split(r"(?<!\w)(?:versus|vs|बनाम|తో పోలిస్తే)(?!\w)",s)
         if len(parts)>2 or words(s,"approve|send|confirm|publish|accept|withdraw|counter|reject"):
             raise Clarify("ambiguous")
         values = {n.field:n.value for n in mentions(parts[0],comparison=True)}
+        aliases = reference.aliases(u)
+        named = crops(s, aliases)
+        source_note = ""
         if ctx:
             if ctx.kind!="OFFER" or values.keys()-{"expenses_paise"}:
                 raise Clarify("target")
@@ -470,6 +483,23 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
                 raise Clarify("target")
             for key in ("qty_kg","rate_paise_per_kg"):
                 values[key]=current["terms"][key]
+        elif task and task.kind == "PRODUCE_DRAFT" and not words(s, "market|mandi|मंडी|మార్కెట్"):
+            draft = supply.get_draft(u, p, task.id)["fields"]
+            if not named or named == [draft.get("commodity_id")]:
+                if draft.get("qty_kg") is not None:
+                    values.setdefault("qty_kg", draft["qty_kg"])
+                if draft.get("ask_rate_paise_per_kg") is not None:
+                    values.setdefault("rate_paise_per_kg", draft["ask_rate_paise_per_kg"])
+        if "rate_paise_per_kg" not in values and "qty_kg" in values and len(parts) == 1:
+            topic = store.recent_topic_context(u, p)
+            if topic and topic.get("intent") == "market_reference" and (not named or [str(x) for x in named] == [str(topic.get("commodity_id"))]):
+                modal = topic.get("modal_paise_per_kg")
+                if modal is None:
+                    raise Clarify("market_no_rate")
+                values["rate_paise_per_kg"] = modal
+                day_str = topic.get("observed_on") or ""
+                crop_name = topic.get("commodity") or ""
+                source_note = f"{crop_name} ({day_str} {rupees(modal)}/kg, market reference, not an offer): "
         if not {"qty_kg","rate_paise_per_kg"}<=values.keys() or "budget_paise" in values:
             raise Clarify("number")
         if len(parts)==2:
@@ -478,7 +508,7 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
                 raise Clarify("number")
             values.update({"alternative_"+k:v for k,v in other.items()})
         report = comparisons.compare(p,"seller" if seller else "buyer",comparisons.Comparison(**values))
-        return Answer(outcome="INFORMATION",text=f'{values["qty_kg"]} kg · {rupees(report["gross_paise"])}',
+        return Answer(outcome="INFORMATION",text=f'{source_note}{values["qty_kg"]} kg · {rupees(report["gross_paise"])}',
                       cards=[InfoCard(kind="COMPARISON",data={**values,**report})])
     if model_tool=="quote_batch_prepare" or words(s,"private quote|निजी भाव|వ్యక్తిగత ధర"):
         if seller or ctx or model and model_tool!="quote_batch_prepare":
@@ -551,7 +581,9 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
     ids=crops(s,aliases)
     cid=ids[0] if len(ids)==1 else None
     if market_question(s) or model_tool=="market_reference":
-        raise Clarify("commodity")
+        raise Clarify("commodity" if len(ids) > 1 else "commodity_missing")
+    if not seller and task and task.kind == "GOAL" and words(s, "exclude|omit|remove|skip|छोड़ें|हटाएँ|తీసివేయండి") and words(s, "supplier|seller|farmer|विक्रेता|किसान|సరఫరాదారు|రైతు"):
+        raise Clarify("supplier")
     if seller and (words(s,"opportunities|demand|मांग|డిమాండ్") or model_tool=="discover_demand"):
         page=demand.browse(u,p,limit=10,opportunities=True,commodity_id=cid)
         return Answer(outcome="INFORMATION",text=f'{tr(locale,"activity")} · {len(page["items"])}',cards=[InfoCard(kind="DEMAND",data=page)])
@@ -615,7 +647,7 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
         if not seller or not task:
             raise Clarify("repeat_rate")
         current = supply.get_draft(u,p,task.id)["fields"]
-        if words(s, "make that"):
+        if words(s, "make that|make it|change that|change it"):
             if not current.get("ask_rate_paise_per_kg"):
                 raise Clarify("repeat_rate")
         elif missing(current, True, locale) != ask_field(locale, "price"):
@@ -635,7 +667,7 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
             else: raise Clarify("target")
             if old and str(old)!=str(cid): raise Clarify("target")
     if not task or create:
-        if not cid: raise Clarify("commodity")
+        if not cid: raise Clarify("commodity" if len(ids) > 1 else "commodity_missing")
         if not fields.get("qty_kg") and not words(s,"sell|buy|purchase|draft|बेचना|खरीदना|అమ్మాలి|కొనాలి"):
             raise Clarify("help")
     if "status" in fields:

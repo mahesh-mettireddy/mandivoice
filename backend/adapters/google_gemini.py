@@ -34,7 +34,13 @@ INTERPRETATION_RULES = (
     "only for explicit goal activation. For a buyer goal use needed_by for the needed-by date; for a "
     "produce draft use ready_on for the ready date and available_until for the available-until/through date; "
     "for public demand only use expires_at for the ISO date after publish through. "
-    "History and presentation preferences are never sources of current facts."
+    "History and presentation preferences are never sources of current facts. Use request.task_context, "
+    "request.recent_topic, and request.recent_exchanges only to resolve implicit references such as 'it', "
+    "'this crop', 'these tomatoes', 'market price', 'in my district', 'how much will I get', "
+    "'how much will I receive', or 'exclude that supplier'. A read-only market or calculation query "
+    "('market price', 'in my district', 'how much will I get') must use intent INFORMATION with "
+    "market_reference, compare_offer (seller), or compare_expenses (buyer) and patches=[], never mutating "
+    "request.target. Never copy commodity, quantity, price or approvals from prior turns into a new CREATE_DRAFT."
 )
 
 

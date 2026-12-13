@@ -166,7 +166,7 @@ class Bridge:
         # Keep receiving interruptions while a tool is waiting on interpretation.
         async with asyncio.TaskGroup() as group:
             while self.turns < 50:
-                text, final, used = "", False, False
+                text, final, used, spoke = "", False, False, False
                 call = worker = None
                 async for msg in self.live.receive():
                     c = msg.server_content
@@ -209,19 +209,23 @@ class Bridge:
                             blob = part.inline_data
                             if blob and blob.data:
                                 require(
-                                    blob.mime_type.startswith("audio/pcm")
-                                    and "rate=24000" in blob.mime_type
+                                    (
+                                        blob.mime_type == "audio/pcm"
+                                        or (blob.mime_type.startswith("audio/pcm") and "rate=24000" in blob.mime_type)
+                                    )
                                     and len(blob.data) <= 65536,
                                     "BAD_AUDIO",
                                 )
                                 await self.ws.send_bytes(blob.data)
+                                spoke = True
                     if c and c.turn_complete:
                         self.waiting_since = 0
                         if worker:
                             await worker
-                        await self.ws.send_json({"type": "complete"})
-                        if self.review:
-                            return
+                        if spoke or not call:
+                            await self.ws.send_json({"type": "complete"})
+                            if self.review:
+                                return
                 self.turns += 1
 
     async def run(self):

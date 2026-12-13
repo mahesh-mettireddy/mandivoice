@@ -925,3 +925,75 @@ def test_live_barge_in_tombstones_pending_turn(monkeypatch):
                 ws.receive_json()
         assert owner.get("/api/v1/wishu/turns/"+str(keys[0])).json()["outcome"]=="CANCELLED"
         assert not owner.get("/api/v1/wishu/tasks").json()["items"]
+
+
+def test_conversational_context_continuity_across_scenarios(monkeypatch):
+    from intelligence.contracts import ModelRequest
+
+    seen: list[ModelRequest] = []
+
+    class CaptureModel:
+        async def interpret(self, request: ModelRequest, deadline: float):
+            seen.append(request)
+            from intelligence.contracts import ProviderError
+            raise ProviderError("UNAVAILABLE")
+
+    monkeypatch.setattr(wishu_http.gateway, "models", (CaptureModel(),))
+    with client() as seller, client() as buyer:
+        _, s_prof = register(seller, "SELLER")
+        _, b_prof = register(buyer, "BUYER")
+
+        def turn(c, text, **extra):
+            wishu_http.gateway.cooldown_until.clear()
+            r = c.post("/api/v1/wishu/turn", json={"client_turn_id": str(uuid4()), "modality": "TEXT", "text": text, **extra})
+            assert r.status_code == 200
+            return r.json()
+
+        # Scenario 1 & 3: Seller draft Tomato -> market price (implicit) -> Make it 25 rupees per kg -> How much will I receive? -> Onion market price doesn't corrupt Tomato draft
+        d1 = turn(seller, "I have 500 kg of tomatoes to sell.")
+        assert d1["outcome"] == "DRAFT" and d1["cards"][0]["data"]["fields"]["qty_kg"] == 500
+        mkt1 = turn(seller, "What is the market price?")
+        assert mkt1["outcome"] == "INFORMATION" and mkt1["cards"][0]["kind"] == "MARKET"
+        assert mkt1["cards"][0]["data"]["commodity"] == "Tomato"
+        assert seen[-1].task_context is not None and seen[-1].task_context.commodity == "Tomato"
+        assert seen[-1].recent_exchanges and seen[-1].recent_exchanges[-1].user_said == "I have 500 kg of tomatoes to sell."
+        d2 = turn(seller, "Make it 25 rupees per kg.")
+        assert d2["outcome"] == "DRAFT" and d2["cards"][0]["data"]["fields"]["ask_rate_paise_per_kg"] == 2500
+        calc = turn(seller, "How much will I receive?")
+        assert calc["outcome"] == "INFORMATION" and calc["cards"][0]["kind"] == "COMPARISON"
+        assert calc["cards"][0]["data"]["gross_paise"] == 1250000
+        onion = turn(seller, "What is the onion market price?")
+        assert onion["outcome"] == "INFORMATION" and onion["cards"][0]["data"]["commodity"] == "Onion"
+        # Tomato draft remains authoritative after read-only Onion check
+        d3 = turn(seller, "Make it 26 rupees per kg.")
+        assert d3["outcome"] == "DRAFT" and d3["cards"][0]["data"]["fields"]["qty_kg"] == 500
+        assert d3["cards"][0]["data"]["fields"]["ask_rate_paise_per_kg"] == 2600
+        assert len(seen[-1].recent_exchanges) == 5
+        assert [ex.user_said for ex in seen[-1].recent_exchanges[-2:]] == ["How much will I receive?", "What is the onion market price?"]
+
+        # Scenario 2 & 8: Buyer read-only Tomato market enquiry -> district follow-up -> 300 kg worth -> new draft resets inherited context
+        b_mkt = turn(buyer, "What is the tomato market price?")
+        assert b_mkt["outcome"] == "INFORMATION" and b_mkt["cards"][0]["data"]["commodity"] == "Tomato"
+        b_dist = turn(buyer, "What about in my district?")
+        assert b_dist["outcome"] == "INFORMATION" and b_dist["cards"][0]["data"]["commodity"] == "Tomato"
+        # With historical observation absent in empty fixture DB, worth calculation fails closed without inventing price
+        no_rate = turn(buyer, "How much would 300 kg be worth?")
+        assert no_rate["outcome"] == "CLARIFICATION" and no_rate["error_code"] == "MARKET_NO_RATE"
+        # Scenario 4: Buyer goal + budget + ambiguous exclude supplier preserves goal & clarifies supplier
+        g1 = turn(buyer, "I need 500 kg of tomatoes.")
+        assert g1["outcome"] == "DRAFT" and g1["cards"][0]["data"]["qty_kg"] == 500
+        g2 = turn(buyer, "My budget is 12,800 rupees.")
+        assert g2["outcome"] == "DRAFT" and g2["cards"][0]["data"]["budget_paise"] == 1280000
+        excl = turn(buyer, "Exclude that supplier.")
+        assert excl["outcome"] == "CLARIFICATION" and excl["error_code"] == "SUPPLIER"
+        assert seen[-1].task_context is not None and seen[-1].task_context.budget_paise == 1280000
+        # Scenario 7 & 8: Seller never sees buyer budget; new draft clears prior task context & missing-crop asks context-free question
+        assert all(req.task_context is None or req.task_context.budget_paise is None for req in seen if req.role == "SELLER")
+        turn(seller, "new draft Sell 10 kg onion")
+        assert seen[-1].task_context is None and seen[-1].recent_topic is None and seen[-1].recent_exchanges == []
+        with client() as fresh:
+            register(fresh, "SELLER")
+            missing_crop = turn(fresh, "What is the market price?")
+            assert missing_crop["outcome"] == "CLARIFICATION" and missing_crop["error_code"] == "COMMODITY_MISSING"
+            assert "paddy" not in missing_crop["text"].lower()
+

@@ -181,6 +181,40 @@ class PriorTurn(Contract):
     status: Literal["COMPLETED", "FAILED", "CANCELLED"]
 
 
+class TaskContext(Contract):
+    kind: TaskKind
+    id: UUID
+    revision: Annotated[int, Field(strict=True, ge=1)]
+    lifecycle_state: str
+    commodity_id: UUID | None = None
+    commodity: str | None = None
+    qty_kg: StrictInt | None = None
+    rate_paise_per_kg: StrictInt | None = None
+    budget_paise: StrictInt | None = None
+    locality: str | None = None
+    missing_fields: list[str] = Field(default_factory=list, max_length=12)
+
+
+class DiscussionTopic(Contract):
+    outcome: Literal["INFORMATION", "DRAFT", "RECOMMENDATION", "APPROVAL_REQUIRED", "CLARIFICATION"]
+    intent: str
+    commodity_id: UUID | None = None
+    commodity: str | None = None
+    locality_id: UUID | None = None
+    locality: str | None = None
+    modal_paise_per_kg: StrictInt | None = None
+    observed_on: str | None = None
+    last_question: str | None = Field(default=None, max_length=200)
+
+
+class TurnExchange(Contract):
+    locale: Locale | None = None
+    outcome: str
+    user_said: str | None = Field(default=None, max_length=240)
+    assistant_said: str | None = Field(default=None, max_length=240)
+    commodity: str | None = None
+
+
 class ModelRequest(Contract):
     version: Literal["wishu-v1"] = "wishu-v1"
     role: Literal["BUYER", "SELLER"]
@@ -190,6 +224,9 @@ class ModelRequest(Contract):
     target: Target
     recent_statuses: list[PriorTurn] = Field(default_factory=list, max_length=4)
     communication_style: str | None = Field(default=None, max_length=100)
+    task_context: TaskContext | None = None
+    recent_topic: DiscussionTopic | None = None
+    recent_exchanges: list[TurnExchange] = Field(default_factory=list, max_length=8)
 
 
 class TranscriptResult(Contract):

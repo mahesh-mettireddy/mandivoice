@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from time import monotonic
 from dataclasses import replace
 from typing import Any
@@ -188,22 +189,50 @@ def _finish(
     raise Fault("TURN_UNAVAILABLE", 503)
 
 
-def _bounded_context(p: Principal, task: Task | None) -> dict[str, Any]:
+def _bounded_context(p: Principal, task: Task | None, include_topic: bool = True) -> dict[str, Any]:
     with engine.begin() as conn:
-        return store.bounded_context(Sql(conn), p, task)
+        return store.bounded_context(Sql(conn), p, task, include_topic=include_topic)
 
 
-def _market_selection(p: Principal, text: str) -> tuple[UUID, UUID]:
+def _market_selection(
+    p: Principal, text: str, *, active_task: Task | None = None, new_task: bool = False
+) -> tuple[UUID, UUID]:
     with engine.begin() as conn:
         u = Sql(conn)
         store.session(u, p)
-        ids = crops(text, reference.aliases(u))
-        if len(ids) != 1:
-            raise Clarify("commodity")
         profile = u.one("SELECT locality_id FROM profiles WHERE user_id=:actor", actor=p.user_id)
         if not profile:
             raise Fault("PROFILE_REQUIRED", 403)
-        return ids[0], profile["locality_id"]
+        ids = crops(text, reference.aliases(u))
+        if len(ids) > 1:
+            raise Clarify("commodity")
+        if len(ids) == 1:
+            return ids[0], profile["locality_id"]
+        if new_task:
+            raise Clarify("commodity_missing")
+        topic = store.recent_topic_context(u, p)
+        if topic and topic.get("intent") in {"market_reference", "search_supply"} and topic.get("commodity_id"):
+            return UUID(str(topic["commodity_id"])), profile["locality_id"]
+        if active_task is not None:
+            tc = store.task_context_data(u, p, active_task)
+            if tc.get("commodity_id"):
+                return UUID(str(tc["commodity_id"])), profile["locality_id"]
+        if topic and topic.get("commodity_id"):
+            return UUID(str(topic["commodity_id"])), profile["locality_id"]
+        raise Clarify("commodity_missing")
+
+
+def _is_market_followup(p: Principal, text: str, ui_context: Any, new_task: bool) -> bool:
+    if ui_context or new_task or re.search(r"\d", text):
+        return False
+    if words(text, "sell|buy|purchase|draft|publish|offer|counter|reject|close|approve|exclude|worth|value|how much|बेचना|खरीदना|అమ్మాలి|కొనాలి"):
+        return False
+    if not words(text, "district|locality|area|mandi|here|about|what about|same|that|it|this crop|जिला|इलाका|यहाँ|इसका|జిల్లా|ప్రాంతం|ఇక్కడ|దీని"):
+        return False
+    with engine.begin() as conn:
+        u = Sql(conn)
+        topic = store.recent_topic_context(u, p)
+        return bool(topic and topic.get("intent") == "market_reference" and topic.get("commodity_id"))
 
 
 async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None) -> AgentTurnResult:
@@ -246,9 +275,9 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
             claim = replace(claim, request=r)
             if monotonic() >= deadline:
                 raise ProviderError("TIMEOUT")
+        new_task = words(normalize(r.text or ""), "new|new draft|नया|కొత్త")
+        relevant_task = None if new_task or r.ui_context else claim.task
         if gateway.models:
-            new_task = words(normalize(r.text or ""), "new|new draft|नया|కొత్త")
-            relevant_task = None if new_task or r.ui_context else claim.task
             selected = r.ui_context or relevant_task
             target = Target(kind=selected.kind, id=selected.id) if selected else Target(kind="NONE")
             model_req = ModelRequest(
@@ -257,7 +286,7 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
                 allowed_tools=sorted(REGISTRY[p.role]),
                 transcript=r.text or "",
                 target=target,
-                **await run_in_threadpool(_bounded_context, p, relevant_task),
+                **await run_in_threadpool(_bounded_context, p, relevant_task, not new_task and not r.ui_context),
             )
             until = min(deadline, monotonic() + gateway.model_seconds)
             interpretation = await gateway.call(
@@ -278,10 +307,15 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
             check_dispatch(text, p, claim.task, r, interpretation)
         except Clarify as exc:
             answer = clarification(claim.locale, str(exc))
-    if answer is None and not r.ui_context and (tool == "market_reference" or (tool is None and market_question(text))):
+    if answer is None and not r.ui_context and (
+        tool == "market_reference"
+        or (tool is None and (market_question(text) or await run_in_threadpool(_is_market_followup, p, text, r.ui_context, new_task)))
+    ):
         try:
             async with asyncio.timeout_at(asyncio.get_running_loop().time() + max(0, deadline - monotonic())):
-                selection = await run_in_threadpool(_market_selection, p, text)
+                selection = await run_in_threadpool(
+                    lambda: _market_selection(p, text, active_task=relevant_task, new_task=new_task)
+                )
                 answer = market_result(await market_data(*selection), claim.locale)
         except Clarify as exc:
             answer = clarification(claim.locale, str(exc))
