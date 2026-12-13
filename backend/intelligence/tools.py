@@ -8,7 +8,7 @@ from uuid import UUID
 
 from commerce import agreements, comparisons, demand, procurement, quotes, supply
 from intelligence.contracts import REGISTRY, Answer, Clarify, InfoCard, Locale, ModelInterpretation, ReviewCard, Task, TaskCard, TurnRequest
-from intelligence.dialogue import ask_field, clarification, crops, extract, rupees, terms_text, tr, words
+from intelligence.dialogue import seller_prompt, ask_field, clarification, crops, extract, rupees, terms_text, tr, words
 from intelligence.numbers import mentions, normalize
 from market import reference
 from operations import read_models
@@ -394,6 +394,17 @@ def check_dispatch(s: str, p: Principal, task: Task | None, req: TurnRequest, mo
         raise Clarify("ambiguous")
 
 
+def draft_rate_reply(text: str, task: Task | None) -> str:
+    # A narrowly scoped correction to a produce draft, never an offer or a budget.
+    # Append the draft unit after the source span so number offsets stay intact.
+    if task and task.kind == "PRODUCE_DRAFT" and re.fullmatch(
+        r"\s*(?:actually[, ]+)?make that\s+(?:₹\s*\d+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?\s+rupees?)\.?\s*",
+        text, re.I,
+    ):
+        return text.rstrip().removesuffix(".") + " per kg"
+    return text
+
+
 def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
             profile: Row,model:ModelInterpretation|None=None)->Answer:
     """Execute inside the final generation-checked transaction, never across network IO."""
@@ -595,7 +606,10 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
         records=[supply.draft(u,p,entry,defaults=_seller_defaults(profile)) for entry in batch]
         return Answer(outcome="DRAFT",text=tr(locale,"draft")+"\n"+"\n".join(terms_text(locale,r) for r in records),
                       cards=[TaskCard(kind="PRODUCE_DRAFT",data=r) for r in records])
-    fields=fields_for(s,seller,profile,today)
+    corrected = draft_rate_reply(s, task)
+    if corrected != s and (not seller or not task or not supply.get_draft(u,p,task.id)["fields"].get("ask_rate_paise_per_kg")):
+        raise Clarify("repeat_rate")
+    fields=fields_for(corrected,seller,profile,today)
     if cid: fields["commodity_id"]=cid
     if model:
         fields=verified_fields(model,fields,seller,aliases,profile,today)
@@ -640,4 +654,6 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
         saved=Task(kind="GOAL",id=r["id"],revision=r["revision"])
     details=missing(r["fields"] if seller else r,seller,locale)
     message=f'{tr(locale,"draft" if seller else "goal")} {terms_text(locale,r)}. {details}'
+    if seller:
+        message = seller_prompt(locale, r, details)
     return Answer(outcome="DRAFT",text=message,task_ref=saved,cards=[TaskCard(kind=saved.kind,data=r)])

@@ -110,11 +110,12 @@ class GoogleSTT:
             languages = []
             for item in result.get("results", []):
                 alternatives = item.get("alternatives", [])
-                if alternatives:
-                    top = alternatives[0]
-                    chunks.append(top["transcript"])
-                    confidences.append(top.get("confidence"))
-                    languages.append(item.get("languageCode"))
+                if not alternatives:
+                    raise ProviderError("INVALID_INPUT")
+                top = alternatives[0]
+                chunks.append(top["transcript"])
+                confidences.append(top.get("confidence"))
+                languages.append(item.get("languageCode"))
             raw = " ".join(chunks)
         except (AttributeError, TypeError, KeyError) as exc:
             raise ProviderError("INVALID_SCHEMA") from exc
@@ -123,15 +124,16 @@ class GoogleSTT:
         return TranscriptResult(
             text=raw.strip(),
             raw_text=raw,
-            locale=languages[0] if len(languages) == 1 and languages[0] == LOCALES[locale] else None,
+            locale=languages[0] if all(lang == LOCALES[locale] for lang in languages) else None,
             provider="GOOGLE_STT_V2",
             model=self.model,
             mode="RECOGNIZED",
-            confidence=(
-                float(confidences[0])
-                if len(confidences) == 1 and type(confidences[0]) in (float, int)
-                and math.isfinite(confidences[0]) and 0 <= confidences[0] <= 1 else None
-            ),
+            segment_count=len(chunks),
+            # Never average away a weak number or infer a missing score.
+            confidence=min(map(float, confidences)) if all(
+                type(score) in (int, float) and 0 <= score <= 1 and math.isfinite(score)
+                for score in confidences
+            ) else None,
         )
 
 

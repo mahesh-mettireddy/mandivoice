@@ -55,7 +55,17 @@ MESSAGES={
     "history":("Past agreements","पुराने समझौते","గత ఒప్పందాలు"),
     "offers":("Offers","प्रस्ताव","ఆఫర్లు"),
     "activity":("Activity","गतिविधि","కార్యాచరణ"),
-    "request":("Review your transcript, then send.","बात जाँचकर भेजें।","వచనం తనిఖీ చేసి పంపండి."),
+    "request":("I couldn't hear that clearly. Could you repeat your request?",
+               "साफ़ सुनाई नहीं दिया। फिर से बताएँगे?", "సరిగ్గా వినిపించలేదు. మళ్లీ చెబుతారా?"),
+    "unscored":("I couldn't verify those words. Could you repeat your request?",
+                "बात पक्की नहीं हो पाई। फिर से बताएँगे?", "మాటలు నిర్ధారించలేకపోయాను. మళ్లీ చెబుతారా?"),
+    "repeat_terms":("Could you repeat the request with the crop and the amount, including units?",
+                    "फ़सल का नाम और मात्रा इकाई के साथ फिर से बताएँगे?", "పంట పేరు, పరిమాణం యూనిట్‌తో మళ్లీ చెబుతారా?"),
+    "repeat_rate":("Could you repeat the price in rupees per kilo?",
+                   "प्रति किलो भाव रुपये में फिर से बताएँगे?", "కిలో ధర రూపాయల్లో మళ్లీ చెబుతారా?"),
+    "retry_limit":("I'm still having trouble hearing. You can type instead or try again in a quieter place.",
+                   "अब भी साफ़ नहीं सुन पा रहा हूँ। आप लिख सकते हैं या शांत जगह से फिर बोल सकते हैं।",
+                   "ఇంకా స్పష్టంగా వినిపించలేదు. టైప్ చేయండి లేదా నిశ్శబ్ద ప్రదేశంలో మళ్లీ ప్రయత్నించండి."),
 }
 
 ASK_MISSING: dict[str, tuple[str, str, str]] = {
@@ -63,8 +73,8 @@ ASK_MISSING: dict[str, tuple[str, str, str]] = {
     "quantity": ("How many whole kilograms?", "कितने पूरे किलो?", "ఎన్ని పూర్తి కిలోలు?"),
     "price": ("What price would you like per kilogram?", "प्रति किलो आप क्या दाम रखना चाहेंगे?", "కిలోకు మీరు ఎంత ధర పెట్టాలనుకుంటున్నారు?"),
     "dates_seller": (
-        "What ready date and available-through date should I use? For example: ready tomorrow available through YYYY-MM-DD.",
-        "तैयार होने की तारीख और अंतिम उपलब्ध तारीख क्या रखें? उदाहरण: ready tomorrow available through YYYY-MM-DD.",
+        "When will it be ready, and how long will it be available?",
+        "यह कब तैयार होगी और कब तक उपलब्ध रहेगी?",
         "సిద్ధమయ్యే తేదీ, అందుబాటు చివరి తేదీ ఏమి పెట్టాలి?",
     ),
     "ready_on": ("From what date will this be ready?", "यह उपज किस तारीख से तैयार होगी?", "ఇది ఏ తేదీ నుండి సిద్ధమవుతుంది?"),
@@ -76,7 +86,7 @@ ASK_MISSING: dict[str, tuple[str, str, str]] = {
     ),
     "day_seller": ("Will the buyer pick up or will you deliver?", "खरीदार खुद ले जाएगा या आप पहुँचाएँगे?", "కొనుగోలుదారు తీసుకుంటారా లేదా మీరు అందిస్తారా?"),
     "split_seller": ("Can buyers buy part of this stock (divisible), or only the whole lot?", "क्या खरीदार इसमें से कुछ हिस्सा ले सकते हैं, या केवल पूरा लॉट?", "కొనుగోలుదారులు కొంత భాగం కొనవచ్చా, లేదా మొత్తం లాట్ మాత్రమేనా?"),
-    "ready_publish": ("All details are complete. Say 'publish' or open Review details to publish.", "सभी विवरण पूरे हैं। प्रकाशित करने के लिए 'प्रकाशित करें' कहें या समीक्षा खोलें।", "అన్ని వివరాలు పూర్తయ్యాయి. ప్రచురించడానికి 'ప్రచురించు' చెప్పండి లేదా సమీక్ష తెరవండి."),
+    "ready_publish": ("All details are complete, say ‘publish’ to review before publishing.", "सभी विवरण पूरे हैं। प्रकाशित करने के लिए 'प्रकाशित करें' कहें या समीक्षा खोलें।", "అన్ని వివరాలు పూర్తయ్యాయి. ప్రచురించడానికి 'ప్రచురించు' చెప్పండి లేదా సమీక్ష తెరవండి."),
     "dates_buyer": ("By what date do you need delivery or pickup?", "आपको यह माल किस तारीख तक चाहिए?", "మీకు ఈ సరుకు ఏ తేదీలోగా కావాలి?"),
     "budget": ("What is your maximum budget cap, or do you have unlimited budget?", "आपका अधिकतम बजट क्या है, या असीमित बजट है?", "మీ గరిష్ఠ బడ్జెట్ ఎంత, లేదా పరిమితి లేదా?"),
     "place_buyer": ("Should I search anywhere ('any location') or only your locality?", "क्या कहीं से भी ('any location') या केवल आपके क्षेत्र से खोजूँ?", "ఎక్కడి నుండైనా ('ఎక్కడైనా') వెతకాలా లేదా మీ ప్రాంతం నుండేనా?"),
@@ -180,3 +190,65 @@ def extract(s:str,today:date)->Extracted:
         raise Clarify("dates")
     values={x.field:x.value for x in mentions(s)}
     return Extracted(values,day)
+
+def spoken_money(locale: Locale, paise: int) -> str:
+    index = {"en": 0, "hi": 1, "te": 2}[locale]
+    whole, coins = divmod(paise, 100)
+    price = (f"{whole} rupees", f"{whole} रुपये", f"{whole} రూపాయలు")[index]
+    if coins:
+        price += (f" and {coins} paise", f" {coins} पैसे", f" {coins} పైసలు")[index]
+    return price
+
+
+def seller_prompt(locale: Locale, record: dict[str, Any], question: str) -> str:
+    """Speak only validated draft figures. The card retains the complete field set."""
+    fields = record["fields"]
+    qty, rate = fields.get("qty_kg"), fields.get("ask_rate_paise_per_kg")
+    crop = record.get("commodity")
+    if not qty or not crop:
+        return question
+    index = {"en": 0, "hi": 1, "te": 2}[locale]
+    if str(crop).casefold() == "tomato":
+        crop = ("tomatoes", "टमाटर", "టమాటాలు")[index]
+    if not rate:
+        intro = (f"Sure, I can help you sell {qty} kilos of {crop}.",
+                 f"ठीक है, आपके पास {qty} किलो {crop} हैं।",
+                 f"సరే, మీ దగ్గర {qty} కిలోల {crop} ఉన్నాయి.")[index]
+    else:
+        price = spoken_money(locale, rate)
+        intro = (f"I’ve noted {qty} kilos of {crop} at {price} per kilo.",
+                 f"मैंने {qty} किलो {crop} का भाव {price} प्रति किलो रखा है।",
+                 f"{qty} కిలోల {crop}కు కిలో ధర {price}గా నమోదు చేశాను.")[index]
+    return f"{intro} {question}"
+
+def spoken_summary(locale: Locale, answer: Answer) -> str:
+    """Ordinary playback only. Recorded authorization has a separate exact readback."""
+    if len(answer.cards) != 1:
+        return answer.text
+    card = answer.cards[0]
+    data = card.data
+    index = {"en": 0, "hi": 1, "te": 2}[locale]
+    if card.kind == "REVIEW" and data.get("action") == "PUBLISH_LISTING":
+        terms = data["canonical_display"]
+        check = ("Please check the details before publishing.",
+                 "प्रकाशित करने से पहले विवरण जाँच लें।",
+                 "ప్రచురించే ముందు వివరాలు చూసుకోండి.")[index]
+        return seller_prompt(locale, {"commodity": terms["commodity"], "fields": terms}, check)
+    if card.kind == "MARKET" and data.get("prices"):
+        row = data["prices"][0]
+        rate = row.get("modal_paise_per_kg")
+        if rate is None:
+            return tr(locale, "no_market")
+        price = spoken_money(locale, rate)
+        place, day, crop = row["market"], row["observed_on"], data["commodity"]
+        return (f"On {day}, {place} reported {price} per kilo for {crop}. This is a reference, not an offer.",
+                f"{day} को {place} में {crop} का भाव {price} प्रति किलो था। यह सिर्फ़ जानकारी है।",
+                f"{day} న {place}లో {crop} ధర కిలోకు {price}. ఇది సూచన మాత్రమే.")[index]
+    if card.kind == "OFFER" and "terms" in data:
+        terms = data["terms"]
+        qty = terms["qty_kg"]
+        price = spoken_money(locale, terms["rate_paise_per_kg"])
+        return (f"The offer is for {qty} kilos at {price} per kilo. Check its current status on screen.",
+                f"प्रस्ताव {qty} किलो का है, {price} प्रति किलो। स्थिति स्क्रीन पर देखें।",
+                f"ఆఫర్ {qty} కిలోలకు, కిలోకు {price}. స్థితి తెరపై చూడండి.")[index]
+    return answer.text

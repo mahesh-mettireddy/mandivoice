@@ -121,3 +121,17 @@ def test_unconfigured_services_are_disabled(monkeypatch: pytest.MonkeyPatch) -> 
     gateway = Gateway()
     configure_voice(gateway)
     assert not gateway.listeners and gateway.speaker is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("second,expected", [(.94, .94), (.31, .31), (None, None), (True, None)])
+async def test_segment_confidence(second, expected):
+    transport = Stub({"results": [
+        {"languageCode": "en-IN", "alternatives": [{"transcript": text, "confidence": score}]}
+        for text, score in [("Hi Wishu", .98), ("sell tomatoes", second)]
+    ]})
+    speech = GoogleSTT("fake-project", "global", "verified_model_test", frozenset({"en"}), transport)
+    result = await speech.transcribe(AudioInput(data=wav(), mime="audio/wav"), "en", monotonic()+5)
+    assert result.locale == "en-IN" and result.text == "Hi Wishu sell tomatoes"
+    assert result.confidence == expected
+    assert result.segment_count == 2

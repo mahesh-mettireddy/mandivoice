@@ -124,7 +124,7 @@ class TurnRequest(Contract):
     def check_modality(self) -> Self:
         if self.modality == "TEXT" and not (self.text or "").strip():
             raise ValueError("Missing text")
-        if self.modality == "AUDIO" and (self.text is not None or self.correction_of is not None):
+        if self.modality == "AUDIO" and self.text is not None:
             raise ValueError("Ambiguous modality")
         return self
 
@@ -199,6 +199,7 @@ class TranscriptResult(Contract):
     locale: str | None = None
     mode: Literal["RECOGNIZED", "EDITED"]
     confidence: float | None = Field(default=None, ge=0, le=1)
+    segment_count: int = Field(default=1, ge=1)
     raw_text: str | None = None
     status: Literal["OK"] = "OK"
     timing_ms: int | None = None

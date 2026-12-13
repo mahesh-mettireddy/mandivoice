@@ -12,6 +12,15 @@ import type {OpenReview} from './Goals'
 import type {Review} from './Review'
 import type {Me} from '../auth/types'
 
+function setting(value:unknown,fallback:number,min:number,max:number){
+ const n=Number(value)
+ return Number.isInteger(n)&&n>=min&&n<=max?n:fallback
+}
+const initialWait=setting(import.meta.env.VITE_WISHU_WAIT_MS,20000,1000,25000)
+const silence=setting(import.meta.env.VITE_WISHU_SILENCE_MS,1500,500,3000)
+const sessionMs=setting(import.meta.env.VITE_WISHU_SESSION_MS,600000,30000,600000)
+const maxTurns=setting(import.meta.env.VITE_WISHU_TURNS,50,1,100)
+
 type VoiceCapabilities = {recognition_locales:string[];speech_locales:string[];history_retention_days:number}
 type Context={active_task:TaskRef|null;active_card?:Card;items:TaskRef[];conversation_id:string|null;generation:number;next_cursor:string|null}
 type Turn = {error_code?:string|null;cards:Card[];proposal_id?:string;task_ref?:TaskRef|null;generation:number;client_turn_id:string;outcome:string;text:string;transcript?:string|null;speech_status:string}
@@ -76,7 +85,7 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
  const active=useRef(true)
  const playbackGeneration=useRef(0)
 
- const loop=useRef<{turns:number;timer:number}|null>(null)
+ const loop=useRef<{turns:number;timer:number;retry?:string;lastPrompt?:string;heard?:boolean}|null>(null)
  const [handsFree,setHandsFree]=useState(false)
  const [resumeAt,setResumeAt]=useState<number|null>(null)
  function endLoop(){
@@ -94,7 +103,7 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
  function startLoop(){
   if(loop.current||busy||document.hidden||needsReview)return
   stopSpeech();unlockPlayer();task.clear();setWarning('')
-  loop.current={turns:0,timer:window.setTimeout(stopLoop,180000)}
+  loop.current={turns:0,timer:window.setTimeout(stopLoop,sessionMs)}
   setHandsFree(true)
   void recorder.start()
  }
@@ -172,12 +181,14 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
  const meter=useRef<HTMLMeterElement>(null)
  const recorder=useRecorder(30,blob=>{
   if(document.hidden||!active.current)return
+  if(loop.current&&!loop.current.heard){endLoop();return}
   if(blob.size>5*1024*1024){
    setWarning(t('The recording is too large. Try a shorter clip or type.','रिकॉर्डिंग बड़ी है। छोटा संदेश रिकॉर्ड करें या लिखें।','రికార్డింగ్ పెద్దది. చిన్న సందేశాన్ని రికార్డ్ చేయండి లేదా టైప్ చేయండి.'))
    return
   }
   const id=crypto.randomUUID(), form=new FormData()
   form.set('audio',blob,'recording');form.set('modality','AUDIO')
+  if(loop.current?.retry)form.set('correction_of',loop.current.retry)
   form.set('client_turn_id',id);form.set('locale_hint',me.language)
   void task.run(()=>send(id,form,true))
  })
@@ -264,7 +275,11 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
    if(player.current?.node!==node||generation!==playbackGeneration.current)return
    stopSpeech()
    if(!token||loop.current!==token)return
-   if(++token.turns>=10||document.hidden||answer.proposal_id||answer.cards.some(c=>c.kind==='REVIEW')
+   const prompt=answer.outcome==='CLARIFICATION'?answer.text:undefined
+   const repeated=!!prompt&&prompt===token.lastPrompt
+   token.lastPrompt=prompt
+   token.retry=prompt&&answer.transcript?answer.client_turn_id:undefined
+   if(++token.turns>=maxTurns||repeated||answer.error_code==='RETRY_LIMIT'||document.hidden||answer.proposal_id||answer.cards.some(c=>c.kind==='REVIEW')
       ||!['INFORMATION','DRAFT','CLARIFICATION','RECOMMENDATION'].includes(answer.outcome)){
     endLoop()
     return
@@ -298,7 +313,7 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
  const failedTurn=!!reply&&['FAILED','EXPIRED','STALE','UNCERTAIN','CANCELLED','REJECTED'].includes(reply.outcome)
  const phase:Phase=!cap.data||!context.data?'loading':recorder.pending?'permission':recorder.recording?'recording':processing?'processing'
   :playing?'speaking':(task.error||recorder.error||warning||failedTurn)?'failed':needsReview?'review':reply?.outcome==='CLARIFICATION'?'clarify':reply?'result':!available?'unavailable':'idle'
- const showComposer=typing||!available||reply?.outcome==='CLARIFICATION'
+ const showComposer=typing||!available||!handsFree&&reply?.outcome==='CLARIFICATION'
 
  // Wait for both completed playback and a fresh, matching task snapshot.
  useEffect(()=>{
@@ -309,6 +324,7 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
   if(context.data.generation!==resumeAt||!available||needsReview||document.hidden){stopLoop();return}
   const timer=window.setTimeout(()=>{
    if(loop.current!==token||!active.current||document.hidden||player.current||recordingRef.current||inFlight.current)return
+   token.heard=false
    setResumeAt(null)
    void recorder.start()
   },350)
@@ -319,19 +335,19 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
   if(!handsFree||!recorder.recording)return
   const token=loop.current
   const began=performance.now()
-  let onset=0,last=0,heard=false
+  let onset=0,last=0
   const timer=window.setInterval(()=>{
    if(!token||token!==loop.current||document.hidden)return
    const now=performance.now()
    if(recorder.level.current>0.065){
     if(!onset||now-last>160)onset=now
     last=now
-    if(now-onset>=120)heard=true
+    if(now-onset>=120)token.heard=true
    }
-   if(heard&&now-last>=850){
+   if(token.heard&&now-last>=silence){
     window.clearInterval(timer)
     recorder.stop()
-   }else if(!heard&&now-began>=10000){
+   }else if(!token.heard&&now-began>=initialWait){
     stopLoop()
    }
   },40)
@@ -353,9 +369,7 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
   recording:handsFree?[t('Listening for speech','सुन रहा हूँ','వింటున్నాను'),t('Pause to send. Up to 30 seconds.','भेजने के लिए रुकें। अधिकतम 30 सेकंड।','పంపడానికి ఆగండి. గరిష్ఠంగా 30 సెకన్లు.')]:[t('Listening — tap to finish','सुन रहा है — पूरा करने के लिए दबाएँ','వింటోంది — ముగించడానికి నొక్కండి'),t('Up to 30 seconds.','अधिकतम 30 सेकंड।','గరిష్ఠంగా 30 సెకన్లు.')],
   processing:[t('Wishu is working on it','Wishu काम कर रहा है','Wishu పని చేస్తోంది'),t('You can cancel this request.','आप यह अनुरोध रद्द कर सकते हैं।','ఈ అభ్యర్థనను రద్దు చేయవచ్చు.')],
   speaking:[t('Wishu is speaking','Wishu बोल रहा है','Wishu మాట్లాడుతోంది'),''],
-  clarify:reply?.error_code==='REQUEST'
-   ?[t('Confirm what Wishu heard','Wishu ने जो सुना उसकी पुष्टि करें','Wishu విన్నదాన్ని నిర్ధారించండి'),t('Edit the words below if needed, then tap Send.','ज़रूरत हो तो नीचे शब्द सुधारें, फिर भेजें दबाएँ।','అవసరమైతే కింద పదాలను సవరించి పంపండి నొక్కండి.')]
-   :[t('Wishu needs one more detail','Wishu को एक और जानकारी चाहिए','Wishu కి మరో వివరం కావాలి'),t('Answer by voice or correct the text below.','बोलकर बताएँ या नीचे लिखा सुधारें।','మాట్లాడి చెప్పండి లేదా కింద సరిచేయండి.')],
+  clarify:[t('Could you say that again?','फिर से बताएँगे?','మళ్లీ చెబుతారా?'),t('Answer by voice or type if you prefer.','बोलकर या लिखकर जवाब दें।','మాట్లాడండి లేదా టైప్ చేయండి.')],
   review:[t('Your decision is needed','आपका निर्णय चाहिए','మీ నిర్ణయం కావాలి'),t('Nothing is committed until you approve.','आपकी स्वीकृति तक कुछ तय नहीं होता।','మీరు ఆమోదించే వరకు ఏదీ ఖరారు కాదు.')],
   result:available?[t('Tap to speak again','फिर बोलने के लिए दबाएँ','మళ్లీ మాట్లాడటానికి నొక్కండి'),'']:[t('Type your next message','अगला संदेश लिखें','తదుపరి సందేశం టైప్ చేయండి'),t('Voice is not configured here; typing works fully.','यहाँ आवाज़ चालू नहीं है; लिखकर सब कुछ कर सकते हैं।','ఇక్కడ వాయిస్ సెటప్ కాలేదు; టైప్ చేసి అన్నీ చేయవచ్చు.')],
   failed:[t('That did not go through','यह पूरा नहीं हुआ','అది పూర్తి కాలేదు'),t('Nothing was changed. Try again or type.','कुछ नहीं बदला। फिर कोशिश करें या लिखें।','ఏదీ మారలేదు. మళ్లీ ప్రయత్నించండి లేదా టైప్ చేయండి.')],

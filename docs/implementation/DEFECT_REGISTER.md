@@ -32,3 +32,5 @@ Recorded review · F07/F08/F10 synthetic browser regressions pass. Live and phys
 A14 · Dialog lock propagation now precedes paint. Delayed challenge and readback checks passed three times each on Chromium using test fixtures. Hardware verification remains open.
 
 A02 · Optional session controller on feature/v1-m12-hands-free. Synthetic five-turn browser probe and late-grant cancellation passed. Require physical EN/HI/TE and noisy-room checks before release.
+
+December 13 demo — reproduced multi-segment locale/confidence loss and transcript-only fallback. Verified conservative minimum confidence, repeat against a current clarification, typed fallback after repeated uncertainty, and explicit review stop. Self-review checked stale turns, draft duplication, price source offsets, secret exposure and recorded authority. Missing confidence still cannot authorize a mutation. Physical chirp_2 behavior, voice quality and live latency require hosted verification.

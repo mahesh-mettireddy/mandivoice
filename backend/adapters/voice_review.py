@@ -281,7 +281,7 @@ def finalize(p: Principal, id: UUID, attempt: UUID, key: str, recognized: Transc
         if not reason and locale!=verified_locale(u,p):
             reason="VOICE_LOCALE_CHANGED"
         if recognized is not None and not reason:
-            if recognized.locale!=LOCALES.get(locale) or recognized.mode!="RECOGNIZED":
+            if recognized.segment_count != 1 or recognized.locale!=LOCALES.get(locale) or recognized.mode!="RECOGNIZED":
                 reason="VOICE_UNCLEAR"
             else:
                 decision, normalized = classify(recognized.raw_text or "", locale, recognized.confidence)

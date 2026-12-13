@@ -274,6 +274,12 @@ def claim(u: Uow, p: Principal, r: TurnRequest, audio: AudioInput | None) -> Cla
         source_result = (source["safe_result"] or {}).get("result", {})
         require(source_result.get("outcome") in {"INFORMATION","CLARIFICATION","FAILED"}
                 and source["generation"] == c["generation"], "RESUME_TASK_FIRST",409)
+        if r.modality == "AUDIO":
+            prior_context = source["context_ref"] or {}
+            require(source_result.get("outcome") == "CLARIFICATION"
+                    and source["expires_at"] > u.now() and source["locale"] == locale
+                    and all(prior_context.get(k) == context.get(k) for k in ("id","kind","revision","selection")),
+                    "RESUME_TASK_FIRST", 409)
         context["correction_of"] = str(r.correction_of)
     supersede(u, p, c)
     generation = c["generation"] + 1

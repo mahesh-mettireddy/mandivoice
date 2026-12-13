@@ -753,3 +753,46 @@ def test_unrelated_fallback_preserves_active_task(role, message):
             assert data["fields"]["ask_rate_paise_per_kg"] == 2400
         else:
             assert data["qty_kg"] == 45
+
+
+def test_spoken_repeat_and_publication_boundary(monkeypatch):
+    class Mic:
+        confidence = None
+        async def transcribe(self, audio, locale, deadline):
+            return TranscriptResult(text=audio.data.decode(), locale="en-IN", provider="TEST_ONLY",
+                                    mode="RECOGNIZED", confidence=self.confidence)
+    mic = Mic()
+    monkeypatch.setattr(wishu_http.gateway, "listeners", (mic,))
+    with client() as owner:
+        register(owner)
+        def say(text, **kwargs):
+            return owner.post("/api/v1/wishu/turn", data=dict(modality="AUDIO",client_turn_id=str(uuid4()),**kwargs),
+                              files={"audio":("fixture.wav",text.encode(),"audio/wav")})
+        phrase = "Hi Wishu, I have 500 kilograms of tomatoes to sell."
+        first = say(phrase).json()
+        assert first["outcome"] == "CLARIFICATION" and "repeat" in first["text"].lower()
+        mic.confidence = .4
+        retry = say(phrase, correction_of=first["client_turn_id"]).json()
+        assert retry["outcome"] == "CLARIFICATION" and "type" in retry["text"].lower()
+        mic.confidence = .96
+        assert say(phrase, correction_of=first["client_turn_id"]).status_code == 409
+        turn = say(phrase, correction_of=retry["client_turn_id"]).json()
+        assert turn["outcome"] == "DRAFT", turn
+        task = turn["task_ref"]["id"]
+        for message in ["24 rupees per kilogram.", "Actually, make that 25 rupees.",
+                        "Ready today until 2026-12-20, my location, buyer collects, partial purchase"]:
+            turn = say(message).json()
+            assert turn["outcome"] == "DRAFT" and turn["task_ref"]["id"] == task, turn
+        final = say("publish").json()
+        assert final["outcome"] == "APPROVAL_REQUIRED", final
+        display = final["cards"][0]["data"]["canonical_display"]
+        assert display["qty_kg"] == 500 and display["ask_rate_paise_per_kg"] == 2500, display
+        from intelligence.contracts import AgentTurnResult
+        from intelligence.dialogue import spoken_summary
+        review = AgentTurnResult.model_validate(final)
+        for locale in ("en", "hi", "te"):
+            summary = spoken_summary(locale, review)
+            assert "500" in summary and "25" in summary and "PUBLISH_LISTING" not in summary
+        assert display["gross_paise"] == 1_250_000
+        tasks = owner.get("/api/v1/wishu/tasks").json()
+        assert len(tasks["items"]) == 1 and tasks["active_card"]["data"]["state"] == "DRAFT"

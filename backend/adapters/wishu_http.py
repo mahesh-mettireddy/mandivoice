@@ -36,12 +36,12 @@ from intelligence.contracts import (
     TurnRequest,
     TranscriptResult,
 )
-from intelligence.dialogue import clarification, crops, tr, words
+from intelligence.dialogue import clarification, crops, spoken_summary, tr, words
 from commerce import procurement, quotes, supply
 from intelligence.gateway import Gateway
 from intelligence.history import history_days, safe_visible
 from intelligence.numbers import mentions, normalize, validate_interpretation
-from intelligence.tools import execute, market_question, market_result, check_dispatch
+from intelligence.tools import draft_rate_reply, execute, market_question, market_result, check_dispatch
 from market import reference
 from shared.core import Fault, Principal, Uow, require
 
@@ -227,7 +227,17 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
                     or not recognized.text.strip()):
                 raise Clarify("ambiguous")
             if recognized.confidence is None or recognized.confidence < 0.90:
-                raise Clarify("request")
+                if r.correction_of:
+                    raise Clarify("retry_limit")
+                reason = "unscored" if recognized.confidence is None else "request"
+                if any(c.isdigit() for c in recognized.text):
+                    reason = "repeat_terms"
+                    if (claim.task and claim.task.kind == "PRODUCE_DRAFT" and not r.ui_context
+                            and words(normalize(recognized.text), "rupees|rupee|रुपये|రూపాయలు")):
+                        reason = "repeat_rate"
+                answer = Answer(outcome="CLARIFICATION", text=tr(locale, reason),
+                                error_code="UNSCORED" if recognized.confidence is None else "REQUEST")
+                return await run_in_threadpool(_finish, p, claim, answer, None, deadline, provider_transcript, recognized)
             # Keep the original claim hash and AUDIO history. Only the executor
             # receives a validated text view of the recognized utterance.
             r = TurnRequest.model_validate({**r.model_dump(), "modality":"TEXT", "text":recognized.text})
@@ -253,7 +263,7 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
             )
             # Read-only comparisons parse each scenario independently inside execute.
             comparing = interpretation.requested_tool in {"compare_offer","compare_expenses"}
-            validate_interpretation(model_req, interpretation, [] if comparing else mentions(r.text or ""))
+            validate_interpretation(model_req, interpretation, [] if comparing else mentions(draft_rate_reply(r.text or "", relevant_task)))
     except Clarify as exc:
         answer = clarification(claim.locale, str(exc))
     except ProviderError as exc:
@@ -360,7 +370,7 @@ def _speech_source(p: Principal, id: UUID, attempt: UUID) -> tuple[CanonicalSpee
                  || jsonb_build_object('speech_attempt',CAST(:attempt AS text))
                  WHERE actor_id=:owner AND client_turn_id=:key""", owner=p.user_id, key=id, attempt=str(attempt))
         info = store.lookup(u, p, id)["safe_result"]
-        return CanonicalSpeech(text=saved.text), info["locale"]
+        return CanonicalSpeech(text=spoken_summary(info["locale"], saved)), info["locale"]
 
 
 def _speech_finished(p: Principal, id: UUID, attempt: UUID, success: bool) -> None:
