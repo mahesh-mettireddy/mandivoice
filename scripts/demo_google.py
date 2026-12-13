@@ -35,8 +35,8 @@ def configure(path: Path) -> None:
     verified = pick("STT_VERIFIED_LOCALES")
     # Singapore is the owner-tested speech endpoint, independent of the app region.
     if verified:
-        values.setdefault("STT_LOCATION","asia-southeast1")
-        values.setdefault("STT_MODEL","chirp_2")
+        values["STT_LOCATION"] = pick("STT_LOCATION") or "asia-southeast1"
+        values["STT_MODEL"] = pick("STT_MODEL") or "chirp_2"
     locales = [tag.strip().removesuffix("-IN") for tag in verified.split(",")]
     if pick("STT_LOCATION") and pick("STT_MODEL") and set(locales) <= {"en","hi","te"}:
         os.environ.update(STT_PROVIDER="google", STT_LOCATION=values["STT_LOCATION"],

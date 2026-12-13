@@ -267,3 +267,5 @@ Parent 8d2efb2. A20. Node Playwright journey passed and independent plan and rec
 Parent 656a738. Scoped Ruff passed after removing a stale import. Browser tests use Node Playwright, not the unavailable Python package. Remaining gates remain open.
 
 M12 demo checkpoint. Ordinary interpreted speech can play the actor-owned canonical response. Synthetic PostgreSQL checks passed (3), frontend built. Singapore chirp_2 configuration checked offline. Hardware and live provider gates remain open.
+
+A20 · Browser verification discarded the validated live service before evidence recording. Propagate only the verified identity, retaining clean checkout and revision enforcement. T01/T02 negative controls passed. Offline Google configuration passed with blank and explicit Singapore settings and disabled unverified STT. Live provider and physical gates still open.

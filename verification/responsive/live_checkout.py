@@ -19,7 +19,7 @@ from .e2e_driver import (
 )
 
 
-def measure(config, url):
+def measure(config, url, recorder):
     if (
         not re.fullmatch(r"http://127\.0\.0\.1:[0-9]+", url)
         or not config.expected_revision
@@ -29,7 +29,8 @@ def measure(config, url):
         )
     target = replace(config, base_url=url)
     target.require_mutation_allowed()
-    UserSessionClient(target, label="browser").verify_target_identity()
+    identity = UserSessionClient(target, label="browser").verify_target_identity()
+    recorder.application_service = identity.get("service") or identity["app"]
     root = Path(__file__).resolve().parents[2]
     checkout(root, config.expected_revision)
     web = root / "frontend"
@@ -105,7 +106,7 @@ def receipts(data):
 
 def run(config, recorder, ids, url):
     try:
-        data = measure(config, url)
+        data = measure(config, url, recorder)
     except Exception as exc:
         for cid in ids:
             skipped = cid not in {"U02", "U03"} or isinstance(
