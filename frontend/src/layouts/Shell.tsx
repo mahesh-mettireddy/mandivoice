@@ -123,7 +123,7 @@ export default function Shell({me,onSession,logout}:ShellProps){
   </div>
   <nav className="bottom" aria-label="Workspace">{primary.slice(0,2).map(r=>nav(r,'tab-'))}{!admin&&<button aria-label={t('Speak to Wishu','Wishu से बोलें','Wishu తో మాట్లాడండి')} className="wishu-mobile" onClick={()=>speak()} data-testid="bottom-wishu-button"><Mic size={24} aria-hidden="true"/><span>{voiceLabel}</span></button>}{primary.slice(2).map(r=>nav(r,'tab-'))}{!admin&&<button onClick={()=>toggleMore(true)} data-testid="nav-more"><Ellipsis size={20} aria-hidden="true"/>{moreLabel}</button>}</nav>
   {more&&<Dialog title={moreLabel} close={()=>toggleMore(false)}><div className="more-grid">{routes.filter(route=>!primary.includes(route)).map(r=>nav(r,'more-'))}</div></Dialog>}
-  {voice&&!admin&&<Voice key={[me.user_id,screen,me.language,selection?.id].join('/')} me={me}
+  {voice&&!admin&&<Voice key={[me.user_id,me.language,selection?.id].join('/')} me={me}
     mode="sheet" epoch={epoch} changed={()=>refresh(n=>n+1)} review={show} selection={selection} select={select}
     close={()=>setVoice(false)}/>}
   {reviewDialog}

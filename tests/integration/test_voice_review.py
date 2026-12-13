@@ -5,7 +5,7 @@ import os
 import time
 import wave
 from datetime import UTC, datetime, timedelta
-from secrets import token_urlsafe
+from secrets import randbelow, token_urlsafe
 from typing import ClassVar
 from uuid import uuid4
 
@@ -28,7 +28,8 @@ def private_evidence_key(tmp_path, monkeypatch):
 
 
 def client() -> TestClient:
-    return TestClient(app, base_url="http://127.0.0.1/api/v1/", client=("127.0.0.1", 50000),
+    peer = f"127.{1 + randbelow(250)}.{randbelow(255)}.{1 + randbelow(254)}"
+    return TestClient(app, base_url="http://127.0.0.1/api/v1/", client=(peer, 50000),
                       headers={"Origin": "http://127.0.0.1"})
 
 

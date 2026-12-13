@@ -18,7 +18,8 @@ def actors(monkeypatch):
     monkeypatch.setenv("COOKIE_SECURE", "0")
     clients = []
     for role in ("SELLER", "BUYER", "SELLER"):
-        c = TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 50000), headers={"Origin": "http://127.0.0.1"})
+        peer = f"127.{1 + secrets.randbelow(250)}.{secrets.randbelow(255)}.{1 + secrets.randbelow(254)}"
+        c = TestClient(app, base_url="http://127.0.0.1", client=(peer, 50000), headers={"Origin": "http://127.0.0.1"})
         user = call(
             c,
             "/auth/register",

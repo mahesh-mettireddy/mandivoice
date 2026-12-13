@@ -142,7 +142,7 @@ def _remaining(u: Uow, goal: Row) -> Row:
     }
 
 
-def _validate_goal(u: Uow, goal: Row, listing: Row, terms: Row) -> Row:
+def _validate_goal(u: Uow, goal: Row, listing: Row, terms: Row, *, expose_budget: bool = True) -> Row:
     _fresh(goal["status"] == "ACTIVE" and goal["budget_mode"] != "UNKNOWN")
     snapshot = _remaining(u, goal)
     _fresh(eligibility(u, goal, listing)[0] == "COMPATIBLE")
@@ -157,15 +157,29 @@ def _validate_goal(u: Uow, goal: Row, listing: Row, terms: Row) -> Row:
                 l=listing["id"],
             )
         )
-    if goal["budget_mode"] == "CAPPED":
-        _fresh(terms["total_paise"] <= snapshot["reviewed_remaining_budget_paise"])
+    if goal["budget_mode"] == "CAPPED" and terms["total_paise"] > snapshot["reviewed_remaining_budget_paise"]:
+        if expose_budget:
+            raise Fault(
+                "BUDGET_EXCEEDED",
+                409,
+                {"remaining_budget_paise": int(snapshot["reviewed_remaining_budget_paise"])},
+            )
+        raise Fault("STALE", 409)
     return snapshot
 
 
 def _validate_listing(listing: Row, terms: Row, now: datetime) -> None:
     pickup = date.fromisoformat(terms["pickup"])
+    if listing["status"] == "SOLD_OUT":
+        raise Fault("INSUFFICIENT_STOCK", 409, {"available_qty_kg": 0})
     _fresh(listing["status"] == "PUBLISHED" and listing["available_until"] > now)
-    _fresh(terms["qty_kg"] <= listing["remaining_qty_kg"] and listing["divisible"])
+    require(
+        terms["qty_kg"] <= listing["remaining_qty_kg"],
+        "INSUFFICIENT_STOCK",
+        409,
+        {"available_qty_kg": int(listing["remaining_qty_kg"])},
+    )
+    _fresh(listing["divisible"])
     _fresh(terms["pickup_mode"] in ("BUYER_PICKUP", "SELLER_DELIVERY"))
     _fresh(compatible(listing["pickup_mode"], terms["pickup_mode"]))
     dates = window(listing["ready_on"], listing["available_until"], now)
@@ -257,7 +271,7 @@ def _check(u: Uow, p: Principal, q: Row) -> None:
     if p.role == "SELLER" and (action != "APPROVE_OFFER" or not o or not _approved(u, o, o["buyer_id"])):
         return
     goal = _goal(u, q["goal_id"], o["buyer_id"] if o else p.user_id)
-    snapshot = _validate_goal(u, goal, listing, data)
+    snapshot = _validate_goal(u, goal, listing, data, expose_budget=(p.role == "BUYER"))
     if p.role == "BUYER":
         _fresh(all(snapshot[k] == versions[k] for k in snapshot))
     if terms and action != "COUNTER_OFFER":
@@ -626,6 +640,29 @@ def _approve(u: Uow, p: Principal, q: Row, o: Row, listing: Row) -> Row:
         )
         == 1
     )
+    if terms["qty_kg"] == listing["remaining_qty_kg"]:
+        cancelled = u.all(
+            """UPDATE offers SET state='CANCELLED',version=version+1
+               WHERE id IN (
+                   SELECT id FROM offers WHERE listing_id=:lid AND id<>:oid AND state='OPEN'
+                   ORDER BY id FOR NO KEY UPDATE
+               )
+               RETURNING id,buyer_id,seller_id""",
+            lid=o["listing_id"],
+            oid=o["id"],
+        )
+        for other_offer in cancelled:
+            for uid in (other_offer["seller_id"], other_offer["buyer_id"]):
+                event(
+                    u,
+                    p.user_id,
+                    uid,
+                    "OFFER_CANCELLED",
+                    "OFFER",
+                    other_offer["id"],
+                    {"status": "CANCELLED", "reason": "SOLD_OUT"},
+                    f"listing-sold-out:{other_offer['id']}:{uid}",
+                )
     return _notify(u, p, q, o, "COMMITTED", agreement["id"])
 
 
@@ -690,7 +727,9 @@ def offer_state(u: Uow, p: Principal, offer_id: UUID) -> Row:
     terms = _terms(u, o)
     now = u.now()
     state = o["state"]
-    if state == "OPEN" and now >= terms["expires_at"]:
+    if state == "OPEN" and listing["status"] == "SOLD_OUT":
+        state = "CANCELLED"
+    elif state == "OPEN" and now >= terms["expires_at"]:
         state = "EXPIRED"
     receipt_row = (
         u.one("SELECT id FROM agreements WHERE offer_id=:oid", oid=offer_id) if state == "COMMITTED" else None

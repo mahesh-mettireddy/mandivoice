@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Language } from '../auth/types'
 export type Page<T> = { items:T[]; next_cursor:string|null }
 export class Failure extends Error {
- constructor(readonly status:number, readonly code:string, readonly fields:string[]=[]){super(code)}
+ constructor(readonly status:number, readonly code:string, readonly fields:string[]=[], readonly info:Record<string,unknown>={}){super(code)}
 }
 let csrf=''
 let scope = new AbortController()
@@ -29,7 +29,7 @@ export async function request<T>(path:string, body?:unknown, opts:{method?:'GET'
  if(!r.ok) {
   const e=await r.json().catch(()=>({}))
   if(r.status===401 && csrf && !signal.aborted) window.dispatchEvent(new Event('expired'))
-  throw new Failure(r.status,e?.code??'ERROR',Object.keys(e.field_errors??{}))
+  throw new Failure(r.status,e?.code??'ERROR',Object.keys(e.field_errors??{}),e??{})
  }
  const data=opts.blob?await r.blob():r.status===204?undefined:await r.json()
  signal.throwIfAborted()
@@ -39,9 +39,27 @@ export type Translate=(en:string,hi:string,te:string)=>string
 export const translate=(lang:Language):Translate=>(en,hi,te)=>lang==='hi'?hi:lang==='te'?te:en
 export function explain(error:unknown,t:Translate){
  if(!(error instanceof Failure))return t('Connection interrupted. Check the latest status before trying again.','कनेक्शन टूट गया। दोबारा प्रयास से पहले स्थिति देखें।','కనెక్షన్ ఆగింది. మళ్ళీ ప్రయత్నించే ముందు స్థితి చూడండి.')
+ const inr=(p:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:p%100?2:0}).format(p/100)
  switch(error.status){
  case 401:return t('Check your username and password.','यूज़रनेम और पासवर्ड जाँचें।','వాడుకరి పేరు, పాస్‌వర్డ్ తనిఖీ చేయండి.')
- case 409:return /USERNAME/.test(error.code)?t('Choose another username.','दूसरा यूज़रनेम चुनें।','మరో పేరు వాడండి.'):t('This record changed. Refresh and review the latest details.','विवरण बदल गए। ताज़ा जानकारी की जाँच करें।','వివరాలు మారాయి. తాజా వివరాలు చూడండి.')
+ case 409:{
+  if(/USERNAME/.test(error.code))return t('Choose another username.','दूसरा यूज़रनेम चुनें।','మరో పేరు వాడండి.')
+  if(error.code==='INSUFFICIENT_STOCK'){
+   const avail=typeof error.info.available_qty_kg==='number'?error.info.available_qty_kg:null
+   return avail===0
+    ?t('This lot is sold out.','यह उपज बिक चुकी है।','ఈ సరుకు అమ్ముడైపోయింది.')
+    :avail!=null
+     ?t(`Only ${avail.toLocaleString('en-IN')} kg available.`,`केवल ${avail.toLocaleString('en-IN')} किलो उपलब्ध हैं।`,`కేవలం ${avail.toLocaleString('en-IN')} కిలోలు మాత్రమే అందుబాటులో ఉన్నాయి.`)
+     :t('Requested quantity exceeds available stock.','माँगी गई मात्रा उपलब्ध स्टॉक से अधिक है।','కోరిన పరిమాణం అందుబాటులో ఉన్న నిల్వ కంటే ఎక్కువ.')
+  }
+  if(error.code==='BUDGET_EXCEEDED'){
+   const rem=typeof error.info.remaining_budget_paise==='number'?error.info.remaining_budget_paise:null
+   return rem!=null
+    ?t(`This exceeds your remaining budget of ${inr(rem)}.`,`यह आपके शेष बजट ${inr(rem)} से अधिक है।`,`ఇది మీ మిగిలిన బడ్జెట్ ${inr(rem)} కంటే ఎక్కువ.`)
+    :t('This exceeds your remaining budget.','यह आपके शेष बजट से अधिक है।','ఇది మీ మిగిలిన బడ్జెట్ కంటే ఎక్కువ.')
+  }
+  return t('This record changed. Refresh and review the latest details.','विवरण बदल गए। ताज़ा जानकारी की जाँच करें।','వివరాలు మారాయి. తాజా వివరాలు చూడండి.')
+ }
  case 403:return t('This action is not permitted.','इस कार्रवाई की अनुमति नहीं है।','ఈ చర్యకు అనుమతి లేదు.')
  case 404:return t('Record unavailable.','रिकॉर्ड उपलब्ध नहीं है।','రికార్డు లేదు.')
  case 429:return t('Too many requests. Try again later.','कुछ समय बाद प्रयास करें।','కాసేపటికి ప్రయత్నించండి.')

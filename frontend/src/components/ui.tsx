@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { AlertCircle, Leaf, X } from 'lucide-react'
 import { useT } from '../i18n'
-import { explain } from '../api'
+import { explain, type Translate } from '../api'
 import type { Language } from '../auth/types'
 export function Brand(){return <div className="brand"><span><Leaf size={25}/></span><div>MandiVoice<small>Powered by Wishu</small></div></div>}
 export function Languages({lang,set}:{lang:Language,set:(l:Language)=>void}){
@@ -27,3 +27,24 @@ export function Loading(){const t=useT();return <p role="status">{t('Loading…'
 export const money=(p?:number|null)=>p==null?'—':new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:p%100?2:0}).format(p/100)
 export const kg=(q?:number|null)=>q==null?'—':q.toLocaleString('en-IN')+' kg'
 export const date=(iso?:string|null)=>iso?new Date(iso).toLocaleString('en-IN',{dateStyle:'medium',timeZone:'Asia/Kolkata',...iso.includes('T')?{timeStyle:'short'}:{}})+(iso.includes('T')?' IST':''):'—'
+export const sentence=(text:string)=>text?text.charAt(0).toUpperCase()+text.slice(1):text
+const STATUS_LABELS:Record<string,[string,string,string]>={
+ ACTIVE:['ACTIVE','सक्रिय','క్రియాశీలం'],
+ DRAFT:['DRAFT','मसौदा','చిత్తుప్రతి'],
+ CLOSED:['CLOSED','बंद','మూసివేయబడింది'],
+ PUBLISHED:['PUBLISHED','प्रकाशित','ప్రచురించబడింది'],
+ SOLD_OUT:['SOLD_OUT','बिक चुका','అమ్ముడైంది'],
+ EXPIRED:['EXPIRED','समाप्त','గడువు ముగిసింది'],
+ OPEN:['OPEN','खुला','తెరిచి ఉంది'],
+ COMMITTED:['COMMITTED','पक्का','నిర్ధారించబడింది'],
+ REJECTED:['REJECTED','अस्वीकृत','తిరస్కరించబడింది'],
+ WITHDRAWN:['WITHDRAWN','वापस लिया','వెనక్కి తీసుకున్నారు'],
+ CANCELLED:['CANCELLED','रद्द','రద్దు చేయబడింది'],
+ UNLIMITED:['No limit','कोई सीमा नहीं','పరిమితి లేదు'],
+ UNKNOWN:['Unspecified','तय नहीं','నిర్ణయించలేదు'],
+}
+export function statusText(t:Translate,code?:string|null){
+ if(!code)return ''
+ const row=STATUS_LABELS[code]
+ return row?t(row[0],row[1],row[2]):code
+}

@@ -35,14 +35,15 @@ class Principal:
     session_id: UUID
 
 class Fault(Exception):
-    def __init__(self,code:str,status:int=422):
+    def __init__(self,code:str,status:int=422,detail:dict[str,Any]|None=None):
         self.code=code
         self.status=status
+        self.detail=detail
         super().__init__(code)
 
-def require(condition:object, code:str="INVALID",status:int=422)->None:
+def require(condition:object, code:str="INVALID",status:int=422,detail:dict[str,Any]|None=None)->None:
     if not condition:
-        raise Fault(code,status)
+        raise Fault(code,status,detail)
 
 def goods_total(qty_kg: int, rate_paise_per_kg: int) -> int:
     """Value whole kilograms at an integer paise-per-kilogram rate."""

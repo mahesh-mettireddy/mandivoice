@@ -1,7 +1,7 @@
 """Real PostgreSQL and HTTP tests for owner-scoped Wishu dialogue."""
 
 from datetime import timedelta
-from secrets import token_urlsafe
+from secrets import randbelow, token_urlsafe
 from uuid import uuid4
 
 import pytest
@@ -17,7 +17,8 @@ ORIGIN = "http://127.0.0.1"
 
 
 def client() -> TestClient:
-    return TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 51000), headers={"Origin": ORIGIN})
+    peer = f"127.{1 + randbelow(250)}.{randbelow(255)}.{1 + randbelow(254)}"
+    return TestClient(app, base_url=ORIGIN, client=(peer, 51000), headers={"Origin": ORIGIN})
 
 
 def register(browser: TestClient, role: str = "SELLER") -> tuple[dict[str, str], dict]:

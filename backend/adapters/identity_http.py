@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request, Response
 
 from adapters.access import Sql, database, engine, principal
-from adapters.http_boundary import local_cookie_transport
+from adapters.http_boundary import client_ip, local_cookie_transport
 from adapters.identity_store import ArgonPasswords, Directory, Sessions, Users, clear_failures, consume
 from identity import service
 from identity.contracts import Credentials, Localities, Me, Pin, PinLookup, Registration, Update
@@ -30,8 +30,7 @@ def authenticate(u: Uow, token: str) -> Principal:
 
 
 def _limit(request: Request, scope: str, limit: int, username: str | None = None) -> None:
-    # Only trusted proxy middleware can supply the peer address, never arbitrary client headers.
-    address = request.client.host if request.client else "unknown"
+    address = client_ip(request)
     with engine.begin() as conn:
         u = Sql(conn)
         permit = consume(u, scope, address, limit)

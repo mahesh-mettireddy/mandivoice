@@ -2,7 +2,7 @@ import words from '../../../backend/authorization/review_text.json'
 import {useT} from '../i18n'
 import {useRef,useState} from 'react'
 import {Failure,key,request,useAction,useQuery} from '../api'
-import {date,Dialog,ErrorBox,kg,Loading,money} from '../components/ui'
+import {date,Dialog,ErrorBox,kg,Loading,money,sentence} from '../components/ui'
 import {RecordedReview} from './RecordedReview'
 import {Badge} from '../components/commerce'
 
@@ -97,7 +97,7 @@ export function ReviewDialog({initial,close,done}:{initial:Review;close:()=>void
  }
  const t=useT(),partial=view?.action==='PARTIAL_CONSENT'
  const expired=view&&Date.parse(view.expires_at)<=Date.now()
- return <Dialog title={localized(t,words.actions,initial.action)} close={close} locked={task.busy||voiceLocked}>
+ return <Dialog title={sentence(localized(t,words.actions,initial.action))} close={close} locked={task.busy||voiceLocked}>
   {query.loading&&<Loading/>}
   <ErrorBox error={query.error} retry={query.refresh}/>
   {view&&<><div className="review-head"><Badge tone="deep" testid="review-action-kind">{actionLabel(t,view.action)}</Badge>
@@ -106,7 +106,7 @@ export function ReviewDialog({initial,close,done}:{initial:Review;close:()=>void
    <Changes current={view.canonical_display}/>
    <p className="notice" data-testid="review-state">{expired?t('Review expired','जाँच का समय समाप्त','సమీక్ష గడువు ముగిసింది'):localized(t,{
     PENDING:['Pending','लंबित','పెండింగ్'],REJECTED:['Rejected','अस्वीकृत','తిరస్కరించారు'],STALE:['Changed','बदला हुआ','మారింది'],EXECUTED:['Completed','पूरा हुआ','పూర్తయింది']
-   },view.state)} · {date(view.expires_at)}</p><Fields data={view.canonical_display}/>
+   },view.state)} · {!expired&&<>{t('Expires','समय सीमा','గడువు')} </>}{date(view.expires_at)}</p><Fields data={view.canonical_display}/>
    <p className="notice">{localized(t,words.effects,view.action)}</p></>}
   <ErrorBox error={task.error}/>
   {missing&&<p role="status">{t('No decision recorded. Review the terms again.','निर्णय दर्ज नहीं हुआ। शर्तें फिर जाँचें।','నిర్ణయం నమోదు కాలేదు. నిబంధనలు మళ్లీ చూడండి.')}</p>}

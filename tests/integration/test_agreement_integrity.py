@@ -354,6 +354,7 @@ def test_competing_distinct_offers_single_winner(t, same_goal):
             assert procurement.get_goal(u, t.b, g)["progress"]["remaining_budget_paise"] == 0
         else:
             assert t.stock() == 0
+            assert sorted(t.state(oid, t.s)["state"] for oid in ids) == ["CANCELLED", "COMMITTED"]
 
 
 @pytest.mark.parametrize("against", ["SUBMIT", "COMMIT", "CONSENT"])
@@ -506,6 +507,6 @@ def test_seller_counter_over_cap_has_no_private_outcome(t):
     assert t.decide(t.s, t.approve(t.s, oid, 2))["status"] == "PENDING_OTHER_PARTY"
     assert "budget" not in canonical(t.state(oid, t.s))
     assert t.state(oid)["stale"]
-    with pytest.raises(Fault, match="STALE"):
+    with pytest.raises(Fault, match="BUDGET_EXCEEDED"):
         t.approve(t.b, oid, 2)
     assert t.stock() == 300

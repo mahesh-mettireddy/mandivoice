@@ -21,9 +21,10 @@ type Phase='loading'|'idle'|'unavailable'|'permission'|'recording'|'processing'|
 type VoiceProps={me:Me;close:()=>void;mode:'home'|'sheet';review:OpenReview;epoch:number;changed:()=>void;selection?:Selection;select:(s?:Selection)=>void;greeting?:ReactNode;hints?:string[]}
 export function Voice({me,close,mode,review,epoch,changed,selection,select,greeting,hints=[]}:VoiceProps){
  const home=mode==='home'
- const [page,setPage]=useState(''),[generation,reload]=useState(0)
+ const [page,setPage]=useState(''),[generation,reload]=useState(0),[cached,setCached]=useState<{page:string;data:Context}>()
  const context=useQuery<Context>('/wishu/tasks'+(page?'?cursor='+page:''),epoch+generation)
- const session=context.data
+ useEffect(()=>{if(context.data)setCached({page,data:context.data});else if(context.error)setCached(undefined)},[page,context.data,context.error])
+ const session=context.data??(cached?.page===page?cached.data:undefined)
  const editor=useRef<HTMLTextAreaElement>(null),zone=useRef<HTMLDivElement>(null)
  const [typing,setTyping]=useState(false)
  function openTyping(){setTyping(true);requestAnimationFrame(()=>editor.current?.focus())}
