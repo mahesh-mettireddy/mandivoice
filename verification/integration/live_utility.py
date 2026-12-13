@@ -10,6 +10,7 @@ from . import commerce_market_suite as check
 from .api_client import UserSessionClient
 from .live_commerce import Trade, expect, local_app, register, successful
 from .live_identity import observation
+from .live_boundaries import bounds, conversions, snapshot_rows
 
 
 def normalized(case, lots, plan, ids):
@@ -184,7 +185,11 @@ def allocator(t):
         {"cases": cases, "required_case_ids": ["GOLDEN_" + name for name in "ABCD"]}
     )
     expect(report["all_required_present"], "Missing required golden fixture")
-    return observation("oracle_cases", 1204, report["passed_cases"], t.codes)
+    batch = observation("oracle_cases", 1204, report["passed_cases"], t.codes)
+    # Both obligations require the same batch. Evaluate once and preserve
+    # separate application observations for the HTTP golden subset.
+    golden_ids = {x["candidate_result"]["case_id"] for x in cases if x["candidate_result"]["case_id"].startswith("GOLDEN_")}
+    return observation("golden_ids", 4, len(golden_ids), t.codes), batch
 
 
 def recovery(t):
@@ -406,7 +411,7 @@ def quote(t):
 
 def market(t):
     from pathlib import Path
-    from datetime import date
+    from datetime import date, datetime
     from unittest.mock import patch
     from verification.market.reader import load_snapshot
     from adapters import farmer_http
@@ -520,9 +525,13 @@ def market(t):
                     and fallback["prices"] == ref["prices"],
                     "Upstream failure corrupted cached rows",
                 )
-    return observation(
+    aggregate = observation(
         "snapshot_matches", len(rows), len(ref["prices"]), [response.status]
     )
+    stored = snapshot_rows(t, snapshot, datetime.fromisoformat(snapshot.manifest.retrieved_at))
+    stored["observed_assertions"].extend(aggregate["observed_assertions"])
+    stored["http_outcomes"] = [response.status]
+    return aggregate, stored
 
 
 def run(driver, recorder, ids):
@@ -540,18 +549,25 @@ def run(driver, recorder, ids):
             )
         return recorder.summarize()
     # Run supplier-restricted golden cases before adding a second matching lot for opportunities.
-    for index, test in [
-        (1, allocator),
-        (2, recovery),
-        (0, farmer),
-        (3, quote),
-        (4, market),
+    for indices, test in [
+        ((1, 7), allocator),
+        ((2,), recovery),
+        ((0,), farmer),
+        ((3,), quote),
+        ((4, 8), market),
+        ((5,), bounds),
+        ((6,), conversions),
     ]:
         t.codes.clear()
         try:
-            recorder.record_case(ids[index], "PASS", **test(t))
-        except BlockedExternalDependency as exc:
-            recorder.record_case(ids[index], "NOT_RUN", error=exc.dependency)
+            outcome = test(t)
+            measurements = outcome if isinstance(outcome, tuple) else (outcome,)
+            expect(len(measurements) == len(indices), "Missing application measurement")
         except Exception as exc:
-            recorder.record_case(ids[index], "FAIL", error=type(exc).__name__)
+            unavailable = isinstance(exc, BlockedExternalDependency)
+            for index in indices:
+                recorder.record_case(ids[index], "NOT_RUN" if unavailable else "FAIL", error=type(exc).__name__)
+        else:
+            for index, result in zip(indices, measurements, strict=True):
+                recorder.record_case(ids[index], "PASS", **result)
     return recorder.summarize()

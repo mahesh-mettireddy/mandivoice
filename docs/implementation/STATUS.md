@@ -1,5 +1,9 @@
 # V1 candidate · recovered implementation baseline
 
+## S8 · C03/C08/A20 application boundary bindings
+
+Parent 292a1f1. Dirty verification harness against that exact local app on disposable PG16.16/007. All nine commercial and integrated boundary cases passed after correcting the harness lookup of nested candidate_result.case_id. Four independent controls and scoped Ruff passed. Bound 41 malformed draft, goal and offer requests to 422 with no new proposals, goals, drafts, offers or stock changes, after valid controls including zero cap. Decimal and half-up checks exercised production Wishu and reference conversions. One shared batch evaluated four HTTP golden results and 1,200 deterministic allocator outputs against the independent comparator. Matched all 5,700 stored source keys and converted prices to the signed-off historical snapshot, validated four sub-paise exclusions and 21 matching observations. Self-review covered max vs excess, bool, strings, floats, nullable/zero values, unsupported precision, fixture scope and mutation guards. Integrated corpus evaluation remains separate.
+
 ## S8 · C03 exact monetary input and combined gate
 
 Clean clone 8a5f12f0e59c9cd94a177b2fba00a69cba1b0526 on PG16.16/007, isolated Compose, disabled AI. 44/69 application/manual PASS, 25 NOT_RUN, zero failures, exit 2. Toolkit 66 checks and 35/35 mutations. Restore-tested private Voice checkpoint. A03 D15–18 R09/11/12/14. Manual INR adapter rejects ₹21.000 but Wishu accepted it after exact arithmetic. Require at most two decimal places on original currency tokens, including explicit zero budget. Do not constrain unit scaling when converting quantities to whole kg. Three red tests before fix, all 18 synthetic contract tests passed dirty after fix plus scoped Ruff and mypy. Elephant/Goldfish checked numeric script normalization, lexical precision, scaled quantities, zero budget and expense path. No live Gemini call.

@@ -262,6 +262,8 @@ def assert_market_application_contract(
 
 def run_commerce_market_suite(config: TargetConfig, *, driver=None) -> tuple[dict[str, Any], int]:
     case_ids = ("OBL_COMM_01", "OBL_COMM_02", "OBL_COMM_03", "OBL_COMM_04", "OBL_COMM_05")
+    if driver is not None:
+        case_ids += ("C1_UNIT_MONEY_BOUNDS", "C1_UNIT_DECIMAL_CONVERSION", "C1_ORACLE_BATCH", "C1_MARKET_INTEGRATION")
     recorder = SuiteRunRecorder(
         suite_name="c1_commerce_and_market",
         scope="C1_COMMERCE_MARKET",
