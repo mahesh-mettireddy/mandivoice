@@ -286,8 +286,152 @@ def resilience(t, c, g):
     )
 
 
+def lifecycle(t, c, g):
+    """Measure actual local elapsed time, with no provider latency implied."""
+    started = monotonic()
+    outcomes = []
+
+    def say(text):
+        result = turn(c, text)
+        outcomes.append(result["outcome"])
+        return result
+
+    def drafts():
+        return t.one(
+            "SELECT count(*) AS n FROM produce_drafts WHERE seller_id=%s",
+            t.s["user_id"],
+        )["n"]
+
+    def current():
+        return c.get("wishu/tasks").json()
+
+    start = drafts()
+    partial = say("Sell Tomato 25 kg")
+    fields = partial["cards"][0]["data"]["fields"]
+    expect(
+        partial["outcome"] == "DRAFT"
+        and fields["qty_kg"] == 25
+        and fields["locality_id"] is None
+        and fields["pickup_mode"] is None
+        and fields["ask_rate_paise_per_kg"] is None,
+        "Missing terms inferred",
+    )
+    from intelligence.dialogue import tr
+
+    expect(
+        all(
+            tr("en", k) in partial["text"]
+            for k in ["missing", "price", "place", "dates", "split"]
+        ),
+        "Clarification did not group the missing fields",
+    )
+    before = current()
+    for _ in range(2):
+        unclear = say("change to 20 kg or 40 kg")
+        expect(
+            unclear["outcome"] == "CLARIFICATION" and "form" in unclear["text"].lower(),
+            "Repeated ambiguity needs explicit correction or form",
+        )
+    expect(
+        current()["active_card"] == before["active_card"] and drafts() == start + 1,
+        "Ambiguity changed saved terms",
+    )
+    initial = drafts()
+    malformed = say("new draft Sell Tomato 15 kg and Potato")
+    expect(
+        malformed["outcome"] == "CLARIFICATION" and drafts() == initial,
+        "Incomplete compound input partially saved",
+    )
+    compound = say("new draft Sell Tomato 15 kg and Potato 12 kg")
+    inserted = drafts() - initial
+    expect(
+        compound["outcome"] == "DRAFT"
+        and inserted == 2
+        and sorted(card["data"]["fields"]["qty_kg"] for card in compound["cards"])
+        == [12, 15],
+        "Multi-commodity draft mismatch",
+    )
+    me = t.seller.me().json_data
+    saved = c.patch(
+        "me/preferences",
+        json=dict(
+            expected_version=me["version"],
+            patch=dict(
+                produce_at_registered_locality=True, produce_pickup_mode="BUYER_PICKUP"
+            ),
+        ),
+    )
+    expect(saved.status_code == 200, "Cannot confirm pickup preferences")
+    from datetime import timedelta
+
+    day = (t.ready + timedelta(days=3)).date().isoformat()
+    complete = say(
+        f"new draft Sell Tomato 37 kg at ₹24 per kg ready {t.pickup} available through {day} divisible"
+    )
+    card = complete["cards"][0]["data"]
+    terms = card["fields"]
+    expect(
+        terms["locality_id"] == me["locality_id"]
+        and terms["pickup_mode"] == "BUYER_PICKUP"
+        and terms["qty_kg"] == 37
+        and terms["ask_rate_paise_per_kg"] == 2400,
+        "One-shot terms mismatch",
+    )
+    task = complete["task_ref"]
+    resumed = c.post("wishu/tasks/" + task["id"] + "/resume", json=task)
+    expect(
+        resumed.status_code == 200 and resumed.json()["active_task"] == task,
+        "Lost draft on resume",
+    )
+    review = say("publish")
+    payload = review["cards"][0]["data"]["canonical_display"]
+    origins = [
+        dict(
+            origin=card["origins"][field],
+            visible_in_review=payload.get(label) == card["origins"][field]
+            and payload[field] == terms[field],
+        )
+        for field, label in [
+            ("locality_id", "locality_origin"),
+            ("pickup_mode", "pickup_origin"),
+        ]
+    ]
+    expect(
+        review["outcome"] == "APPROVAL_REQUIRED"
+        and t.one(
+            "SELECT count(*) AS n FROM listings WHERE seller_id=%s", t.s["user_id"]
+        )["n"]
+        == 1,
+        "Draft bypassed publication review",
+    )
+    elapsed = round((monotonic() - started) * 1000, 2)
+    check.assert_clarification_defaults_and_turn_lifecycle(
+        turn_result=dict(turn_count=len(outcomes), elapsed_ms=elapsed),
+        profile_defaults_applied=origins,
+        multi_commodity_inserted_count=inserted,
+        multi_commodity_expected_count=2,
+    )
+    result = observation(
+        "confirmed_sources_in_review",
+        2,
+        sum(o["visible_in_review"] for o in origins),
+        [saved.status_code, resumed.status_code],
+    )
+    result["detail"] = {
+        "profile": "local structured processing without live AI",
+        "turn_count": len(outcomes),
+        "elapsed_ms": elapsed,
+        "outcomes": outcomes,
+    }
+    return result
+
+
 def run(driver, recorder, ids):
-    probes = {"OBL_WISHU_01": contracts, "OBL_WISHU_03": resilience}
+    probes = {
+        "OBL_WISHU_01": contracts,
+        "OBL_WISHU_03": resilience,
+        "OBL_WISHU_02": lifecycle,
+    }
     try:
         t = Trade(driver)
         token = local_app(t)
@@ -322,9 +466,12 @@ def run(driver, recorder, ids):
                 recorder.record_case(
                     cid,
                     "PASS",
-                    detail={
-                        "profile": "synthetic transports, actual application and PostgreSQL"
-                    },
+                    detail=result.pop(
+                        "detail",
+                        {
+                            "profile": "synthetic transports, actual application and PostgreSQL"
+                        },
+                    ),
                     **result,
                 )
     for cid in ids:
@@ -332,6 +479,6 @@ def run(driver, recorder, ids):
             recorder.record_case(
                 cid,
                 "NOT_RUN",
-                error="Confirmed defaults or live Google evidence required",
+                error="Live Google capability evidence required",
             )
     return recorder.summarize()
