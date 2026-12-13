@@ -9,6 +9,7 @@ import type {Me} from '../auth/types'
 import {Catalogue} from './Market'
 import type {Review, Data} from './Review'
 import {TermsForm} from './Offers'
+import {Allocation,Badge,Figures,Private} from '../components/commerce'
 type Input=GoalInput
 type Goal=Input & {
  id:string;revision:number;commodity:string|null;variety:string|null;localities:{id:string;office_name:string}[];suppliers:{id:string;display_name:string}[]
@@ -64,12 +65,16 @@ function GoalForm({initial,me,save,busy}:{initial?:Goal,me:Me,save:(body:Input)=
  {initial?.status!=='ACTIVE'&&<button value="draft" disabled={busy||lots.loading||!!lots.error}>{t('Save draft','मसौदा सहेजें','చిత్తుప్రతి సేవ్')}</button>}</div></form>
 }
 function Summary({plan}:{plan:Plan}){
- const t=useT()
- return <div className="stack compact"><div className="record-grid">
- <div><small>{t('Available plan','उपलब्ध','అందుబాటు')}</small><h3>{kg(plan.qty_kg)}</h3></div>
- <div><small>{t('Goods cost','माल की लागत','సరుకు ఖర్చు')}</small><h3>{money(plan.total_paise)}</h3></div>
- <div><small>{t('Unused budget','बचा बजट','మిగిలిన బడ్జెట్')}</small><h3>{money(plan.unused_budget_paise)}</h3></div></div>
- {plan.shortage_kg>0&&<div className="notice"><div><b>{kg(plan.shortage_kg)} {t('short','कम','తక్కువ')}</b>
+ const t=useT(),tones=['seg-0','seg-1','seg-2','seg-3']
+ return <div className="stack compact" data-testid="plan-summary">
+ <Figures headings items={[
+  {label:t('Eligible allocation','योग्य आवंटन','అర్హ కేటాయింపు'),value:kg(plan.qty_kg)},
+  {label:t('Goods cost','माल की लागत','సరుకు ఖర్చు'),value:money(plan.total_paise),strong:true,testid:'plan-goods-cost'},
+  ...(plan.unused_budget_paise!=null?[{label:t('Unused budget','बचा बजट','మిగిలిన బడ్జెట్'),value:money(plan.unused_budget_paise)}]:[])]}/>
+ <Allocation label={t('Allocation by supplier','विक्रेता अनुसार आवंटन','సరఫరాదారు వారీ కేటాయింపు')} parts={[
+  ...plan.selected.map((l,i)=>({value:l.qty_kg,tone:tones[i%4],label:l.seller_name})),
+  ...(plan.shortage_kg>0?[{value:plan.shortage_kg,tone:'seg-short',label:t('Short','कमी','కొరత')}]:[])]}/>
+ {plan.shortage_kg>0&&<div className="notice" data-testid="plan-shortage"><div><b>{kg(plan.shortage_kg)} {t('short','कम','తక్కువ')}</b>
  <p>{t('Supply gap','आपूर्ति में कमी','సరఫరా లోటు')} {kg(plan.supply_gap_kg)} · {t('Budget gap','बजट से कमी','బడ్జెట్ లోటు')} {kg(plan.budget_gap_kg)}</p>
  {!!plan.extra_budget_paise&&<p>{t('Extra budget needed','अतिरिक्त बजट','అదనపు బడ్జెట్')} {money(plan.extra_budget_paise)}</p>}</div></div>}
  </div>
@@ -78,7 +83,10 @@ function GoalSummary({goal:g}:{goal:Goal}){
  const t=useT(),p=g.progress
  return <><div className="spread"><h3>{g.commodity??t('Unspecified crop','फ़सल तय नहीं','పంట నిర్ణయించలేదు')} · {kg(g.qty_kg)}</h3><small>{g.status} · {date(g.needed_by)}</small></div>
  <p>{t('Agreed','सहमति','ఒప్పందం')} {kg(p.committed_qty_kg)} · {money(p.committed_paise)}</p>
- {g.qty_kg&&<progress max={g.qty_kg} value={p.committed_qty_kg} aria-label={t('Agreed quantity','सहमत मात्रा','ఒప్పంద పరిమాణం')}/>}
+ {!!g.qty_kg&&<Allocation of={g.qty_kg} label={t('Agreed quantity','सहमत मात्रा','ఒప్పంద పరిమాణం')} parts={[
+  {value:p.committed_qty_kg,tone:'seg-0',label:t('Agreed','सहमत','ఒప్పందం')},{value:p.pending_qty_kg,tone:'seg-pending',label:t('Pending','लंबित','పెండింగ్')},
+  {value:p.remaining_qty_kg,tone:'seg-empty',label:t('Remaining','बाकी','మిగిలినది')}]}/>}
+ {g.budget_mode==='CAPPED'&&<Private>{t('Budget is visible only to you','बजट सिर्फ़ आपको दिखता है','బడ్జెట్ మీకు మాత్రమే కనిపిస్తుంది')}</Private>}
  <p>{t('Remaining','शेष','మిగిలినది')} {kg(p.remaining_qty_kg)} · {g.budget_mode==='CAPPED'?money(p.remaining_budget_paise):g.budget_mode}</p>
  <small>{t('Pending offers','लंबित प्रस्ताव','పెండింగ్ ఆఫర్లు')} {kg(p.pending_qty_kg)} · {money(p.pending_paise)}</small></>
 }
@@ -143,14 +151,14 @@ export function Goals({me,epoch,review}:Props){
  {active.status!=='CLOSED'&&<button onClick={()=>{revision.current++;setPreview(undefined);choose(undefined);allow(undefined);edit(true)}}>{t('Revise goal','लक्ष्य बदलें','లక్ష్యం మార్చండి')}</button>}
  <button onClick={clear}>{t('All goals','सभी लक्ष्य','అన్ని లక్ష్యాలు')}</button></div>
  {plan&&<><h3>{t('Current plan','वर्तमान योजना','ప్రస్తుత ప్రణాళిక')}</h3><Summary plan={plan}/></>}
- {preview&&<><h3>{t('Proposed plan','प्रस्तावित योजना','ప్రతిపాదిత ప్రణాళిక')}</h3><Summary plan={preview.plan}/>
+ {preview&&<><div className="spread"><h3>{t('Proposed plan','प्रस्तावित योजना','ప్రతిపాదిత ప్రణాళిక')}</h3><Badge tone="attention" testid="recovery-advisory-badge">{t('Advisory preview · not an agreement','सलाह पूर्वावलोकन · समझौता नहीं','సలహా ముందుచూపు · ఒప్పందం కాదు')}</Badge></div><Summary plan={preview.plan}/>
  <p>{kg(preview.body.qty_kg)} · {preview.body.budget_mode==='CAPPED'?money(preview.body.budget_paise):preview.body.budget_mode} · {preview.body.supplier_mode}</p>
  <button className="primary" disabled={task.busy} onClick={()=>void task.run(async()=>{const goal=await request<Goal>(path,{...preview.body,expected_revision:active.revision},{method:'PATCH'});goals.refresh();await load(goal)})}>{t('Apply changes','बदलाव लागू करें','మార్పులు వర్తింపజేయండి')}</button><button onClick={()=>setPreview(undefined)}>{t('Keep current plan','वर्तमान योजना रखें','ప్రస్తుత ప్రణాళిక ఉంచండి')}</button></>}
  </article>}
  {allowed&&<article className="card"><h3>{t('Consent recorded. Offer not sent.','सहमति दर्ज हुई। प्रस्ताव नहीं भेजा।','సమ్మతి నమోదైంది. ఆఫర్ పంపలేదు.')}</h3>
  <button className="primary" disabled={task.busy} onClick={()=>void task.run(async()=>{const r=await request<Review>(path+'/offer-review',allowed);review(r,result=>{allow(undefined);if(result.offer_id)setPlan(undefined)})})}>{t('Review offer','प्रस्ताव जाँचें','ఆఫర్ పరిశీలించండి')}</button></article>}
  {active&&!editing&&plan&&!preview&&!allowed&&<>
- {plan.selected.map(l=><article className="card" key={l.listing_id}><h3>{l.seller_name} · {l.office_name}</h3><p>{kg(l.qty_kg)} × {money(l.rate_paise_per_kg)}/kg · <b>{money(l.total_paise)}</b></p><small>{date(l.ready_on)} — {date(l.available_until)} · {l.variety} {l.declared_grade}</small>
+ {plan.selected.map((l,i)=><article className="card supplier-card" key={l.listing_id} data-testid="plan-supplier"><div className="spread"><h3><i className={'swatch '+['seg-0','seg-1','seg-2','seg-3'][i%4]} aria-hidden="true"/> {l.seller_name} · {l.office_name}</h3><strong className="num">{money(l.total_paise)}</strong></div><p className="num">{kg(l.qty_kg)} × {money(l.rate_paise_per_kg)}/kg</p><small>{date(l.ready_on)} — {date(l.available_until)} · {l.variety} {l.declared_grade}</small>
  <button disabled={task.busy} onClick={()=>choose(l)}>{t('Prepare offer','प्रस्ताव तैयार करें','ఆఫర్ సిద్ధం చేయండి')}</button></article>)}
  <details className="card"><summary>{t('Supply considered','उपलब्ध माल','సరఫరా పరిశీలన')} ({plan.considered.length})</summary>
  {plan.considered.map(l=><p key={l.listing_id}>{l.seller_name} · {kg(l.stock_kg)} · {money(l.rate_paise_per_kg)}/kg · {l.eligibility} · {l.reason.replaceAll('_',' ')}</p>)}</details></>}

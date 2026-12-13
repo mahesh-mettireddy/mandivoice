@@ -5,6 +5,8 @@ import {date,Dialog,ErrorBox,kg,Loading,money} from '../components/ui'
 import {Fields,type Data,type Review} from './Review'
 import type {Selection} from './WishuCard'
 import {useT} from '../i18n'
+import {CircleCheck,Clock3} from 'lucide-react'
+import {Badge,TermLine} from '../components/commerce'
 
 export function TermsForm({label,initial,submit,busy}:{label:string;initial:Data;submit:(body:Data)=>void;busy:boolean}){
  const t=useT()
@@ -36,12 +38,15 @@ export function Offers({epoch,review,speak}:{epoch:number;review:(r:Review)=>voi
   {offers.loading&&<Loading/>}
   <ErrorBox error={task.error||offers.error} retry={offers.error?offers.refresh:undefined}/>
   {offers.data?.items.length===0&&<article className="card">{t('Offers between buyers and sellers will appear here.','खरीदारों और विक्रेताओं के प्रस्ताव यहाँ दिखेंगे।','కొనుగోలుదారులు, రైతుల ఆఫర్లు ఇక్కడ కనిపిస్తాయి.')}</article>}
-  {offers.data?.items.map(row=><article className="card" key={row.id}>
-   <div className="spread"><h3>{row.commodity}</h3><small>{row.state}</small></div>
-   <p>{row.seller} · {row.buyer}</p>
-   <p>{kg(row.terms.qty_kg)} × {money(row.terms.rate_paise_per_kg)} / kg · <strong>{money(row.terms.total_paise)}</strong></p>
-   <small>{t('Collect','माल उठाना','సేకరణ')} {date(row.terms.pickup)} · {t('Terms','शर्तें','నిబంధనలు')} {row.terms.terms_version}</small>
-   <p>{t('Buyer','खरीदार','కొనుగోలుదారు')} · {row.buyer_approved?t('approved','स्वीकृत','ఆమోదించారు'):t('not approved','स्वीकृति नहीं','ఆమోదం లేదు')} · {t('Seller','विक्रेता','రైతు')} · {row.seller_approved?t('approved','स्वीकृत','ఆమోదించారు'):t('not approved','स्वीकृति नहीं','ఆమోదం లేదు')}</p>
+  {offers.data?.items.map(row=><article className={'card offer-card'+(row.can_approve?' decision':'')} key={row.id} data-testid="offer-card">
+   <div className="card-head"><div><p className="eyebrow">{row.seller} → {row.buyer}</p><h3>{row.commodity}</h3></div>
+    <div className="row tight"><Badge testid="offer-terms-version">{t('Terms','शर्तें','నిబంధనలు')} v{row.terms.terms_version}</Badge><Badge tone={row.state==='OPEN'?'brand':row.state==='AGREED'?'deep':'neutral'} testid="offer-state">{row.state}</Badge></div></div>
+   <TermLine d={row.terms} testid="offer-terms"/>
+   <small>{t('Collect','माल उठाना','సేకరణ')} {date(row.terms.pickup)}{row.terms.expires_at&&<> · {t('Expires','समाप्ति','గడువు')} {date(row.terms.expires_at)}</>}</small>
+   <ul className="approvals" aria-label={t('Approvals for this version','इस संस्करण की स्वीकृतियाँ','ఈ సంస్కరణ ఆమోదాలు')}>
+    {([[t('Buyer','खरीदार','కొనుగోలుదారు'),row.buyer_approved],[t('Seller','विक्रेता','రైతు'),row.seller_approved]] as const).map(([who,ok])=>
+     <li key={who} className={ok?'ok':''} data-testid="offer-approval">{ok?<CircleCheck size={16} aria-hidden="true"/>:<Clock3 size={16} aria-hidden="true"/>}{who} · {ok?t('approved','स्वीकृत','ఆమోదించారు'):t('not approved','स्वीकृति नहीं','ఆమోదం లేదు')}</li>)}
+   </ul>
    <div className="row">
     <button onClick={()=>speak({kind:'OFFER',id:row.id,version:row.version,label:row.commodity})}>{t('Ask Wishu','Wishu से पूछें','Wishu ను అడగండి')}</button>
     {row.can_approve&&<button className="primary" onClick={()=>prepare(row,'approval')}>{t('Review terms','शर्तें जाँचें','నిబంధనలు చూడండి')}</button>}

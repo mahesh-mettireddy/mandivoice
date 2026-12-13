@@ -1,6 +1,9 @@
+import {History,CircleCheck,Clock3} from 'lucide-react'
 import {Amounts} from './Earnings'
 import {useT} from '../i18n'
-import {Fields,type Data,type Review} from './Review'
+import {Fields,actionLabel,fieldLabel,isShown,type Data,type Review} from './Review'
+import {Allocation,Badge,Figures,PriceRange,Private,termFigures} from '../components/commerce'
+import {date,kg,money} from '../components/ui'
 
 export type Selection={kind:'LISTING'|'OFFER';id:string;version:number;label:string}
 export type TaskRef={kind:'PRODUCE_DRAFT'|'GOAL'|'QUOTE_BATCH';id:string;revision:number}
@@ -14,6 +17,94 @@ export function visible(data:Data):Data{
     :value&&typeof value==='object'?visible(value):value]))
 }
 
+function MarketCard({data}:{data:Data}){
+ const t=useT(),rows:Data[]=data.prices??[]
+ const head=rows.slice(0,3),rest=rows.slice(3),first=rows[0]
+ return <article className="card wishu-result rise" aria-label={t('Market prices','मंडी भाव','మార్కెట్ ధరలు')} data-testid="market-card">
+  <div className="card-head">
+   <div><p className="eyebrow">{t('Market reference','मंडी संदर्भ','మార్కెట్ సూచన')}</p><h3>{data.commodity}</h3>
+    <small>{[data.district,data.state].filter(Boolean).join(', ')}</small></div>
+   <Badge tone="attention" testid="market-historical-badge"><History size={14} aria-hidden="true"/>{data.kind==='HISTORICAL'?t('Historical','ऐतिहासिक','చారిత్రక'):data.kind}</Badge>
+  </div>
+  <p className="source-line" data-testid="market-source-date">{t('Reported','दर्ज','నమోదు')} {date(data.observed_on)}{data.age_days!=null&&<> · {data.age_days} {t('days old','दिन पुराना','రోజుల క్రితం')}</>} · {t('Not a live price or an offer','यह लाइव भाव या प्रस्ताव नहीं है','ఇది ప్రత్యక్ష ధర లేదా ఆఫర్ కాదు')}</p>
+  {data.median_paise_per_kg!=null&&<Figures items={[{label:t('Median','माध्यिका','మధ్యస్థ'),value:money(data.median_paise_per_kg)+'/kg',strong:true}]}/>}
+  {rows.length===0&&<p>{t('No observations for this place.','इस जगह के लिए कोई भाव नहीं।','ఈ ప్రాంతానికి ధరలు లేవు.')}</p>}
+  <ul className="price-rows">{head.map((r,i)=><li key={i}><div className="spread"><strong>{r.market}</strong><small>{r.variety}{r.grade&&r.grade!==r.variety?' · '+r.grade:''}</small></div><PriceRange row={r}/></li>)}</ul>
+  {rest.length>0&&<details className="more"><summary>{t('More markets','और मंडियाँ','మరిన్ని మార్కెట్లు')} ({rest.length})</summary>
+   <ul className="price-rows">{rest.map((r,i)=><li key={i}><div className="spread"><strong>{r.market}</strong><small>{r.variety}</small></div><PriceRange row={r}/></li>)}</ul></details>}
+  {first&&<details className="more"><summary>{t('Source details','स्रोत विवरण','మూల వివరాలు')}</summary>
+   <dl className="facts">
+    <div><dt>{t('Source','स्रोत','మూలం')}</dt><dd>{first.source}</dd></div>
+    <div><dt>{t('Original unit','मूल इकाई','అసలు యూనిట్')}</dt><dd>{first.original_unit} · {first.raw_min} / {first.raw_modal} / {first.raw_max}</dd></div>
+    <div><dt>{t('Retrieved','प्राप्त','పొందినది')}</dt><dd>{date(first.retrieved_at)}</dd></div>
+    {data.sample_count!=null&&<div><dt>{t('Observations','अवलोकन','పరిశీలనలు')}</dt><dd>{data.sample_count}</dd></div>}
+    <div><dt>{t('Scope','दायरा','పరిధి')}</dt><dd>{data.geographic_scope}</dd></div>
+   </dl></details>}
+ </article>
+}
+
+function DraftCard({data,busy,edit}:{data:Data;busy:boolean;edit:()=>void}){
+ const t=useT(),f:Data=data.fields??{},draft=data.state==='DRAFT'
+ const names:Record<string,string>={can_split:t('Splitting','बँटवारा','విభజన'),variety_id:t('Variety','किस्म','రకం'),locality_id:t('Location','स्थान','ప్రాంతం'),collection:t('Collection','संग्रह स्थान','సేకరణ'),declared_grade:t('Grade','ग्रेड','గ్రేడ్'),available_until:t('Available until','कब तक उपलब्ध','ఎప్పటి వరకు'),ready_on:t('Ready date','तैयार तिथि','సిద్ధ తేదీ')}
+ const missing=Object.entries(f).filter(([k,v])=>v==null&&(isShown(k)||k in names)).map(([k])=>names[k]??fieldLabel(t,k))
+ return <article className="card wishu-result rise" aria-label={t('Produce draft','उपज का मसौदा','పంట ముసాయిదా')} data-testid="produce-draft-card">
+  <div className="card-head"><div><p className="eyebrow">{t('Your produce','आपकी उपज','మీ పంట')}</p><h3>{data.commodity}</h3></div>
+   {draft?<Badge testid="draft-state-badge"><Private>{t('Private draft · not published','निजी मसौदा · प्रकाशित नहीं','ప్రైవేట్ ముసాయిదా · ప్రచురించలేదు')}</Private></Badge>
+    :<Badge tone="brand" testid="draft-state-badge">{data.state}</Badge>}</div>
+  <Figures items={[
+   ...(f.qty_kg!=null?[{label:t('Quantity','मात्रा','పరిమాణం'),value:kg(f.qty_kg)}]:[]),
+   ...(f.ask_rate_paise_per_kg!=null?[{label:t('Asking price','माँगा गया दाम','అడిగే ధర'),value:money(f.ask_rate_paise_per_kg)+'/kg',strong:true}]:[]),
+   ...(f.ready_on?[{label:t('Ready','तैयार','సిద్ధం'),value:date(f.ready_on)}]:[]),
+   ...(f.available_until?[{label:t('Available until','कब तक उपलब्ध','ఎప్పటి వరకు'),value:date(f.available_until)}]:[]),
+  ]}/>
+  {missing.length>0&&<p className="notice" data-testid="draft-missing"><Clock3 size={18} aria-hidden="true"/>{t('Still needed','अभी चाहिए','ఇంకా కావాలి')}: {missing.join(', ')}</p>}
+  <button disabled={busy} onClick={edit} data-testid="draft-continue-button">{t('Continue with Wishu','Wishu के साथ जारी रखें','Wishu తో కొనసాగించండి')}</button>
+ </article>
+}
+
+function GoalCard({data,busy,edit}:{data:Data;busy:boolean;edit:()=>void}){
+ const t=useT(),p:Data=data.progress??{}
+ return <article className="card wishu-result rise" aria-label={t('Purchase goal','खरीद लक्ष्य','కొనుగోలు లక్ష్యం')} data-testid="goal-card">
+  <div className="card-head"><div><p className="eyebrow">{t('Purchase goal','खरीद लक्ष्य','కొనుగోలు లక్ష్యం')}</p><h3>{data.commodity} · {kg(data.qty_kg)}</h3></div>
+   <Badge tone={data.status==='DRAFT'?'neutral':'brand'}>{data.status}</Badge></div>
+  {data.budget_paise!=null&&<Figures items={[
+   {label:t('Budget cap','बजट सीमा','బడ్జెట్ పరిమితి'),value:money(data.budget_paise)},
+   ...(p.remaining_budget_paise!=null?[{label:t('Remaining budget','बचा बजट','మిగిలిన బడ్జెట్'),value:money(p.remaining_budget_paise),strong:true}]:[]),
+  ]}/>}
+  <Private>{t('Budget is visible only to you','बजट सिर्फ़ आपको दिखता है','బడ్జెట్ మీకు మాత్రమే కనిపిస్తుంది')}</Private>
+  <Allocation of={data.qty_kg} label={t('Goal progress','लक्ष्य प्रगति','లక్ష్య పురోగతి')} parts={[
+   {value:p.committed_qty_kg??0,tone:'seg-0',label:t('Agreed','सहमत','ఒప్పందం')},
+   {value:p.pending_qty_kg??0,tone:'seg-pending',label:t('Pending','लंबित','పెండింగ్')},
+   {value:p.remaining_qty_kg??0,tone:'seg-empty',label:t('Remaining','बाकी','మిగిలినది')}]}/>
+  <button disabled={busy} onClick={edit}>{t('Continue with Wishu','Wishu के साथ जारी रखें','Wishu తో కొనసాగించండి')}</button>
+ </article>
+}
+
+function PlanCard({data,busy,select}:{data:Data;busy:boolean;select?:(row:Selection)=>void}){
+ const t=useT(),lots:Data[]=data.selected??[]
+ const tones=['seg-0','seg-1','seg-2','seg-3']
+ return <article className="card wishu-result rise" aria-label={t('Purchase plan','खरीद योजना','కొనుగోలు ప్రణాళిక')} data-testid="plan-card">
+  <div className="card-head"><div><p className="eyebrow">{data.preview?t('Recovery preview','पुनर्योजना पूर्वावलोकन','పునఃప్రణాళిక ముందుచూపు'):t('Purchase plan','खरीद योजना','కొనుగోలు ప్రణాళిక')}</p>
+   <h3>{lots.length} {t('suppliers','आपूर्तिकर्ता','సరఫరాదారులు')}</h3></div>
+   <Badge tone="attention">{t('Advisory · nothing reserved','सलाह · कुछ आरक्षित नहीं','సలహా · ఏదీ రిజర్వ్ కాలేదు')}</Badge></div>
+  <Figures items={[
+   {label:t('Eligible allocation','योग्य आवंटन','అర్హ కేటాయింపు'),value:kg(data.qty_kg)},
+   {label:t('Goods cost','माल लागत','సరుకు ఖర్చు'),value:money(data.total_paise),strong:true,testid:'plan-total'},
+   ...(data.shortage_kg?[{label:t('Short','कमी','కొరత'),value:kg(data.shortage_kg)}]:[]),
+   ...(data.unused_budget_paise!=null?[{label:t('Unused budget (private)','बचा बजट (निजी)','మిగిలిన బడ్జెట్ (ప్రైవేట్)'),value:money(data.unused_budget_paise)}]:[]),
+  ]}/>
+  <Allocation label={t('Allocation','आवंटन','కేటాయింపు')} parts={[
+   ...lots.map((l,i)=>({value:l.qty_kg??0,tone:tones[i%4],label:l.seller_name??'—'})),
+   ...(data.shortage_kg?[{value:data.shortage_kg,tone:'seg-short',label:t('Short','कमी','కొరత')}]:[])]}/>
+  <div>{lots.map((l,i)=><div className="supplier" key={l.listing_id??i}>
+   <i className={'swatch '+tones[i%4]} aria-hidden="true"/>
+   <div><strong>{l.seller_name}</strong><small>{kg(l.qty_kg)} × {money(l.rate_paise_per_kg)} / kg</small></div>
+   <div className="stack compact end"><strong>{money(l.total_paise)}</strong>
+    {select&&l.listing_id&&l.version&&<button disabled={busy} onClick={()=>select({kind:'LISTING',id:l.listing_id,version:l.version,label:l.seller_name})}>{t('Select lot','लॉट चुनें','లాట్ ఎంచుకోండి')}</button>}</div>
+  </div>)}</div>
+ </article>
+}
+
 export function WishuCard({card,busy,review,select,edit}:Props){
  const t=useT()
  const labels={
@@ -24,15 +115,30 @@ export function WishuCard({card,busy,review,select,edit}:Props){
   OFFER:t('Offer','प्रस्ताव','ఆఫర్'),RECEIPT:t('Receipt','रसीद','రసీదు'),PROFILE:t('Profile','प्रोफ़ाइल','ప్రొఫైల్'),
   ACTIVITY:t('Activity','गतिविधि','కార్యకలాపం'),HISTORY:t('Orders','ऑर्डर','ఆర్డర్లు'),COMPARISON:t('Comparison','तुलना','పోలిక')
  }
- const data:Data=card.kind==='REVIEW'?card.data.canonical_display:card.data
- if(card.kind==='COMPARISON')return <Amounts data={data}/>
+ if(card.kind==='COMPARISON')return <Amounts data={card.data}/>
+ if(card.kind==='MARKET'&&Array.isArray(card.data.prices))return <MarketCard data={card.data}/>
+ if(card.kind==='PRODUCE_DRAFT'&&card.data.fields)return <DraftCard data={card.data} busy={busy} edit={edit}/>
+ if(card.kind==='GOAL'&&card.data.progress)return <GoalCard data={card.data} busy={busy} edit={edit}/>
+ if(card.kind==='PLAN'&&card.data.inventory_kind==='LISTING'&&Array.isArray(card.data.selected))return <PlanCard data={card.data} busy={busy} select={select}/>
+ if(card.kind==='REVIEW'){
+  const d=card.data.canonical_display
+  return <article className="card wishu-result review-card rise" aria-label={labels.REVIEW} data-testid="wishu-review-card">
+   <div className="card-head"><div><p className="eyebrow">{t('Your decision is needed','आपका निर्णय चाहिए','మీ నిర్ణయం కావాలి')}</p><h3>{actionLabel(t,card.data.action)}</h3></div>
+    <Badge tone="attention"><Clock3 size={14} aria-hidden="true"/>{date(card.data.expires_at)}</Badge></div>
+   <Figures items={termFigures(t,d)}/>
+   <p className="small">{t('Nothing happens until you review the exact terms and decide.','जब तक आप सटीक शर्तें जाँचकर निर्णय नहीं लेते, कुछ नहीं होगा।','మీరు ఖచ్చితమైన నిబంధనలు చూసి నిర్ణయించే వరకు ఏమీ జరగదు.')}</p>
+   {review&&<button disabled={busy} className="primary" onClick={review} data-testid="wishu-review-open-button">{t('Review details','विवरण जाँचें','వివరాలు పరిశీలించండి')}</button>}
+  </article>
+ }
+ const data:Data=card.data
  const {items,prices,fields,selected,...summary}=data
  const plan=card.kind==='PLAN'&&data.inventory_kind==='LISTING'&&!data.preview
  if(!plan&&selected)summary.selected=selected
  const rows:Data[]=items??prices??[]
  const task=['PRODUCE_DRAFT','GOAL','QUOTE_BATCH'].includes(card.kind)
- return <article className="card stack wishu-result" aria-label={labels[card.kind]}>
-  <h3>{labels[card.kind]}</h3>
+ return <article className="card stack wishu-result rise" aria-label={labels[card.kind]} data-testid={'wishu-card-'+card.kind.toLowerCase()}>
+  <div className="card-head"><h3>{labels[card.kind]}</h3>{card.kind==='RECEIPT'&&<Badge tone="brand"><CircleCheck size={14} aria-hidden="true"/>{t('Recorded agreement','दर्ज समझौता','నమోదైన ఒప్పందం')}</Badge>}</div>
+  <Figures items={termFigures(t,summary)}/>
   <Fields data={visible({...summary,...fields})}/>
   {plan&&selected?.map((lot:Data)=> <div className="stack" key={lot.listing_id}>
    <Fields data={visible(lot)}/>
@@ -40,7 +146,7 @@ export function WishuCard({card,busy,review,select,edit}:Props){
     {t('Select lot','लॉट चुनें','లాట్ ఎంచుకోండి')} · {lot.seller_name}
    </button>}
   </div>)}
-  {rows.map((row,i)=><div key={row.id??i} className="stack">
+  {rows.map((row,i)=><div key={row.id??i} className="stack row-block">
    <Fields data={visible(row)}/>
    {select&&['STOCK','SUPPLY','OFFER'].includes(card.kind)&&row.version&&row.id&&
      <button disabled={busy} onClick={()=>select({kind:card.kind==='OFFER'?'OFFER':'LISTING',id:row.id,version:row.version,label:row.commodity})}>

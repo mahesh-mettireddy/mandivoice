@@ -50,8 +50,15 @@ export function SignIn({lang,setLang,onSession,expired}:{lang:Language,setLang:(
  return <div className="public">
  <header className="spread"><Brand/><Languages lang={lang} set={setLang}/></header>
  <main className="entry">
- <section className="intro"><h1>{t('Your produce.','आपकी उपज।','మీ పంట.')}<br/>{t('Your price.','आपका दाम।','మీ ధర.')}<br/><em>{t('Your voice.','आपकी आवाज़।','మీ గొంతు.')}</em></h1>
+ <section className="intro" data-testid="landing-intro"><p className="eyebrow">{t('Farmer-first · Buyer-enabled · Voice-native','किसान पहले · खरीदार सक्षम · आवाज़ से','రైతు ముందు · కొనుగోలుదారుకు సాధనం · వాయిస్‌తో')}</p>
+ <h1>{t('Your produce.','आपकी उपज।','మీ పంట.')}<br/>{t('Your price.','आपका दाम।','మీ ధర.')}<br/><em>{t('Your voice.','आपकी आवाज़।','మీ గొంతు.')}</em></h1>
+ <p className="motto-tail">{t('Your agent. Your decision.','आपका सहायक। आपका फ़ैसला।','మీ సహాయకుడు. మీ నిర్ణయం.')}</p>
  <p>{t('Check mandi prices, find trading partners and review every offer in your language.','मंडी भाव देखें, व्यापारी खोजें और अपनी भाषा में हर प्रस्ताव जाँचें।','మండీ ధరలు చూడండి, వ్యాపారులను కనుగొనండి. మీ భాషలో ప్రతి ఆఫర్‌ను పరిశీలించండి.')}</p>
+ <ul className="roles">
+  <li><Sprout size={20} aria-hidden="true"/><span><strong>{t('Farmers','किसान','రైతులు')}</strong>{t('Historical mandi references, private drafts, publish when ready, approve every offer.','ऐतिहासिक मंडी भाव, निजी मसौदे, तैयार होने पर प्रकाशन, हर प्रस्ताव पर आपकी स्वीकृति।','చారిత్రక మండీ ధరలు, ప్రైవేట్ ముసాయిదాలు, సిద్ధమైనప్పుడు ప్రచురణ, ప్రతి ఆఫర్‌కు మీ ఆమోదం.')}</span></li>
+  <li><ShoppingBasket size={20} aria-hidden="true"/><span><strong>{t('Buyers','खरीदार','కొనుగోలుదారులు')}</strong>{t('Plan across several farmers within a private budget and agree exact terms.','निजी बजट में कई किसानों से योजना बनाएँ और सटीक शर्तें तय करें।','ప్రైవేట్ బడ్జెట్‌లో పలువురు రైతుల నుండి ప్రణాళిక, ఖచ్చితమైన నిబంధనలపై ఒప్పందం.')}</span></li>
+ </ul>
+ <p className="wishu-line"><span className="wishu-mark" aria-hidden="true">W</span><span>{t('Wishu understands. MandiVoice mediates. Software validates. Humans decide.','Wishu समझता है। MandiVoice जोड़ता है। सॉफ़्टवेयर जाँचता है। फ़ैसला इंसान का।','Wishu అర్థం చేసుకుంటుంది. MandiVoice అనుసంధానిస్తుంది. సాఫ్ట్‌వేర్ ధృవీకరిస్తుంది. నిర్ణయం మనిషిదే.')}</span></p>
  <img src="/fields.svg" alt=""/></section>
  <section className="card auth stack">
  {!admin&&<div className="segments">{[false,true].map(r=><button key={String(r)} type="button" aria-pressed={register===r} disabled={task.busy} onClick={()=>{setRegister(r);setShow(false);task.clear();setArea(null)}}>{r?t('Register','खाता खोलें','నమోదు'):t('Sign in','साइन इन','సైన్ ఇన్')}</button>)}</div>}

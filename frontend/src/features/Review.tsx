@@ -4,6 +4,7 @@ import {useRef,useState} from 'react'
 import {Failure,key,request,useAction,useQuery} from '../api'
 import {date,Dialog,ErrorBox,kg,Loading,money} from '../components/ui'
 import {RecordedReview} from './RecordedReview'
+import {Badge} from '../components/commerce'
 
 export type Data = Record<string, any>
 export type Review = {id:string;action:string;canonical_display:Data;hash:string;expires_at:string;state:string;consequences:string}
@@ -17,6 +18,9 @@ function label(t:Translate,key:string){
  const name=(words.aliases as Record<string,string>)[key]??key
  return localized(t,words.fields,name)
 }
+export function isShown(key:string){return shown(key)}
+export function fieldLabel(t:Translate,key:string){return label(t,key)}
+export function actionLabel(t:Translate,action:string){const v=localized(t,words.actions,action);return v.charAt(0).toUpperCase()+v.slice(1)}
 function shown(key:string){
  return key!=='id'&&!key.endsWith('_id')&&!key.endsWith('_hash')&&!key.endsWith('_ids')
 }
@@ -29,6 +33,14 @@ function rendered(t:Translate,key:string,value:unknown):string {
  if(typeof value==='string'&&/^\d{4}-\d\d-\d\d/.test(value))return date(value)
  if(typeof value==='string'&&['pickup_mode','mode','pickup_origin','locality_origin'].includes(key)&&Object.hasOwn(words.values,value))return localized(t,words.values,value)
  return String(value)
+}
+export function Changes({current}:{current:Data}){
+ const t=useT(),prev:Data|undefined=current.previous_terms
+ if(!prev||typeof prev!=='object')return null
+ const keys=Object.keys(prev).filter(k=>shown(k)&&k!=='terms_version'&&k!=='expires_at'&&JSON.stringify(prev[k])!==JSON.stringify(current[k]))
+ if(!keys.length)return null
+ return <div className="changes" data-testid="review-changes"><strong>{t('What changed','क्या बदला','ఏమి మారింది')}</strong>
+  <ul>{keys.map(k=><li key={k}><span>{label(t,k)}</span><s>{rendered(t,k,prev[k])}</s><b>{rendered(t,k,current[k])}</b></li>)}</ul></div>
 }
 export function Fields({data}:{data:Data}){
  const t=useT()
@@ -88,7 +100,11 @@ export function ReviewDialog({initial,close,done}:{initial:Review;close:()=>void
  return <Dialog title={localized(t,words.actions,initial.action)} close={close} locked={task.busy||voiceLocked}>
   {query.loading&&<Loading/>}
   <ErrorBox error={query.error} retry={query.refresh}/>
-  {view&&<><p className="notice">{expired?t('Review expired','जाँच का समय समाप्त','సమీక్ష గడువు ముగిసింది'):localized(t,{
+  {view&&<><div className="review-head"><Badge tone="deep" testid="review-action-kind">{actionLabel(t,view.action)}</Badge>
+   <p className="small">{t('Only your explicit decision below is recorded. Closing this window, a timeout or unclear speech never counts as approval.','केवल नीचे दिया आपका स्पष्ट निर्णय दर्ज होता है। विंडो बंद करना, समय समाप्ति या अस्पष्ट आवाज़ कभी स्वीकृति नहीं मानी जाती।','కింద మీరు స్పష్టంగా తీసుకునే నిర్ణయమే నమోదవుతుంది. విండో మూసివేయడం, గడువు ముగియడం లేదా అస్పష్టమైన మాట ఆమోదంగా పరిగణించబడవు.')}</p></div>
+   
+   <Changes current={view.canonical_display}/>
+   <p className="notice" data-testid="review-state">{expired?t('Review expired','जाँच का समय समाप्त','సమీక్ష గడువు ముగిసింది'):localized(t,{
     PENDING:['Pending','लंबित','పెండింగ్'],REJECTED:['Rejected','अस्वीकृत','తిరస్కరించారు'],STALE:['Changed','बदला हुआ','మారింది'],EXECUTED:['Completed','पूरा हुआ','పూర్తయింది']
    },view.state)} · {date(view.expires_at)}</p><Fields data={view.canonical_display}/>
    <p className="notice">{localized(t,words.effects,view.action)}</p></>}
@@ -97,7 +113,7 @@ export function ReviewDialog({initial,close,done}:{initial:Review;close:()=>void
   {pending&&<button disabled={task.busy} onClick={()=>void task.run(checkVoice)}>{t('Check recording status','रिकॉर्डिंग की स्थिति देखें','రికార్డింగ్ స్థితి చూడండి')}</button>}
   {uncertain&&<button disabled={task.busy} onClick={()=>void task.run(reconcile)}>{t('Check recorded outcome','दर्ज परिणाम देखें','నమోదైన ఫలితం చూడండి')}</button>}
   {view?.state==='PENDING'&&!expired&&!pending&&!uncertain&&<RecordedReview refresh={query.refresh} onBusy={setVoiceBusy} onLock={setVoiceLocked} key={view.id+view.hash} view={view} done={done} manualBusy={task.busy}/>}
-  {view?.state==='PENDING'&&!expired&&<div className="row"><button className="primary" disabled={task.busy||voiceBusy||pending||attempt.current?.decision==='REJECT'} onClick={()=>decide('APPROVE')}>{partial?t('Allow independent offer','स्वतंत्र प्रस्ताव की अनुमति दें','వేరే ఆఫర్‌కు అనుమతించు'):t('Approve reviewed terms','जाँची गई शर्तें स्वीकार करें','పరిశీలించిన షరతులు ఆమోదించండి')}</button>
-   <button disabled={task.busy||voiceBusy||pending||attempt.current?.decision==='APPROVE'} onClick={()=>decide('REJECT')}>{partial?t('Decline — keep plan','अस्वीकार करें, योजना रखें','తిరస్కరించి ప్రణాళిక ఉంచండి'):t('Reject','अस्वीकार करें','తిరస్కరించు')}</button></div>}
+  {view?.state==='PENDING'&&!expired&&<div className="row review-actions"><button data-testid="review-approve-button" className="primary" disabled={task.busy||voiceBusy||pending||attempt.current?.decision==='REJECT'} onClick={()=>decide('APPROVE')}>{partial?t('Allow independent offer','स्वतंत्र प्रस्ताव की अनुमति दें','వేరే ఆఫర్‌కు అనుమతించు'):t('Approve reviewed terms','जाँची गई शर्तें स्वीकार करें','పరిశీలించిన షరతులు ఆమోదించండి')}</button>
+   <button data-testid="review-reject-button" disabled={task.busy||voiceBusy||pending||attempt.current?.decision==='APPROVE'} onClick={()=>decide('REJECT')}>{partial?t('Decline — keep plan','अस्वीकार करें, योजना रखें','తిరస్కరించి ప్రణాళిక ఉంచండి'):t('Reject','अस्वीकार करें','తిరస్కరించు')}</button></div>}
  </Dialog>
 }
