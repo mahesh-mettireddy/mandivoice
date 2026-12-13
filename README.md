@@ -242,7 +242,7 @@ Taken from the implementation ledger ([`docs/implementation/STATUS.md`](docs/imp
 - **Latest clean acceptance run** (clone `5405323`, PG16.16/007): 50 application/manual obligations PASS, 18 NOT_RUN, 1 FAIL. The failure was OPS_01, caused by Docker VFS exhausting the disk, and it later passed in isolation on the same SHA. Toolkit: 66 checks, 35/35 mutants.
 - **Still NOT_RUN:** live Google voice and AI capability, live Agmarknet refresh, native-speaker review in Hindi and Telugu, the two-role Chromium responsive suite on the release target, the owner's chosen-target deployment, and independent release reviews.
 - **Defect register:** 20 clusters (A01–A20). BLOCKED: A01 runtime packaging and provider configuration, A02 browser audio playback, A06 live market data, A13 recorded multilingual authorization. CONFIRMED: A05, A08, A09. PARTIAL: the remaining 13.
-- **Independent check** (Emergent, 2026-12-13): see [`docs/reviews/EMERGENT_COMPATIBILITY.md`](docs/reviews/EMERGENT_COMPATIBILITY.md) and [`docs/reviews/EMERGENT_BROWSER_QA.md`](docs/reviews/EMERGENT_BROWSER_QA.md). These do not re-score the acceptance obligations above.
+- **Independent check** (Emergent, 2026-12-13): see [`docs/reviews/EMERGENT_COMPATIBILITY.md`](docs/reviews/EMERGENT_COMPATIBILITY.md) and [`docs/reviews/EMERGENT_BROWSER_QA.md`](docs/reviews/EMERGENT_BROWSER_QA.md); judge walkthrough: [`docs/reviews/JUDGE_DEMO.md`](docs/reviews/JUDGE_DEMO.md). These do not re-score the acceptance obligations above.
 
 No performance or latency figures are claimed for V1. None have been measured on this build.
 

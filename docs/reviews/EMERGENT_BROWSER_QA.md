@@ -9,7 +9,7 @@
 
 ## Demo accounts (disposable DB only)
 
-All accounts are throwaway records in the disposable database, with password `DemoPass-2026!` and locality declared as Salem HO, Salem, Tamil Nadu (PIN 636001).
+All accounts are throwaway records in the disposable database, with locality declared as Salem HO, Salem, Tamil Nadu (PIN 636001). Passwords are not published. An earlier revision of this file printed a shared demo password. That password was rotated on 2026-12-13 (each account now has its own random password, stored with argon2id), and every session issued before the rotation was revoked. The old value no longer signs in (`INVALID_CREDENTIALS`). Credentials for judges are handed over privately, outside the repository.
 
 | Username | Role | Purpose |
 |---|---|---|
@@ -100,6 +100,37 @@ Screenshots (real, from this run): [publish review](../img/v1/qa/farmerA_review.
 - The preview edge injects Cloudflare's analytics beacon and an inline script. The app's `script-src 'self'` correctly blocks both, and the resulting console violations come from the platform.
 - The `SameSite=None; Partitioned` cookie rewrite (section 2).
 
-## 5. Remaining blockers (unchanged by this review)
+## 5. Off-script black-box checks (2026-12-13, round 2)
+
+These ran against the HTTPS preview, partly through the API (same cookies, CSRF and Origin as the browser) and partly through the UI. Extra throwaway accounts: `qa_farmer_devi`, `qa_buyer_xavier`, `qa_buyer_yamuna`. The script is kept outside the repo.
+
+| Check | Steps | Result |
+|---|---|---|
+| Insufficient stock at offer time | 150 kg offer on a 100 kg lot. 1 kg offer on a sold-out lot | Refused (`409`), nothing created. **The message is wrong, see F5** |
+| Insufficient stock under a race | Two buyers each offer the full 100 kg and both approve, then the seller approves both offers in parallel | **1 `COMMITTED`, 1 `409 STALE`.** Lot 100 → 0 kg `SOLD_OUT` (version 2). A third party trying to review the loser's offer gets `404` |
+| Budget constraint | Goal 100 kg, cap ₹1,000, lot at ₹30/kg | Plan allocates 33 kg = ₹990 (budget gap 67 kg). 34 kg (₹1,020) and 100 kg are refused for both consent and offer. 33 kg passes. Through the UI, the 33 kg offer reaches the send review |
+| Buyer-cap privacy | Seller views the goal-linked 33 kg offer: list, thread and approval-review card | No `budget`, cap value, goal id, consent, shortfall or unused budget in any seller payload. The buyer-only "Shortfall If Other Lots Fail" line appears only on the buyer's cards |
+| Duplicate submission | 5 parallel APPROVE decisions with distinct `Idempotency-Key`s, plus one replay of the first key | 1 decision recorded (`replayed:false`) and 5 replays. Exactly one approval is stored |
+| Deficit recovery | After 400 kg committed, View plan re-allocates the remaining 100 kg | Offer to Arun 100 kg × ₹30. Seller approves, then the buyer approves (fresh reviews of v1) → `COMMITTED`. Goal reaches 500 kg · ₹14,000. Buyer and seller receipts are field-for-field identical |
+
+DB cross-check after all runs: 3 agreements (₹11,000, ₹3,000, ₹2,500). For every lot, initial − remaining equals the agreed quantity (Bala 400, Arun 100, Devi 100).
+
+### F5: Over-stock and over-budget refusals show "This record changed" (Medium, UX)
+
+**Reproduce (buyer):**
+- Find produce → Prepare independent offer on a 200 kg lot → quantity 250 → Review offer.
+- Or My Plan → View plan → Prepare offer → quantity 34 against a ₹1,000 cap at ₹30/kg → Review purchase.
+
+**Actual:** API `409 {"code":"STALE"}`, and the UI shows "This record changed. Refresh and review the latest details." Refreshing changes nothing, and the user is never told the available stock or the budget limit ([over-budget](../img/v1/qa/overcap_stale_message.jpg), [over-stock](../img/v1/qa/overstock_stale_message.jpg)).
+
+**Expected:** a specific, localized reason, e.g. `INSUFFICIENT_STOCK` ("Only 200 kg available") and `BUDGET_EXCEEDED` ("This exceeds your remaining budget of ₹1,000"). The quantity input `max` is 1,000,000. It could use the lot's remaining stock as its limit.
+
+**Safety is unaffected:** nothing is created in either case.
+
+### F6: A losing offer stays `OPEN` on a sold-out lot (Low)
+
+After the race above, Xavier's 100 kg offer on the now `SOLD_OUT` lot still lists as `OPEN`, and any attempt to act on it returns `409 STALE`. Suggest moving it to a terminal state (e.g. `UNAVAILABLE`) when the lot sells out, or labelling it as such.
+
+## 6. Remaining blockers (unchanged by this review)
 
 Live Agmarknet refresh (A06: secret access works, provider network connectivity fails, per owner evidence) · integrated in-app Google voice not verified (A01/A02/A13) · Vertex AI interpretation not verified · native-speaker hi/te review · the acceptance obligations still marked NOT_RUN in `docs/implementation/STATUS.md`.
