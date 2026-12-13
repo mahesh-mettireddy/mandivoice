@@ -261,3 +261,7 @@ Parent 9467938. A17/18 F09–16 partial. Added cursor controls, localized offer 
 ## Bind two-party Chromium plan and receipt observations to U02 and U03
 
 Parent 8d2efb2. A20. Node Playwright journey passed and independent plan and receipt contracts accepted actual 36387 paise advisory total and 19 kg stock delta. Use MANDIVOICE_BROWSER_DISPOSABLE_URL with a separately seeded localhost app on the same revision to isolate the 60 registration throttle. Self-review verified no authentication data exported in recorded observations. Remaining browser cases require distinct checks. No inferred full acceptance.
+
+## Reconcile browser evidence register and remove unused import
+
+Parent 656a738. Scoped Ruff passed after removing a stale import. Browser tests use Node Playwright, not the unavailable Python package. Remaining gates remain open.
