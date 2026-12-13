@@ -1,5 +1,9 @@
 # V1 candidate · recovered implementation baseline
 
+## S8 · A09/A11 advisory authority
+
+Parent 267a767. R05/R36, C08 COMM-03/04. Two new assertions failed before the change because recovery and private quote outputs lacked explicit authority indicators. Return read_only for previews, whether a capped goal can be met by a budget change, and executable=false on private quotes. Checked direct HTTP and shared Wishu callers, non-approval paths and quote-vs-listing separation. Two targeted PostgreSQL tests passed after correction. Scoped mypy and Ruff F/E9 passed. Physical deficit and mutation controls next.
+
 ## S8 · A20 C11 identity and private data
 
 Parent b51e79d. D74/R08. Clean PG16.16/007 acceptance on that SHA passed COMP-01–20, schema, P01, P03 and OPS-02/03. 25/69 application/manual passed, 43 NOT_RUN, one failed. Toolkit 66 and 35/35 mutants passed. Compose registry lookup failed with the stripped child environment. A targeted retry with workspace network settings built the exact archive and passed migration order, health and service-specific mount checks. Preserve proxy and CA settings in Docker client only. Recovery MandiVoice-V1-R2-Bindings is restore-tested. New C11 probes passed individually against b51e79d. Synthetic PIN choice, immutable roles, login rotation, expiry, logout, cross-account denial, seven privacy channels, untrusted listing/quote strings, tool registry, strict DTOs and rate limits. Provider-disabled typed path only. Elephant/Goldfish review checked a disabled disposable admin, prior cookies, positive trace and owner controls. Adjusted OpenAPI double to actual /api/openapi.json after one control failed. All 36 integration controls then passed. Combined candidate run pending.

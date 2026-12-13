@@ -199,4 +199,4 @@ def plan(u: Uow, p: Principal, bid: UUID, expected_version: int | None = None) -
     result = allocate(b["qty_kg"], b["budget_paise"], b["allow_multiple"], lots)
     result["selected"] = [{**considered[leg["quote_id"]], **leg} for leg in result["selected"]]
     result["limitations"].append("PRIVATE_UNVERIFIED")
-    return {**result, "batch_id": bid, "version": b["version"], "inventory_kind": "QUOTE", "considered": list(considered.values())}
+    return {**result, "batch_id": bid, "version": b["version"], "inventory_kind": "QUOTE", "executable": False, "considered": list(considered.values())}

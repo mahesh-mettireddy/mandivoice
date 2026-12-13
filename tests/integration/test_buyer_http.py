@@ -108,6 +108,7 @@ def test_procurement_recovery_privacy_commit_and_demand(monkeypatch):
     change = {"supplier_ids": [seller_a, seller_c]}
     a = call(buyer, path + "/recovery-preview", {"expected_revision": 1, "patch": change})
     assert a["total_paise"] == 1290000
+    assert a["read_only"] is True and a["additional_budget_completes_goal"] is True
     assert call(buyer, path)["revision"] == 1
     change.update(expected_revision=1, budget_paise=1280000)
     call(buyer, path, change, edit=True)
@@ -193,6 +194,7 @@ def test_quote_private_and_non_executable(monkeypatch):
     call(buyer, path + "/confirm", {"row_ids": [row_id], "expected_version": 1})
     plan = call(buyer, path + "/plan", {})
     assert plan["total_paise"] == 111100 and plan["selected"][0]["quote_id"] == row_id
+    assert plan["executable"] is False and plan["inventory_kind"] == "QUOTE"
     assert "listing_id" not in plan["selected"][0]
     call(
         buyer,

@@ -450,4 +450,11 @@ def preview(u: Uow, p: Principal, gid: UUID, change: GoalPatch) -> Row:
     old = _goal(u, p, gid)
     f = _revise(u, old, change)
     hypothetical = {**old, **f.model_dump()}
-    return {**_calculate(u, _project(u, hypothetical)), "preview": True}
+    result = _calculate(u, _project(u, hypothetical))
+    # A higher cap cannot make missing stock or incompatible suppliers available.
+    return {
+        **result,
+        "preview": True,
+        "read_only": True,
+        "additional_budget_completes_goal": result["extra_budget_paise"] is not None,
+    }
