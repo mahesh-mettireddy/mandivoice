@@ -1,5 +1,7 @@
 import {test,expect,type Page} from '@playwright/test'
 import {randomUUID} from 'node:crypto'
+async function openWorkspace(p:Page){const b=p.getByRole('button',{name:'My Workspace'}),n=p.getByRole('navigation',{name:'Workspace'}).first();await expect(b.or(n).first()).toBeVisible();if(await b.isVisible())await b.click()}
+const wishu=(p:Page)=>p.getByRole('region',{name:'Wishu'}).or(p.getByRole('dialog',{name:'Wishu'}))
 
 async function buyer(page:Page,baseURL:string,role='BUYER'){
  const response=await page.request.post('/api/v1/auth/register',{headers:{Origin:new URL(baseURL).origin},
@@ -12,7 +14,7 @@ const day=(n:number)=>new Date(Date.now()+86400000*n).toISOString().slice(0,10)
 
 test('public demand needs separate reviewed decisions for publication and closure',async({page,baseURL})=>{
  await buyer(page,baseURL!)
- await page.getByRole('navigation',{name:'Workspace'}).getByRole('button',{name:'Public demand'}).click()
+ await openWorkspace(page);await page.getByRole('navigation',{name:'Workspace'}).getByRole('button',{name:'Public demand'}).click()
  const main=page.getByRole('main')
  await main.getByText('Prepare a public request').click()
  const form=main.locator('form')
@@ -39,7 +41,7 @@ test('public demand needs separate reviewed decisions for publication and closur
 
 test('private quote paste preserves unknowns, requires confirmation and invalidates after editing',async({page,baseURL})=>{
  await buyer(page,baseURL!)
- await page.getByRole('navigation',{name:'Workspace'}).getByRole('button',{name:'Private quotes'}).click()
+ await openWorkspace(page);await page.getByRole('navigation',{name:'Workspace'}).getByRole('button',{name:'Private quotes'}).click()
  const main=page.getByRole('main')
  const button=(name:string)=>main.getByRole('button',{name,exact:true})
  await button('Add quotes').click()
@@ -78,7 +80,7 @@ test('private quote paste preserves unknowns, requires confirmation and invalida
 
 test('seller earnings keep hypothetical estimates and unknown costs separate',async({page,baseURL})=>{
  await buyer(page,baseURL!,'SELLER')
- await page.getByRole('navigation',{name:'Workspace'}).getByRole('button',{name:'Earnings'}).click()
+ await openWorkspace(page);await page.getByRole('navigation',{name:'Workspace'}).getByRole('button',{name:'Earnings'}).click()
  const main=page.getByRole('main')
  await expect(main.getByText('0 kg · ₹0')).toHaveCount(2)
  await main.getByLabel('Quantity in kg').fill('10')

@@ -1,5 +1,7 @@
-import {expect,test} from '@playwright/test'
+import {expect,test,type Page} from '@playwright/test'
 import {randomUUID} from 'node:crypto'
+async function openWorkspace(p:Page){const b=p.getByRole('button',{name:'My Workspace'}),n=p.getByRole('navigation',{name:'Workspace'}).first();await expect(b.or(n).first()).toBeVisible();if(await b.isVisible())await b.click()}
+const wishu=(p:Page)=>p.getByRole('region',{name:'Wishu'}).or(p.getByRole('dialog',{name:'Wishu'}))
 
 // Fictional seller fixture uses the ordinary API, including review and explicit approval.
 test('buyer recovers the plan, exchanges terms and receives a bilateral receipt',async({page,browser,request,baseURL})=>{
@@ -35,7 +37,7 @@ test('buyer recovers the plan, exchanges terms and receives a bilateral receipt'
   const button=(name:string)=>page.getByRole('button',{name,exact:true})
   const field=(name:string)=>page.locator('[name="'+name+'"]')
   const nav=(name:string)=>page.getByRole('navigation').getByRole('button',{name,exact:true})
-  const dialog=page.getByRole('dialog')
+  const dialog=page.getByRole('dialog').last()
   const approve=dialog.getByRole('button',{name:'Approve reviewed terms'})
   await page.setViewportSize({width:1440,height:900})
   await page.goto('/')
@@ -51,7 +53,7 @@ test('buyer recovers the plan, exchanges terms and receives a bilateral receipt'
   await page.getByLabel('State',{exact:true}).fill('Synthetic')
   await page.locator('input[type=checkbox]').check()
   await button('Create account').click()
-  await nav('My Plan').click()
+  await openWorkspace(page);await nav('My Plan').click()
   await button('New goal').click()
   await page.getByLabel('Find a crop').fill('Tomato')
   await page.getByRole('combobox',{name:'Crop',exact:true}).selectOption({label:'Tomato'})
@@ -117,7 +119,7 @@ test('buyer recovers the plan, exchanges terms and receives a bilateral receipt'
   const action=page.getByTestId('action-outcome')
   await expect(action).toContainText('Current offer · OPEN')
   await expect(action).toContainText('Recorded action · SUBMITTED')
-  await nav('Offers').click()
+  await openWorkspace(page);await nav('Offers').click()
   await expect(page.getByText(/20 kg ×/)).toBeVisible()
   const offers=await (await request.get(api+'/offers')).json()
   expect(offers.items).toHaveLength(1)
@@ -133,7 +135,7 @@ test('buyer recovers the plan, exchanges terms and receives a bilateral receipt'
   const farmer=await browser.newPage({baseURL,storageState:await request.storageState()})
   try {
     await farmer.goto('/')
-    await farmer.getByRole('navigation',{name:'Workspace'}).getByRole('button',{name:'Offers',exact:true}).click()
+    await openWorkspace(farmer);await farmer.getByRole('navigation',{name:'Workspace'}).getByRole('button',{name:'Offers',exact:true}).click()
     await farmer.getByRole('button',{name:'Counteroffer',exact:true}).click()
     const farmerDialog=farmer.getByRole('dialog')
     await farmerDialog.getByLabel('Quantity in kg').fill('19')
@@ -183,7 +185,7 @@ test('buyer recovers the plan, exchanges terms and receives a bilateral receipt'
     expect(JSON.stringify(receipt)).not.toMatch(/budget|goal_id|supplier_ids/)
     await dialog.getByRole('button',{name:'Close',exact:true}).click()
     for(const participant of [page,farmer]){
-      await participant.getByRole('navigation',{name:'Workspace'}).getByRole('button',{name:'Orders',exact:true}).click()
+      await openWorkspace(participant);await participant.getByRole('navigation',{name:'Workspace'}).getByRole('button',{name:'Orders',exact:true}).click()
       await expect(participant.getByRole('heading',{name:'Orders',exact:true})).toBeVisible()
       await expect(participant.getByText(/19 kg ×.*176.70/)).toBeVisible()
       const orders=await (await participant.request.get(api+'/agreements')).json()
@@ -200,7 +202,7 @@ test('buyer recovers the plan, exchanges terms and receives a bilateral receipt'
       orders:orders.items.map((row:{id:string})=>({...row,state:row.id===committed.agreement_id?committed.state:null})),
       privateLeak:/budget|goal_id|supplier_ids/.test(JSON.stringify([receipt,orders]))
     }))})
-    await nav('My History').click()
+    await openWorkspace(page);await nav('My History').click()
     const history=page.getByRole('region',{name:'My History'})
     await history.getByRole('button',{name:'Agreements',exact:true}).click()
     await expect(history.getByText(/Tomato · 19 kg · ₹176.70/)).toBeVisible()

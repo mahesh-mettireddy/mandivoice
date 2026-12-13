@@ -1,5 +1,7 @@
-import {expect,test} from '@playwright/test'
+import {expect,test,type Page} from '@playwright/test'
 import {randomUUID} from 'node:crypto'
+async function openWorkspace(p:Page){const b=p.getByRole('button',{name:'My Workspace'}),n=p.getByRole('navigation',{name:'Workspace'}).first();await expect(b.or(n).first()).toBeVisible();if(await b.isVisible())await b.click()}
+const wishu=(p:Page)=>p.getByRole('region',{name:'Wishu'}).or(p.getByRole('dialog',{name:'Wishu'}))
 
 test('cancel a delayed permission grant and discard oversized capture before upload',async({page,baseURL})=>{
  const response=await page.request.post('/api/v1/auth/register',{
@@ -35,7 +37,7 @@ test('cancel a delayed permission grant and discard oversized capture before upl
   Object.defineProperty(window,'MediaRecorder',{value:SyntheticRecorder})
  })
  await page.goto('/')
- await page.getByRole('button',{name:'Speak to Wishu',exact:true}).click()
+ await openWorkspace(page);await page.getByRole('button',{name:'Speak to Wishu',exact:true}).click()
  const start=page.getByRole('button',{name:'Start recording'})
  await start.click()
  await page.getByRole('button',{name:'Cancel microphone request'}).click()
@@ -57,7 +59,7 @@ test('unconfigured Google voice leaves a working typed Wishu route', async ({pag
  })
  expect(register.status()).toBe(200)
  await page.goto('/')
- await page.getByRole('button',{name:'Speak to Wishu',exact:true}).click()
+ await openWorkspace(page);await page.getByRole('button',{name:'Speak to Wishu',exact:true}).click()
  const dialog=page.getByRole('dialog',{name:'Wishu'})
  await expect(dialog.getByTestId('voice-unavailable')).toBeVisible()
  await expect(dialog.getByRole('button',{name:'Start recording'})).toHaveCount(0)
@@ -72,7 +74,7 @@ test('unconfigured Google voice leaves a working typed Wishu route', async ({pag
  await expect(dialog.getByRole('status')).toContainText(result.text)
  await dialog.getByRole('button',{name:'Close',exact:true}).click()
  await expect(dialog).toHaveCount(0)
- await page.getByRole('navigation',{name:'Workspace'}).getByRole('button',{name:'Activity',exact:true}).click()
+ await openWorkspace(page);await page.getByRole('navigation',{name:'Workspace'}).getByRole('button',{name:'Activity',exact:true}).click()
  await page.getByRole('main').getByRole('button',{name:'My History',exact:true}).click()
  const history=page.getByRole('region',{name:'My History'})
  await history.getByRole('button',{name:'Conversations',exact:true}).click()
@@ -126,9 +128,9 @@ for(const scenario of ['readback','challenge','conflict','missing','terminal','d
   return r.fulfill({status:409,json:{code:'VOICE_DUPLICATE_AUDIO'}})
  })
  await page.goto('/')
- await page.getByRole('navigation').getByRole('button',{name:'Produce',exact:true}).click()
+ await openWorkspace(page);await page.getByRole('navigation').getByRole('button',{name:'Produce',exact:true}).click()
  await page.getByRole('button',{name:'Review publication'}).click()
- const dialog=page.getByRole('dialog')
+ const dialog=page.getByRole('dialog').last()
  const approve=dialog.getByRole('button',{name:'Approve reviewed terms'})
  if(scenario==='missing'||scenario==='terminal'){
   await page.route('**/proposals/*/decision',r=>r.fulfill({status:409,json:{code:'VOICE_CAPTURE_PENDING'}}))
