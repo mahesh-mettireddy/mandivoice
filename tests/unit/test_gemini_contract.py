@@ -231,3 +231,32 @@ def test_read_only_information_queries_allow_conversational_about_and_compare() 
     validate_interpretation(
         worth_req, worth_interp, grounded_mentions(worth_req.transcript, worth_interp)
     )
+
+
+def test_verified_fields_accepts_iso_date_for_prefixed_ready_and_needed_quotes() -> None:
+    from datetime import date, timedelta
+    from uuid import UUID
+    from intelligence.contracts import FieldPatch
+    from intelligence.tools import fields_for, verified_fields
+
+    today = date.today()
+    d1 = (today + timedelta(days=1)).isoformat()
+    d4 = (today + timedelta(days=4)).isoformat()
+    txt = f"ready {d1} available through {d4}"
+    tid = Target(kind="PRODUCE_DRAFT", id=UUID("00000000-0000-0000-0000-000000000001"))
+    interp = ModelInterpretation(
+        intent="PATCH_DRAFT",
+        target=tid,
+        requested_tool="seller_draft_patch",
+        ambiguity=None,
+        patches=[
+            FieldPatch(field="ready_on", op="SET", source_quote=f"ready {d1}", target=tid, proposed_value=d1),
+            FieldPatch(field="available_until", op="SET", source_quote=f"available through {d4}", target=tid, proposed_value=d4),
+        ],
+    )
+    req = ModelRequest(role="SELLER", allowed_tools=["seller_draft_patch"], locale="en", transcript=txt, target=tid)
+    validate_interpretation(req, interp, mentions(txt))
+    fields = fields_for(txt, True, {}, today)
+    resolved = verified_fields(interp, fields, True, [], {}, today)
+    assert resolved["ready_on"].isoformat() == d1
+    assert resolved["available_until"].date().isoformat() == d4

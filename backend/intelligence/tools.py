@@ -266,6 +266,13 @@ def verified_fields(model: ModelInterpretation, fields: Row, seller: bool, alias
         if isinstance(value,bool):
             if match[column] is not value:
                 raise Clarify("ambiguous")
+        elif column in {"ready_on", "needed_by"}:
+            if (
+                not isinstance(value, str)
+                or not value.strip()
+                or normalize(value).casefold() not in {quote, match[column].isoformat()}
+            ):
+                raise Clarify("ambiguous")
         elif not isinstance(value,str) or not value.strip() or normalize(value).casefold() != quote:
             raise Clarify("ambiguous")
         resolved[column] = match[column]
