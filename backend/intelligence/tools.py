@@ -113,6 +113,14 @@ def selected_offer(u:Uow,p:Principal,id:UUID,version:int|None,s:str,locale:Local
     offer=agreements.offer_state(u,p,id)
     if action!="READ" and version!=offer["version"]:
         raise Clarify("target")
+    if action != "READ":
+        aliases = reference.aliases(u)
+        named = crops(s, aliases)
+        # The authorized projection carries the canonical label, not the crop ID.
+        canonical = normalize(offer["commodity"]).casefold()
+        selected = {cid for label, cid in aliases if normalize(label).casefold() == canonical}
+        if named and (len(named) != 1 or selected != set(named)):
+            raise Clarify("target")
     if action=="COUNTER":
         parsed=checked_terms(s,u.now().astimezone(reference.INDIA).date(),model)
         terms=offer["terms"]
@@ -425,6 +433,8 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
             return review(locale,supply.change(u,p,ctx.id,extension,"RENEW_LISTING"))
         if len(matched)!=1:
             raise Clarify("commodity")
+        if matched[0] != supply.active_listing(u,p,ctx.id)["commodity_id"]:
+            raise Clarify("target")
         fields["commodity_id"]=matched[0]
         if model:
             fields=verified_fields(model,fields,True,aliases,profile,today)
@@ -492,10 +502,20 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
         if model and model_tool != "prepare_publish": raise Clarify("target")
         if not task or task.kind!="PRODUCE_DRAFT" or mentions(s) or re.search(r"\d",s):
             raise Clarify("target")
+        named = crops(s, reference.aliases(u))
+        if ctx or len(named) > 1:
+            raise Clarify("target")
+        if named:
+            draft = supply.get_draft(u,p,task.id)
+            if str(named[0]) != str(draft["fields"].get("commodity_id")):
+                raise Clarify("target")
         return review(locale,supply.publish(u,p,task.id,supply.Review(expected_revision=task.revision)))
     if seller and ctx and ctx.kind=="LISTING" and words(s,"close|बंद|మూసివేయి"):
         if model and model_tool != "prepare_close": raise Clarify("target")
         item=supply.active_listing(u,p,ctx.id)
+        named = crops(s, reference.aliases(u))
+        if named and named != [item["commodity_id"]]:
+            raise Clarify("target")
         if item["version"]!=ctx.version or mentions(s): raise Clarify("target")
         return review(locale,supply.change(u,p,ctx.id,supply.Review(expected_revision=item["version"])))
     if not seller and task and task.kind=="GOAL" and words(s,"clone|repeat|दोहराना|మళ్ళీ"):
@@ -533,7 +553,7 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
             raise Clarify("ambiguous")
         if model and model_tool != ("prepare_partial_consent" if consent else "prepare_offer"): raise Clarify("target")
         if not task or task.kind!="GOAL": raise Clarify("target")
-        if not supply.matches_selection(u,p,ctx.id,ctx.version): raise Clarify("target")
+        if len(ids)>1 or not supply.matches_selection(u,p,ctx.id,ctx.version,cid): raise Clarify("target")
         parsed=checked_terms(s,today,model)
         if set(parsed)!={"qty_kg","rate_paise_per_kg","pickup"}: raise Clarify("number")
         args={"listing_id":ctx.id,"expected_revision":task.revision,**parsed}
@@ -546,6 +566,18 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
         raise Clarify("help")
     if ctx or (model and model_tool not in {"seller_draft_patch","goal_patch","preview_recovery"}):
         raise Clarify("target")
+    if model is None:
+        # A missing commercial target must never fall through to the active draft.
+        if words(s, "counter|counteroffer|counter offer|withdraw|close|accept|consent|"
+                    "जवाबी|वापस|बंद|स्वीकार|सहमति|కౌంటర్|ఉపసంహరించు|మూసివేయి|సమ్మతి|ఆమోదించు"):
+            raise Clarify("target")
+        # Only buyer goals have a read-only preview. Keep bare field replies
+        # (for example, '24 rupees per kg') and explicit corrections available.
+        if seller and words(s, "what if|preview|अगर|ఒకవేళ"):
+            raise Clarify("ambiguous")
+        if words(s, "how much|how many|would it|would i|what would|what is|find|search|near me|"
+                    "look for|show me|who wants|कितना|कितने|खोजो|ढूँढो|ఎంత|ఎన్ని|వెతుకు"):
+            raise Clarify("help")
     create=words(s,"new|new draft|नया|కొత్త")
     if model and (model.intent=="CREATE_DRAFT") != (not task or create):
         raise Clarify("target")

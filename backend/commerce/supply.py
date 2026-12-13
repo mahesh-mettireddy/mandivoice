@@ -294,12 +294,15 @@ def publish(u: Uow, p: Principal, id: UUID, review: Review) -> Record:
     )
 
 
-def matches_selection(u: Uow, p: Principal, id: UUID, version: int | None) -> bool:
+def matches_selection(
+    u: Uow, p: Principal, id: UUID, version: int | None, commodity_id: UUID | None = None
+) -> bool:
     require(p.role == "BUYER", "FORBIDDEN", 403)
     return bool(u.one(
         """SELECT id FROM listings WHERE id=:id AND version=:version
+           AND (CAST(:crop AS uuid) IS NULL OR commodity_id=:crop)
            AND status='PUBLISHED' AND available_until>clock_timestamp() AND remaining_qty_kg>0""",
-        id=id, version=version,
+        id=id, version=version, crop=commodity_id,
     ))
 
 

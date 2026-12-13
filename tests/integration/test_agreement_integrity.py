@@ -510,3 +510,71 @@ def test_seller_counter_over_cap_has_no_private_outcome(t):
     with pytest.raises(Fault, match="BUDGET_EXCEEDED"):
         t.approve(t.b, oid, 2)
     assert t.stock() == 300
+
+
+@pytest.mark.parametrize("gemini", [False, True])
+@pytest.mark.parametrize("text,tool", [
+    ("accept the onion offer", "prepare_agreement_review"),
+    ("reject the onion offer", "prepare_reject"),
+    ("counter onion at ₹25/kg", "prepare_counter"),
+])
+def test_wishu_wrong_selected_commodity(t, monkeypatch, text, tool, gemini):
+    """Use real PostgreSQL records and the Gemini adapter with a synthetic transport."""
+    import asyncio
+    from time import monotonic
+    from unittest.mock import AsyncMock
+    from adapters.google_gemini import GoogleGemini
+    from intelligence.contracts import (REGISTRY, Clarify, FieldPatch, ModelInterpretation,
+                                        ModelRequest, Selection, Target, TurnRequest)
+    from intelligence.numbers import mentions, validate_interpretation
+    from intelligence.tools import execute
+    from market import reference
+
+    oid = t.decide(t.b, t.standalone())["offer_id"]
+    target = Target(kind="OFFER", id=oid)
+    model = None
+    if gemini:
+        req = ModelRequest(role="SELLER", locale="en", allowed_tools=sorted(REGISTRY["SELLER"]),
+                           transcript=text, target=target)
+        patches = [FieldPatch(field="rate_paise_per_kg", op="SET", source_quote="25",
+                              proposed_value=2500, target=target)] if tool=="prepare_counter" else []
+        answer = ModelInterpretation(intent="PREPARE_REVIEW", target=target, requested_tool=tool,
+                                     ambiguity=None, patches=patches)
+        transport = AsyncMock()
+        transport.post.return_value = {"candidates":[{"finishReason":"STOP","content":{
+            "parts":[{"text":answer.model_dump_json()}]}}]}
+        adapter = GoogleGemini("test-project", "global", "gemini-test-model", transport)
+        model = asyncio.run(adapter.interpret(req, monotonic()+2))
+        validate_interpretation(req, model, mentions(text))
+
+    with t.sql(True) as u:
+        aliases = reference.aliases(u) + [("tomato", t.crop), ("onion", uuid4())]
+        monkeypatch.setattr(reference, "aliases", lambda u: aliases)
+        selection = Selection(kind="OFFER", id=oid, version=1)
+        turn = TurnRequest(modality="TEXT", text=text, client_turn_id=uuid4(), ui_context=selection)
+        before = u.all("SELECT id FROM proposals WHERE offer_id=:id", id=oid)
+        with pytest.raises(Clarify, match="target"):
+            execute(u,t.s,turn,None,"en",{},model)
+        assert u.all("SELECT id FROM proposals WHERE offer_id=:id", id=oid) == before
+        assert m.offer_state(u,t.s,oid)["version"] == 1
+        valid = turn.model_copy(update={"text": text.replace("onion","tomato")})
+        assert execute(u,t.s,valid,None,"en",{},None).outcome == "APPROVAL_REQUIRED"
+
+
+def test_wishu_listing_crop_mismatch_does_not_prepare(t, monkeypatch):
+    from intelligence.contracts import Clarify, Selection, Task, TurnRequest
+    from intelligence.tools import execute
+    from market import reference
+
+    goal = Task(kind="GOAL", id=t.goal(), revision=1)
+    onion = uuid4()
+    monkeypatch.setattr(reference, "aliases", lambda u: [("tomato",t.crop),("onion",onion)])
+    with t.sql(True) as u:
+        listing = Selection(kind="LISTING",id=t.lot,version=1)
+        before = u.all("SELECT id FROM proposals WHERE listing_id=:id",id=t.lot)
+        for actor,task,text in [(t.s,None,"close onion listing"),
+                                (t.b,goal,f"consent onion 300 kg at ₹25/kg pickup {t.pickup}")]:
+            turn = TurnRequest(client_turn_id=uuid4(),modality="TEXT",text=text,ui_context=listing)
+            with pytest.raises(Clarify, match="target"):
+                execute(u,actor,turn,task,"en",{})
+        assert u.all("SELECT id FROM proposals WHERE listing_id=:id",id=t.lot) == before
