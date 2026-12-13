@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0",
+  "claim_scope": "TEST_VIEWPORT_PARAMETER_NOT_PHYSICAL_DEVICE",
+  "governing_clauses": ["B12", "C12", "G10", "Stitch_UI_UX"],
+  "viewports": [
+    {
+      "viewport_id": "mobile_small",
+      "label": "Small Mobile Viewport Parameter",
+      "width_px": 360,
+      "height_px": 800,
+      "layout_mode": "mobile",
+      "min_touch_target_px": 44,
+      "min_voice_trigger_px": 56,
+      "max_horizontal_overflow_px": 0
+    },
+    {
+      "viewport_id": "mobile_standard",
+      "label": "Standard Mobile Viewport Parameter",
+      "width_px": 390,
+      "height_px": 844,
+      "layout_mode": "mobile",
+      "min_touch_target_px": 44,
+      "min_voice_trigger_px": 56,
+      "max_horizontal_overflow_px": 0
+    },
+    {
+      "viewport_id": "tablet",
+      "label": "Tablet Viewport Parameter",
+      "width_px": 768,
+      "height_px": 1024,
+      "layout_mode": "tablet",
+      "min_touch_target_px": 44,
+      "min_voice_trigger_px": 56,
+      "max_horizontal_overflow_px": 0
+    },
+    {
+      "viewport_id": "desktop_compact",
+      "label": "Compact Desktop Viewport Parameter",
+      "width_px": 1024,
+      "height_px": 768,
+      "layout_mode": "desktop",
+      "min_touch_target_px": 44,
+      "min_voice_trigger_px": 56,
+      "max_horizontal_overflow_px": 0
+    },
+    {
+      "viewport_id": "desktop_wide",
+      "label": "Wide Desktop Viewport Parameter",
+      "width_px": 1440,
+      "height_px": 900,
+      "layout_mode": "desktop",
+      "min_touch_target_px": 44,
+      "min_voice_trigger_px": 56,
+      "max_horizontal_overflow_px": 0
+    }
+  ]
+}

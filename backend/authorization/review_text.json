@@ -1,0 +1,323 @@
+{
+  "actions": {
+    "PUBLISH_LISTING": [
+      "publish listing",
+      "उपज प्रकाशित करें",
+      "పంటను ప్రకటించండి"
+    ],
+    "CLOSE_LISTING": [
+      "close listing",
+      "उपज की बिक्री बंद करें",
+      "పంట ప్రకటన ముగించండి"
+    ],
+    "RENEW_LISTING": [
+      "renew listing",
+      "बिक्री की अवधि बढ़ाएँ",
+      "పంట గడువు పెంచండి"
+    ],
+    "REPLACE_LISTING": [
+      "replace listing",
+      "उपज का विवरण बदलें",
+      "పంట ప్రకటన మార్చండి"
+    ],
+    "PUBLISH_DEMAND": [
+      "publish demand",
+      "माँग प्रकाशित करें",
+      "అవసరం ప్రకటించండి"
+    ],
+    "CLOSE_DEMAND": [
+      "close demand",
+      "माँग बंद करें",
+      "అవసరాన్ని ముగించండి"
+    ],
+    "SUBMIT_OFFER": [
+      "send offer",
+      "प्रस्ताव भेजें",
+      "ఆఫర్ పంపండి"
+    ],
+    "COUNTER_OFFER": [
+      "counteroffer",
+      "जवाबी प्रस्ताव भेजें",
+      "మారు ఆఫర్ పంపండి"
+    ],
+    "APPROVE_OFFER": [
+      "approve offer",
+      "प्रस्ताव मंजूर करें",
+      "ఆఫర్ ఆమోదించండి"
+    ],
+    "REJECT_OFFER": [
+      "reject offer",
+      "प्रस्ताव अस्वीकार करें",
+      "ఆఫర్ తిరస్కరించండి"
+    ],
+    "WITHDRAW_OFFER": [
+      "withdraw offer",
+      "प्रस्ताव वापस लें",
+      "ఆఫర్ వెనక్కి తీసుకోండి"
+    ],
+    "PARTIAL_CONSENT": [
+      "independent purchase consent",
+      "अलग खरीद की सहमति",
+      "స్వతంత్ర కొనుగోలు సమ్మతి"
+    ]
+  },
+  "fields": {
+    "qty_kg": [
+      "quantity",
+      "मात्रा",
+      "పరిమాణం"
+    ],
+    "initial_qty_kg": [
+      "initial quantity",
+      "शुरुआती मात्रा",
+      "మొదటి పరిమాణం"
+    ],
+    "remaining_qty_kg": [
+      "remaining",
+      "शेष",
+      "మిగిలింది"
+    ],
+    "remaining_if_others_fail_kg": [
+      "shortfall if other lots fail",
+      "अन्य सौदे न होने पर कमी",
+      "ఇతర లాట్లు అందకపోతే లోటు"
+    ],
+    "rate_paise_per_kg": [
+      "price",
+      "दाम",
+      "ధర"
+    ],
+    "total_paise": [
+      "total",
+      "कुल",
+      "మొత్తం"
+    ],
+    "gross_paise": [
+      "potential gross",
+      "संभावित सकल आय",
+      "అంచనా స్థూల ఆదాయం"
+    ],
+    "commodity": [
+      "crop",
+      "फसल",
+      "పంట"
+    ],
+    "variety": [
+      "variety",
+      "किस्म",
+      "రకం"
+    ],
+    "declared_grade": [
+      "declared grade",
+      "घोषित ग्रेड",
+      "ప్రకటించిన గ్రేడ్"
+    ],
+    "buyer": [
+      "buyer",
+      "खरीदार",
+      "కొనుగోలుదారు"
+    ],
+    "seller": [
+      "seller",
+      "विक्रेता",
+      "విక్రేత"
+    ],
+    "locality": [
+      "place",
+      "स्थान",
+      "ప్రాంతం"
+    ],
+    "localities": [
+      "places",
+      "क्षेत्र",
+      "ప్రాంతాలు"
+    ],
+    "locality_scope": [
+      "area",
+      "खरीद क्षेत्र",
+      "ప్రాంతం"
+    ],
+    "district": [
+      "district",
+      "ज़िला",
+      "జిల్లా"
+    ],
+    "state": [
+      "state",
+      "राज्य",
+      "రాష్ట్రం"
+    ],
+    "pin": [
+      "PIN",
+      "पिन",
+      "పిన్"
+    ],
+    "pickup": [
+      "collection date",
+      "माल लेने का दिन",
+      "సేకరణ తేదీ"
+    ],
+    "locality_origin": ["Produce location source", "उपज के स्थान का स्रोत", "సరుకు స్థలం మూలం"],
+    "pickup_origin": ["Collection preference source", "संग्रह विकल्प का स्रोत", "సేకరణ ఎంపిక మూలం"],
+    "pickup_mode": [
+      "collection",
+      "माल प्राप्ति",
+      "సేకరణ"
+    ],
+    "available_until": [
+      "available until",
+      "उपलब्धता का अंत",
+      "అందుబాటు గడువు"
+    ],
+    "ready_on": [
+      "ready on",
+      "तैयार होने की तारीख",
+      "సిద్ధమయ్యే తేదీ"
+    ],
+    "needed_by": [
+      "needed by",
+      "ज़रूरत की तारीख",
+      "కావలసిన తేదీ"
+    ],
+    "expires_at": [
+      "expires",
+      "समाप्ति",
+      "గడువు"
+    ],
+    "divisible": [
+      "can split",
+      "भागों में बिक्री",
+      "విడిగా అమ్మవచ్చు"
+    ],
+    "cancelled_open_offers": [
+      "open offers cancelled",
+      "रद्द होने वाले प्रस्ताव",
+      "రద్దయ్యే ఆఫర్లు"
+    ],
+    "current": [
+      "current lot",
+      "मौजूदा लॉट",
+      "ప్రస్తుత లాట్"
+    ],
+    "replacement": [
+      "new lot",
+      "नया लॉट",
+      "కొత్త లాట్"
+    ],
+    "independent": [
+      "independent purchase",
+      "अलग खरीद",
+      "స్వతంత్ర కొనుగోలు"
+    ],
+    "terms_version": [
+      "terms version",
+      "शर्तों का संस्करण",
+      "నిబంధనల సంచిక"
+    ],
+    "previous_terms": [
+      "previous terms",
+      "पिछली शर्तें",
+      "మునుపటి నిబంధనలు"
+    ],
+    "review_deadline": [
+      "review deadline",
+      "जाँच की समय सीमा",
+      "సమీక్ష గడువు"
+    ]
+  },
+  "aliases": {
+    "seller_name": "seller",
+    "office_name": "locality",
+    "ask_rate_paise_per_kg": "rate_paise_per_kg"
+  },
+  "values": {
+    "CONFIRMED_PROFILE": ["Confirmed profile preference", "प्रोफ़ाइल में पुष्टि की गई पसंद", "ప్రొఫైల్‌లో నిర్ధారించిన ఎంపిక"],
+    "BUYER_PICKUP": [
+      "buyer collects",
+      "खरीदार ले जाएगा",
+      "కొనుగోలుదారు తీసుకుంటారు"
+    ],
+    "SELLER_DELIVERY": [
+      "seller delivers",
+      "विक्रेता पहुँचाएगा",
+      "విక్రేత అందిస్తారు"
+    ],
+    "BOTH": [
+      "either",
+      "दोनों में से कोई",
+      "రెండింటిలో ఏదైనా"
+    ],
+    "ANY": [
+      "any area",
+      "कोई भी क्षेत्र",
+      "ఏ ప్రాంతమైనా"
+    ],
+    "ONLY": [
+      "selected areas only",
+      "केवल चुने क्षेत्र",
+      "ఎంచుకున్న ప్రాంతాలు మాత్రమే"
+    ]
+  },
+  "effects": {
+    "PARTIAL_CONSENT": [
+      "You allow this purchase even if other lots fail. Sending the offer and agreeing require separate approvals.",
+      "अन्य सौदे न हों तब भी यह खरीद स्वीकार है। प्रस्ताव भेजने और समझौते की मंजूरी अलग होगी।",
+      "ఇతర లాట్లు అందకపోయినా ఈ కొనుగోలుకు సమ్మతి. ఆఫర్ పంపడానికి, ఒప్పందానికి విడిగా ఆమోదం అవసరం."
+    ],
+    "APPROVE_OFFER": [
+      "Both parties must approve current terms and stock must be available for an agreement.",
+      "समझौते के लिए दोनों पक्षों की मौजूदा शर्तों पर मंजूरी और उपलब्ध माल ज़रूरी है।",
+      "ఒప్పందానికి ఇరువురి ఆమోదం, సరుకు అందుబాటు అవసరం."
+    ],
+    "SUBMIT_OFFER": [
+      "The other party receives these terms. Both approvals are still needed.",
+      "दूसरे पक्ष को शर्तें भेजी जाएँगी। दोनों की मंजूरी अभी ज़रूरी है।",
+      "అవతలి వారికి నిబంధనలు వెళ్తాయి. ఇరువురి ఆమోదం ఇంకా అవసరం."
+    ],
+    "COUNTER_OFFER": [
+      "New terms replace earlier terms. Previous approvals and consent no longer apply.",
+      "नई शर्तें पुरानी शर्तों की जगह लेंगी। पिछली मंजूरी और सहमति अमान्य होंगी।",
+      "కొత్త నిబంధనలు అమలవుతాయి. పాత ఆమోదాలు, సమ్మతి చెల్లవు."
+    ],
+    "PUBLISH_LISTING": [
+      "Buyers can see this lot and send offers. No sale is agreed.",
+      "खरीदार यह उपज देख सकेंगे और प्रस्ताव भेज सकेंगे। अभी बिक्री तय नहीं हुई है।",
+      "కొనుగోలుదారులు ఈ లాట్ చూసి ఆఫర్లు పంపవచ్చు. అమ్మకం ఇంకా ఖరారు కాలేదు."
+    ],
+    "CLOSE_LISTING": [
+      "This lot will close and its open offers will be cancelled. Existing agreements stay in force.",
+      "यह बिक्री बंद होगी और इसके खुले प्रस्ताव रद्द होंगे। पुराने समझौते बने रहेंगे।",
+      "ఈ లాట్ మూసివేసి పెండింగ్ ఆఫర్లు రద్దు చేస్తాం. ఇప్పటికే కుదిరిన ఒప్పందాలు కొనసాగుతాయి."
+    ],
+    "REPLACE_LISTING": [
+      "The old lot will close and its open offers will be cancelled. The new lot will be published.",
+      "पुरानी बिक्री बंद होगी और खुले प्रस्ताव रद्द होंगे। नई उपज प्रकाशित होगी।",
+      "పాత లాట్ మూసివేసి పెండింగ్ ఆఫర్లు రద్దు చేస్తాం. కొత్త లాట్ ప్రకటిస్తాం."
+    ],
+    "RENEW_LISTING": [
+      "Only availability is extended. The quantity and asking price stay the same.",
+      "केवल उपलब्धता की अवधि बढ़ेगी। मात्रा और माँगी गई कीमत वही रहेंगी।",
+      "అందుబాటు గడువు మాత్రమే పెరుగుతుంది. పరిమాణం, అడిగిన ధర మారవు."
+    ],
+    "PUBLISH_DEMAND": [
+      "Sellers will see this public request. No purchase is agreed.",
+      "विक्रेताओं को यह सार्वजनिक माँग दिखेगी। अभी खरीद तय नहीं हुई है।",
+      "అమ్మకందారులకు ఈ బహిరంగ అభ్యర్థన కనిపిస్తుంది. కొనుగోలు ఇంకా ఖరారు కాలేదు."
+    ],
+    "CLOSE_DEMAND": [
+      "The public request will close. Separate offers and agreements remain unchanged.",
+      "सार्वजनिक माँग बंद होगी। अलग प्रस्ताव और समझौते नहीं बदलेंगे।",
+      "బహిరంగ అభ్యర్థన ముగుస్తుంది. వేరుగా ఉన్న ఆఫర్లు, ఒప్పందాలు మారవు."
+    ],
+    "WITHDRAW_OFFER": [
+      "Your offer will close. No agreement will be created.",
+      "आपका प्रस्ताव वापस लिया जाएगा। कोई समझौता नहीं होगा।",
+      "మీ ఆఫర్ వెనక్కి తీసుకుంటాం. ఒప్పందం కుదరదు."
+    ],
+    "REJECT_OFFER": [
+      "The other party's offer will close without an agreement.",
+      "दूसरे पक्ष का प्रस्ताव बिना समझौते के बंद होगा।",
+      "అవతలి వారి ఆఫర్ ఒప్పందం లేకుండానే ముగుస్తుంది."
+    ]
+  }
+}

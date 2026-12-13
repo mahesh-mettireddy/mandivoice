@@ -1,42 +1,59 @@
-# MandiVoice: two containers. Run `docker compose up`, then open http://localhost:8000
-# The first start downloads about 3.6 GB of pinned models into the "models" volume (progress shows in the app).
 services:
-  llm:
-    image: ghcr.io/ggml-org/llama.cpp:server-v1.1.0@sha256:ce3817b50dae557848c3a5b7df6264f25b08792c9fc39d35b4e67e1d19b15b20
-    entrypoint: ["/bin/sh", "-c"]
-    # Waits until the app has downloaded and verified the model, then serves it. Not published to the host.
-    # Threads follow the CPUs Docker gives the container: half of them for writing the answer (about the physical
-    # cores), all of them for reading the prompt. LLM_THREADS / LLM_BATCH_THREADS in .env override this.
+  db:
+    image: postgres:16-bookworm
     environment:
-      LLM_THREADS: ${LLM_THREADS:-}
-      LLM_BATCH_THREADS: ${LLM_BATCH_THREADS:-}
-    command:
-      - >
-        while [ ! -f /models/llm/.ok ]; do sleep 3; done;
-        N=$$(nproc); T=$${LLM_THREADS:-$$(( (N + 1) / 2 ))}; TB=$${LLM_BATCH_THREADS:-$$N};
-        echo "llama-server: $$N CPUs seen, $$T threads, $$TB batch threads";
-        exec /app/llama-server -m /models/llm/Qwen3-1.7B-Q4_K_M.gguf --host 0.0.0.0 --port 8080
-        -c 4096 -np 1 --jinja --reasoning off -t $$T -tb $$TB --log-disable
-    volumes: ["models:/models:ro"]
-    expose: ["8080"]
-    restart: unless-stopped
-
+      POSTGRES_DB: mandivoice
+      POSTGRES_USER: mandivoice
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mandivoice"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  migrate:
+    build: .
+    secrets: [db_password]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      MV_DB_PASSWORD_FILE: /run/secrets/db_password
+    command: ["sh","-c","alembic -c /srv/alembic.ini upgrade head && python -m adapters.farmer_data"]
   app:
     build: .
-    ports: ["${APP_PORT:-8000}:8000"]
+    secrets: [db_password]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     environment:
+      MV_DB_PASSWORD_FILE: /run/secrets/db_password
+      COOKIE_SECURE: "1"
+      GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:-}
+      GOOGLE_MODEL_LOCATION: ${GOOGLE_MODEL_LOCATION:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      STT_PROVIDER: ${STT_PROVIDER:-}
+      STT_LOCATION: ${STT_LOCATION:-}
+      STT_MODEL: ${STT_MODEL:-}
+      STT_LOCALES: ${STT_LOCALES:-}
+      TTS_PROVIDER: ${TTS_PROVIDER:-}
+      TTS_VOICE: ${TTS_VOICE:-}
+      REVIEW_VOICE_VERIFIED_LOCALES: ${REVIEW_VOICE_VERIFIED_LOCALES:-}
+      HISTORY_RETENTION_DAYS: ${HISTORY_RETENTION_DAYS:-30}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
-      TTS_PRELOAD: ${TTS_PRELOAD:-auto}
-      ASR_MODEL: ${ASR_MODEL:-small}
-      ASR_ROUTES: ${ASR_ROUTES-hi=turbo,te=turbo}
-      ASR_UNLOAD_AFTER_USE: ${ASR_UNLOAD_AFTER_USE:-auto}
-      ASR_CPU_THREADS: ${ASR_CPU_THREADS:-}
-      PLANNER_TIMEOUT_S: ${PLANNER_TIMEOUT_S:-90}
-      TURN_SECONDS: ${TURN_SECONDS:-150}
-    volumes: ["models:/models", "mandi-data:/data"]
-    depends_on: [llm]
-    restart: unless-stopped
-
+      PORT: "8010"
+    ports:
+      - "127.0.0.1:${APP_PORT:-8010}:8010"
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/api/v1/health/live', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
 volumes:
-  models:
-  mandi-data:
+  postgres_data:
+secrets:
+  db_password:
+    file: ${MV_DB_PASSWORD_FILE:?Use an absolute private database password file}

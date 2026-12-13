@@ -1,0 +1,426 @@
+"""Versioned Wishu inbound adapters. No transaction spans interpretation or speech."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from time import monotonic
+from dataclasses import replace
+from typing import Any
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, Query, Request, Response
+from pydantic import ValidationError
+from sqlalchemy.exc import DBAPIError
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile
+
+from adapters import wishu_history
+from adapters import wishu_store as store
+from adapters.access import Sql, database, engine, principal
+from adapters.farmer_http import market_data
+from adapters.google_gemini import configure_gemini
+from adapters.google_speech import configure_voice, LOCALES
+from intelligence.contracts import (
+    REGISTRY,
+    AgentTurnResult,
+    Answer,
+    AudioInput,
+    CanonicalSpeech,
+    Clarify,
+    ModelInterpretation,
+    ModelRequest,
+    ProviderError,
+    Target,
+    Task,
+    TurnRequest,
+    TranscriptResult,
+)
+from intelligence.dialogue import clarification, crops, tr, words
+from commerce import procurement, quotes, supply
+from intelligence.gateway import Gateway
+from intelligence.history import history_days, safe_visible
+from intelligence.numbers import mentions, normalize, validate_interpretation
+from intelligence.tools import execute, market_question, market_result, check_dispatch
+from market import reference
+from shared.core import Fault, Principal, Uow, require
+
+router = APIRouter(tags=["Wishu"])
+gateway = Gateway()
+configure_voice(gateway)
+configure_gemini(gateway)
+MAX_BYTES = 5 * 1024 * 1024
+
+
+@router.get("/capabilities")
+def capabilities(p: Principal = Depends(principal)) -> dict[str, Any]:
+    require(p.role in REGISTRY, "WISHU_ROLE", 403)
+    return {
+        "tools": sorted(REGISTRY[p.role]),
+        "llm": bool(gateway.models),
+        "stt": bool(gateway.listeners),
+        "tts": bool(gateway.speaker),
+        "locales": ["en", "hi", "te"],
+        "recognition_locales": sorted(
+            {tag for listener in gateway.listeners for tag in getattr(listener, "locales", ())}
+        ),
+        "speech_locales": sorted(getattr(gateway.speaker, "voices", {})),
+        "history_retention_days": history_days(),
+        "mode": "ASSISTED" if gateway.models else "STRUCTURED",
+    }
+
+
+@router.get("/wishu/tasks")
+def tasks(
+    cursor: UUID | None = None, p: Principal = Depends(principal), u: Uow = Depends(database, scope="function")
+) -> dict[str, Any]:
+    page = store.tasks(u, p, cursor)
+    task = page["active_task"]
+    if task:
+        if task.kind == "GOAL":
+            data = procurement.get_goal(u, p, task.id)
+        elif task.kind == "QUOTE_BATCH":
+            data = quotes.get(u, p, task.id)
+        else:
+            data = supply.draft_view(u, p, task.id)
+        page["active_card"] = {"kind": task.kind, "data": data}
+    return page
+
+
+@router.post("/wishu/tasks/{id}/resume")
+def resume(
+    id: UUID, task: Task, p: Principal = Depends(principal), u: Uow = Depends(database, scope="function")
+) -> dict[str, Any]:
+    require(task.id == id, "NOT_FOUND", 404)
+    return store.resume(u, p, task)
+
+
+@router.get("/wishu/turns/{id}")
+def get_turn(id: UUID, p: Principal = Depends(principal), u: Uow = Depends(database, scope="function")) -> AgentTurnResult:
+    return store.status(u, p, id)
+
+
+@router.post("/wishu/turns/{id}/cancel")
+def cancel(id: UUID, p: Principal = Depends(principal), u: Uow = Depends(database, scope="function")) -> AgentTurnResult:
+    return store.status(u, p, id, True)
+
+
+def _claim(p: Principal, r: TurnRequest, audio: AudioInput | None) -> store.Claim | AgentTurnResult:
+    with engine.begin() as conn:
+        return store.claim(Sql(conn), p, r, audio)
+
+
+def _finish(
+    p: Principal,
+    t: store.Claim,
+    answer: Answer | None,
+    interpretation: ModelInterpretation | None,
+    deadline: float,
+    provider_transcript: str | None,
+    spoken: TranscriptResult | None = None,
+) -> AgentTurnResult:
+    for attempt in range(3):
+        try:
+            with engine.begin() as conn:
+                conn.exec_driver_sql("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+                u = Sql(conn)
+                prior = store.generation_check(u, p, t)
+                if prior:
+                    return prior
+                if monotonic() >= deadline:
+                    raise Fault("EXPIRED_TURN", 409)
+                if answer is None:
+                    try:
+                        with u.savepoint():
+                            if t.task:
+                                require(store.owned(u, p, t.task) == t.task, "STALE_TASK", 409)
+                            profile = u.one(
+                                """SELECT p.language,p.locality_id,p.preferences,l.district,l.state,l.office_name
+                                  FROM profiles p JOIN localities l ON l.id=p.locality_id WHERE p.user_id=:actor""",
+                                actor=p.user_id,
+                            )
+                            if not profile:
+                                raise Fault("SESSION_EXPIRED", 401)
+                            if monotonic() >= deadline:
+                                raise Fault("EXPIRED_TURN", 409)
+                            result = execute(u, p, t.request, t.task, t.locale, profile, interpretation)
+                    except Clarify as exc:
+                        result = clarification(t.locale, str(exc))
+                    except ValidationError:
+                        result = clarification(t.locale, "ambiguous")
+                    except Fault as exc:
+                        if exc.status == 401 or exc.code == "EXPIRED_TURN":
+                            raise
+                        result = Answer(
+                            outcome="CLARIFICATION",
+                            text=tr(t.locale, "target" if exc.status in (403, 404, 409) else "ambiguous"),
+                            error_code=exc.code,
+                        )
+                else:
+                    result = answer
+                if monotonic() >= deadline:
+                    raise Fault("EXPIRED_TURN", 409)
+                if spoken:
+                    result = result.model_copy(update=dict(transcript=safe_visible(spoken.text),
+                        transcript_mode=spoken.mode,transcript_provider=spoken.provider))
+                speaker = gateway.speaker
+                available = speaker is not None and t.locale in getattr(speaker, "voices", LOCALES)
+                saved = store.save(u, p, t, result, available, provider_transcript)
+                if monotonic() >= deadline:
+                    raise Fault("EXPIRED_TURN", 409)
+                return saved
+        except Fault as exc:
+            if exc.code != "EXPIRED_TURN":
+                raise
+            # The domain transaction has rolled back. Never retry its executor.
+            with engine.begin() as conn:
+                u = Sql(conn)
+                prior = store.generation_check(u, p, t)
+                if prior:
+                    return prior
+                failed = Answer(outcome="FAILED", text=tr(t.locale, "unavailable"), error_code="EXPIRED_TURN")
+                return store.save(u, p, t, failed, False, provider_transcript)
+        except DBAPIError as exc:
+            if attempt == 2 or getattr(exc.orig, "sqlstate", None) not in {"40001", "40P01"}:
+                raise
+    raise Fault("TURN_UNAVAILABLE", 503)
+
+
+def _bounded_context(p: Principal, task: Task | None) -> dict[str, Any]:
+    with engine.begin() as conn:
+        return store.bounded_context(Sql(conn), p, task)
+
+
+def _market_selection(p: Principal, text: str) -> tuple[UUID, UUID]:
+    with engine.begin() as conn:
+        u = Sql(conn)
+        store.session(u, p)
+        ids = crops(text, reference.aliases(u))
+        if len(ids) != 1:
+            raise Clarify("commodity")
+        profile = u.one("SELECT locality_id FROM profiles WHERE user_id=:actor", actor=p.user_id)
+        if not profile:
+            raise Fault("PROFILE_REQUIRED", 403)
+        return ids[0], profile["locality_id"]
+
+
+async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None) -> AgentTurnResult:
+    deadline = monotonic() + gateway.turn_seconds
+    claim = await run_in_threadpool(_claim, p, r, audio)
+    if isinstance(claim, AgentTurnResult):
+        return claim
+    answer = None
+    interpretation = None
+    provider_transcript = None
+    recognized = None
+    try:
+        if audio:
+            locale = claim.locale
+            recognized = await gateway.call(
+                gateway.listeners,
+                lambda provider: provider.transcribe(audio, locale, deadline),
+                deadline,
+            )
+            provider_transcript = recognized.raw_text or recognized.text
+            if (recognized.mode != "RECOGNIZED" or recognized.locale != LOCALES[claim.locale]
+                    or safe_visible(recognized.text) != recognized.text
+                    or not recognized.text.strip()):
+                raise Clarify("ambiguous")
+            if recognized.confidence is None or recognized.confidence < 0.90:
+                raise Clarify("request")
+            # Keep the original claim hash and AUDIO history. Only the executor
+            # receives a validated text view of the recognized utterance.
+            r = TurnRequest.model_validate({**r.model_dump(), "modality":"TEXT", "text":recognized.text})
+            claim = replace(claim, request=r)
+            if monotonic() >= deadline:
+                raise ProviderError("TIMEOUT")
+        if gateway.models:
+            new_task = words(normalize(r.text or ""), "new|new draft|नया|కొత్త")
+            relevant_task = None if new_task or r.ui_context else claim.task
+            selected = r.ui_context or relevant_task
+            target = Target(kind=selected.kind, id=selected.id) if selected else Target(kind="NONE")
+            model_req = ModelRequest(
+                role="BUYER" if p.role == "BUYER" else "SELLER",
+                locale=claim.locale,
+                allowed_tools=sorted(REGISTRY[p.role]),
+                transcript=r.text or "",
+                target=target,
+                **await run_in_threadpool(_bounded_context, p, relevant_task),
+            )
+            until = min(deadline, monotonic() + gateway.model_seconds)
+            interpretation = await gateway.call(
+                gateway.models, lambda model: model.interpret(model_req, until), until
+            )
+            # Read-only comparisons parse each scenario independently inside execute.
+            comparing = interpretation.requested_tool in {"compare_offer","compare_expenses"}
+            validate_interpretation(model_req, interpretation, [] if comparing else mentions(r.text or ""))
+    except Clarify as exc:
+        answer = clarification(claim.locale, str(exc))
+    except ProviderError as exc:
+        if audio or exc.code not in ("UNAVAILABLE", "TIMEOUT", "RATE_LIMIT"):
+            answer = Answer(outcome="FAILED", text=tr(claim.locale, "unavailable"), error_code=exc.code)
+    text = normalize(r.text or "").casefold().strip()
+    tool = interpretation.requested_tool if interpretation else None
+    if answer is None and interpretation:
+        try:
+            check_dispatch(text, p, claim.task, r, interpretation)
+        except Clarify as exc:
+            answer = clarification(claim.locale, str(exc))
+    if answer is None and not r.ui_context and (tool == "market_reference" or (tool is None and market_question(text))):
+        try:
+            async with asyncio.timeout_at(asyncio.get_running_loop().time() + max(0, deadline - monotonic())):
+                selection = await run_in_threadpool(_market_selection, p, text)
+                answer = market_result(await market_data(*selection), claim.locale)
+        except Clarify as exc:
+            answer = clarification(claim.locale, str(exc))
+        except TimeoutError:
+            answer = Answer(outcome="FAILED", text=tr(claim.locale, "unavailable"), error_code="TIMEOUT")
+    return await run_in_threadpool(_finish, p, claim, answer, interpretation, deadline, provider_transcript, recognized)
+
+
+def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    fields = dict(pairs)
+    require(len(fields) == len(pairs), "INVALID_TURN")
+    return fields
+
+
+async def _parse(request: Request) -> tuple[TurnRequest, AudioInput | None]:
+    try:
+        multipart = request.headers.get("content-type", "").lower().startswith("multipart/form-data")
+        limit = MAX_BYTES + 9 * 16384 if multipart else 32768
+        lengths = request.headers.getlist("content-length")
+        if lengths:
+            require(len(lengths) == 1 and lengths[0].isascii() and lengths[0].isdigit(), "INVALID_TURN")
+            require(int(lengths[0]) <= limit, "AUDIO_SIZE" if multipart else "INVALID_TURN", 413)
+        body = bytearray()
+        async for chunk in request.stream():
+            require(len(body) + len(chunk) <= limit, "AUDIO_SIZE" if multipart else "INVALID_TURN", 413)
+            body.extend(chunk)
+        if multipart:
+            async def bounded_receive() -> dict[str, Any]:
+                return {"type": "http.request", "body": bytes(body), "more_body": False}
+
+            request = Request(request.scope, bounded_receive)
+            async with request.form(max_files=1, max_fields=8, max_part_size=16384) as form:
+                fields = _unique_fields(form.multi_items())
+                part = fields.pop("audio", None)
+                if not isinstance(part, UploadFile):
+                    raise Fault("AUDIO_REQUIRED")
+                data = await part.read(MAX_BYTES + 1)
+                require(0 < len(data) <= MAX_BYTES, "AUDIO_SIZE", 413)
+                mime = (part.content_type or "").split(";")[0].lower()
+                require(
+                    mime in {"audio/webm", "audio/ogg", "audio/wav", "audio/mp4", "audio/mpeg"},
+                    "INVALID_AUDIO",
+                )
+                for key in ("task_ref", "ui_context", "expected_generation"):
+                    if key in fields:
+                        value = fields[key]
+                        if not isinstance(value, str):
+                            raise Fault("INVALID_TURN")
+                        fields[key] = json.loads(value, object_pairs_hook=_unique_fields)
+                return TurnRequest.model_validate(fields), AudioInput(data=data, mime=mime)
+        return TurnRequest.model_validate(json.loads(body, object_pairs_hook=_unique_fields)), None
+    except (ValueError, RecursionError) as exc:
+        raise Fault("INVALID_TURN") from exc
+
+
+@router.post(
+    "/wishu/turn",
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {"schema": TurnRequest.model_json_schema()},
+                "multipart/form-data": {
+                    "schema": {
+                        "type": "object",
+                        "properties": {
+                            "audio": {"type": "string", "format": "binary"},
+                            "client_turn_id": {"type": "string", "format": "uuid"},
+                            "modality": {"type": "string", "enum": ["AUDIO"]},
+                        },
+                    }
+                },
+            },
+        }
+    },
+)
+async def turn(request: Request, p: Principal = Depends(principal)) -> AgentTurnResult:
+    r, audio = await _parse(request)
+    return await process(p, r, audio)
+
+
+def _speech_source(p: Principal, id: UUID, attempt: UUID) -> tuple[CanonicalSpeech, Any]:
+    with engine.begin() as conn:
+        u = Sql(conn)
+        saved = store.status(u, p, id)
+        require(saved.speech_status in {"AVAILABLE", "FAILED"}, "SPEECH_UNAVAILABLE", 503)
+        u.run("""UPDATE turns SET context_ref=coalesce(context_ref,'{}'::jsonb)
+                 || jsonb_build_object('speech_attempt',CAST(:attempt AS text))
+                 WHERE actor_id=:owner AND client_turn_id=:key""", owner=p.user_id, key=id, attempt=str(attempt))
+        info = store.lookup(u, p, id)["safe_result"]
+        return CanonicalSpeech(text=saved.text), info["locale"]
+
+
+def _speech_finished(p: Principal, id: UUID, attempt: UUID, success: bool) -> None:
+    # A newer play request supersedes an older one. Recheck ownership and
+    # retention after the provider returns, before releasing audio.
+    with engine.begin() as conn:
+        u = Sql(conn)
+        store.status(u, p, id)
+        written = u.run(
+            """UPDATE turns SET context_ref=context_ref-'speech_attempt',
+               safe_result=jsonb_set(safe_result,'{result,speech_status}',to_jsonb(CAST(:status AS text)))
+               WHERE actor_id=:owner AND client_turn_id=:key AND status='COMPLETED'
+               AND context_ref->>'speech_attempt'=:attempt AND safe_result IS NOT NULL
+               AND history_deleted_at IS NULL AND history_expires_at>clock_timestamp()
+               AND expires_at>clock_timestamp()""",
+            status="AVAILABLE" if success else "FAILED", owner=p.user_id, key=id, attempt=str(attempt),
+        )
+        require(written == 1, "STALE_TURN", 409)
+
+
+@router.post("/wishu/turns/{id}/speech")
+async def speech(id: UUID, p: Principal = Depends(principal)) -> Response:
+    attempt = uuid4()
+    text, locale = await run_in_threadpool(_speech_source, p, id, attempt)
+    try:
+        if not gateway.speaker:
+            raise ProviderError("UNAVAILABLE")
+        from intelligence.telemetry import measure
+        with measure(gateway.speaker):
+            audio = await asyncio.wait_for(gateway.speaker.synthesize(text, locale, monotonic() + 10), 10)
+        if not audio:
+            raise ProviderError("INVALID_SCHEMA")
+    except (TimeoutError, ProviderError) as exc:
+        await run_in_threadpool(_speech_finished, p, id, attempt, False)
+        raise Fault("SPEECH_UNAVAILABLE", 503) from exc
+    await run_in_threadpool(_speech_finished, p, id, attempt, True)
+    return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/wishu/history")
+def history(
+    q: str = Query("", max_length=200),
+    cursor: UUID | None = None,
+    limit: int = Query(30, ge=1, le=100),
+    p: Principal = Depends(principal),
+    u: Uow = Depends(database, scope="function"),
+) -> dict[str, Any]:
+    return wishu_history.list_history(u, p, query=q, cursor=cursor, limit=limit)
+
+
+@router.post("/wishu/history/{id}/resume")
+def resume_history(id: UUID, p: Principal = Depends(principal), u: Uow = Depends(database, scope="function")):
+    return wishu_history.resume_history(u, p, id)
+
+
+@router.delete("/wishu/history/{id}", status_code=204)
+def clear_history(
+    id: UUID,
+    p: Principal = Depends(principal),
+    u: Uow = Depends(database, scope="function"),
+) -> Response:
+    wishu_history.clear_history(u, p, id)
+    return Response(status_code=204)

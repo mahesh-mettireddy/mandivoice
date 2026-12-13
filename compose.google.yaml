@@ -1,0 +1,8 @@
+services:
+  app:
+    secrets: [google_adc]
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/google_adc
+secrets:
+  google_adc:
+    file: ${MV_GOOGLE_ADC_FILE:?Use an authorized private ADC file}

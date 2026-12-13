@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError } from "./api";
-import { SPEECH_LANG } from "./i18n";
 
 const MIMES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
 
@@ -13,7 +11,8 @@ export function micSupport(): "ok" | "insecure" | "unsupported" {
 /** Push/toggle recorder with MIME negotiation and a hard time cap (R-VOICE-01). */
 export function useRecorder(maxSeconds: number, onDone: (blob: Blob) => void) {
   const [recording, setRecording] = useState(false);
-  const [error, setError] = useState<"denied" | "insecure" | "unsupported" | null>(null);
+  const [error, setError] = useState<"denied" | "insecure" | "unsupported" | "oversize" | "empty" | null>(null);
+  const [pending, setPending] = useState(false);
   const rec = useRef<MediaRecorder | null>(null);
   const opening = useRef(false);
   const generation = useRef(0);
@@ -51,6 +50,8 @@ export function useRecorder(maxSeconds: number, onDone: (blob: Blob) => void) {
 
   const discard = useCallback(() => {
     generation.current += 1;
+    opening.current = false;
+    setPending(false);
     window.clearTimeout(timer.current);
     if (rec.current && rec.current.state !== "inactive") rec.current.stop();
     rec.current = null;
@@ -66,6 +67,8 @@ export function useRecorder(maxSeconds: number, onDone: (blob: Blob) => void) {
     if (s !== "ok") { setError(s); return; }
     const current = generation.current;
     opening.current = true;
+    setPending(true);
+    setError(null);
     try {
       const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
       if (current !== generation.current) {
@@ -74,23 +77,46 @@ export function useRecorder(maxSeconds: number, onDone: (blob: Blob) => void) {
       }
       stream.current = st;
       const mime = MIMES.find((m) => MediaRecorder.isTypeSupported(m));
-      const mr = new MediaRecorder(st, mime ? { mimeType: mime } : undefined);
+      if (!mime) {
+        discard();
+        setError("unsupported");
+        return;
+      }
+      const mr = new MediaRecorder(st, { mimeType: mime });
       const chunks: Blob[] = [];
-      mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      const limit = (maxSeconds <= 10 ? 1 : 5) * 1024 * 1024;
+      let size = 0;
+      function fail(reason: "unsupported" | "oversize") {
+        if (generation.current !== current) return;
+        chunks.length = 0;
+        discard();
+        setError(reason);
+      }
+      mr.onerror = () => fail("unsupported");
+      for (const track of st.getAudioTracks()) {
+        track.onended = () => { if (rec.current === mr) fail("unsupported"); };
+      }
+      mr.ondataavailable = (e) => {
+        if (generation.current !== current || !e.data.size) return;
+        size += e.data.size;
+        if (size > limit) { fail("oversize"); return; }
+        chunks.push(e.data);
+      };
       mr.onstop = () => {
         st.getTracks().forEach((t) => t.stop());
-        stopMeter();
         if (current !== generation.current) return;
+        stopMeter();
         window.clearTimeout(timer.current);
         rec.current = null;
         stream.current = null;
         setRecording(false);
-        const blob = new Blob(chunks, { type: mr.mimeType || "audio/webm" });
+        const blob = new Blob(chunks, { type: mr.mimeType || mime });
         if (blob.size > 0) onDone(blob);
+        else setError("empty");
       };
       rec.current = mr;
       startMeter(st);
-      mr.start();
+      mr.start(250);
       setRecording(true);
       setError(null);
       timer.current = window.setTimeout(stop, maxSeconds * 1000);
@@ -100,127 +126,13 @@ export function useRecorder(maxSeconds: number, onDone: (blob: Blob) => void) {
         setError("denied");
       }
     } finally {
-      opening.current = false;
+      if (current === generation.current) {
+        opening.current = false;
+        setPending(false);
+      }
     }
   }, [discard, maxSeconds, onDone, stop, startMeter, stopMeter]);
 
   useEffect(() => discard, [discard]);
-  return { recording, error, start, stop, discard, level };
-}
-
-type SpeechItem = { id: string; text: string; lang?: string };
-
-function fetchSpeech(id: string, signal: AbortSignal, part: number) {
-  return api<Blob>(`/api/messages/${id}/speech?part=${part}`, { method: "POST", signal })
-    .then((blob) => ({ blob }), (error: unknown) => ({ error }));
-}
-
-function playAudio(blob: Blob, signal: AbortSignal, onPlaying: () => void) {
-  return new Promise<void>((resolve) => {
-    const url = URL.createObjectURL(blob);
-    const audio = new Audio(url);
-    const finish = () => {
-      signal.removeEventListener("abort", finish);
-      audio.onended = audio.onerror = audio.onplaying = null;
-      audio.pause();
-      URL.revokeObjectURL(url);
-      resolve();
-    };
-    signal.addEventListener("abort", finish, { once: true });
-    audio.onended = audio.onerror = finish;
-    audio.onplaying = onPlaying;
-    void audio.play().catch(finish);
-  });
-}
-
-function playBrowser(text: string, lang: string, signal: AbortSignal) {
-  return new Promise<void>((resolve) => {
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = SPEECH_LANG[lang] ?? "en-IN";
-    const finish = () => {
-      signal.removeEventListener("abort", cancel);
-      utterance.onend = utterance.onerror = null;
-      resolve();
-    };
-    const cancel = () => {
-      finish();
-      window.speechSynthesis.cancel();
-    };
-    signal.addEventListener("abort", cancel, { once: true });
-    utterance.onend = utterance.onerror = finish;
-    window.speechSynthesis.speak(utterance);
-  });
-}
-
-/** Prepare at most one reply ahead while the current audio plays. */
-export function usePlayer(lang: string) {
-  const [speaking, setSpeaking] = useState(false);
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-  const current = useRef<AbortController | null>(null);
-
-  const stop = useCallback(() => {
-    current.current?.abort();
-    current.current = null;
-    setSpeaking(false);
-    setActiveId(null);
-    setNote(null);
-  }, []);
-
-  useEffect(() => () => current.current?.abort(), []);
-
-  const play = useCallback(async (items: SpeechItem[]) => {
-    stop();
-    if (!items.length) return;
-    const controller = new AbortController();
-    current.current = controller;
-    const { signal } = controller;
-    setSpeaking(true);
-    try {
-      // Each reply is spoken part by part: the short first sentence starts playing quickly,
-      // and the next part is synthesized while the current one plays.
-      for (const item of items) {
-        if (signal.aborted) break;
-        setActiveId(item.id);
-        setNote(null);
-        let part = 0;
-        let pending = fetchSpeech(item.id, signal, 0);
-        while (!signal.aborted) {
-          const result = await pending;
-          if (signal.aborted) break;
-          if ("blob" in result && result.blob && result.blob.size > 0) {
-            const nextPart = part + 1;
-            let prefetched = false;
-            const prefetch = () => {
-              if (!prefetched && !signal.aborted) {
-                prefetched = true;
-                pending = fetchSpeech(item.id, signal, nextPart);
-              }
-            };
-            await playAudio(result.blob, signal, prefetch);
-            prefetch();
-            part = nextPart;
-            continue;
-          }
-          if ("error" in result && result.error instanceof ApiError) {
-            if (result.error.status === 503 && window.speechSynthesis && part === 0) {
-              setNote("browser");
-              await playBrowser(item.text, item.lang ?? lang, signal);
-            } else if (result.error.code === "RATE_LIMITED") {
-              setNote("rate");
-            }
-          }
-          break; // no more parts (empty answer) or an error
-        }
-      }
-    } finally {
-      if (current.current === controller) {
-        current.current = null;
-        setSpeaking(false);
-        setActiveId(null);
-      }
-    }
-  }, [lang, stop]);
-
-  return { speaking, activeId, note, play, stop };
+  return { recording, pending, error, start, stop, discard, level };
 }

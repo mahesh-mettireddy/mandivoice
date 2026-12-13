@@ -1,0 +1,2168 @@
+[
+  {
+    "scenario_id": "CHAL_01_SELLER_REGISTER",
+    "title": "Genuine seller account creation and locality confirmation",
+    "category": "genuine_seller_account_creation",
+    "product_role": "SELLER",
+    "gates": [
+      "G01"
+    ],
+    "clauses": [
+      "C03",
+      "C04",
+      "C11",
+      "C12"
+    ],
+    "starting_state": "Unauthenticated user on registration screen",
+    "setup_prerequisites": [
+      "Clean disposable database with seeded official PIN locality directory"
+    ],
+    "mentor_variables": {
+      "username": {
+        "type": "str",
+        "default": "mentor_seller_1"
+      },
+      "pin_code": {
+        "type": "str",
+        "default": "500001"
+      },
+      "preferred_language": {
+        "type": "str",
+        "default": "te"
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "Submit POST /api/v1/auth/register with role=SELLER and mentor-supplied username/pin_code.",
+      "Resolve PIN candidates via GET /api/v1/localities?pin=... and confirm locality.",
+      "Inspect GET /api/v1/me."
+    ],
+    "expected_observable_result": "Authenticated SELLER principal returned with server-assigned UUID, confirmed locality, and preferred language.",
+    "expected_invariant": "Role is set by server at registration and cannot be self-escalated to ADMIN or BUYER.",
+    "forbidden_outcome": "Client-supplied principal ID accepted or role escalated.",
+    "application_dependency": "M01 Identity + PostgreSQL users/sessions",
+    "evidence_required": [
+      "HTTP 200 /me response",
+      "User session cookie and CSRF verification"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "principal_id": {
+          "type": "str"
+        },
+        "assigned_role": {
+          "type": "str",
+          "equals": "SELLER"
+        },
+        "confirmed_locality": {
+          "type": "str"
+        },
+        "http_status": {
+          "type": "int",
+          "equals": 200
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_02_SELLER_OWN_ASK",
+    "title": "Independently chosen seller quantity and price",
+    "category": "independent_seller_qty_and_price",
+    "product_role": "SELLER",
+    "gates": [
+      "G04",
+      "G07"
+    ],
+    "clauses": [
+      "C03",
+      "C06",
+      "C08",
+      "C11"
+    ],
+    "starting_state": "Authenticated SELLER with empty draft list",
+    "setup_prerequisites": [
+      "Market reference available or unavailable"
+    ],
+    "mentor_variables": {
+      "commodity": {
+        "type": "str",
+        "default": "Tomato"
+      },
+      "qty_kg": {
+        "type": "int_kg",
+        "default": 300,
+        "min": 1,
+        "max": 1000000
+      },
+      "ask_rate_paise_per_kg": {
+        "type": "int_rate_paise",
+        "default": 2500,
+        "min": 1,
+        "max": 1000000
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [
+      "VOICE_EN_001"
+    ],
+    "execution_steps": [
+      "Create seller draft with mentor qty_kg and ask_rate_paise_per_kg.",
+      "Request publication review via POST /api/v1/seller/drafts/{id}/publication-review.",
+      "Approve review via human POST /api/v1/proposals/{id}/decision."
+    ],
+    "expected_observable_result": "Listing published at seller's exact chosen price and quantity; gross proceeds = qty_kg * ask_rate_paise_per_kg.",
+    "expected_invariant": "System never overrides seller's chosen price with market median or applies automatic discount.",
+    "forbidden_outcome": "Listing published before human approval or price auto-adjusted.",
+    "application_dependency": "M05 Supply + M10 Authorization + M09 Comparisons",
+    "evidence_required": [
+      "ProposalView hash",
+      "Published listing record matching exact qty and rate"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "proposal_id": {
+          "type": "str"
+        },
+        "proposal_hash": {
+          "type": "str"
+        },
+        "published_qty_kg": {
+          "type": "int",
+          "min": 1
+        },
+        "published_rate_paise_per_kg": {
+          "type": "int",
+          "min": 1
+        },
+        "price_overridden": {
+          "type": "bool",
+          "equals": false
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_03_BUYER_GOAL_CREATE",
+    "title": "Buyer procurement goal creation and exact oracle plan",
+    "category": "buyer_procurement_goal_creation",
+    "product_role": "BUYER",
+    "gates": [
+      "G05"
+    ],
+    "clauses": [
+      "C03",
+      "C08",
+      "C11"
+    ],
+    "starting_state": "Authenticated BUYER with published marketplace supply",
+    "setup_prerequisites": [
+      "Three independent seller listings A, B, C published"
+    ],
+    "mentor_variables": {
+      "requested_kg": {
+        "type": "int_kg",
+        "default": 500,
+        "min": 1,
+        "max": 1000000
+      },
+      "budget_paise": {
+        "type": "int_money_paise",
+        "default": 1300000,
+        "min": 0,
+        "max": 1000000000000
+      },
+      "lot_a_stock_kg": {
+        "type": "int_kg",
+        "default": 300,
+        "min": 1,
+        "max": 1000000
+      },
+      "lot_a_rate_paise": {
+        "type": "int_rate_paise",
+        "default": 2500,
+        "min": 1,
+        "max": 1000000
+      },
+      "lot_b_stock_kg": {
+        "type": "int_kg",
+        "default": 200,
+        "min": 1,
+        "max": 1000000
+      },
+      "lot_b_rate_paise": {
+        "type": "int_rate_paise",
+        "default": 2600,
+        "min": 1,
+        "max": 1000000
+      },
+      "lot_c_stock_kg": {
+        "type": "int_kg",
+        "default": 200,
+        "min": 1,
+        "max": 1000000
+      },
+      "lot_c_rate_paise": {
+        "type": "int_rate_paise",
+        "default": 2700,
+        "min": 1,
+        "max": 1000000
+      }
+    },
+    "oracle_template": {
+      "lots": [
+        {
+          "lot_id": "LOT_A",
+          "supplier_id": "SUP_A",
+          "stock_kg": "$lot_a_stock_kg",
+          "rate_paise_per_kg": "$lot_a_rate_paise"
+        },
+        {
+          "lot_id": "LOT_B",
+          "supplier_id": "SUP_B",
+          "stock_kg": "$lot_b_stock_kg",
+          "rate_paise_per_kg": "$lot_b_rate_paise"
+        },
+        {
+          "lot_id": "LOT_C",
+          "supplier_id": "SUP_C",
+          "stock_kg": "$lot_c_stock_kg",
+          "rate_paise_per_kg": "$lot_c_rate_paise"
+        }
+      ],
+      "goal": {
+        "requested_kg": "$requested_kg",
+        "budget_mode": "CAPPED",
+        "budget_paise": "$budget_paise",
+        "split_mode": "MULTI_LOT"
+      }
+    },
+    "voice_fixture_refs": [
+      "VOICE_EN_002"
+    ],
+    "execution_steps": [
+      "Create active buyer goal with mentor requested_kg and budget_paise.",
+      "Invoke POST /api/v1/buyer/goals/{id}/plan."
+    ],
+    "expected_observable_result": "Plan allocations, total_cost_paise, shortfall_kg, and unused_budget_paise match Module 1 oracle.",
+    "expected_invariant": "No stock or budget is reserved by planning; exact integer paise only.",
+    "forbidden_outcome": "Hardcoded golden result returned when mentor modifies quantities or rates.",
+    "application_dependency": "M07 Procurement + M05 Supply",
+    "evidence_required": [
+      "Plan JSON response compared against Module 1 oracle"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "goal_id": {
+          "type": "str"
+        },
+        "request_id": {
+          "type": "str"
+        },
+        "stock_reserved": {
+          "type": "bool",
+          "equals": false
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_04_CHANGE_BUYER_QTY",
+    "title": "Changing buyer requested quantity via CAS revision",
+    "category": "changing_buyer_quantity",
+    "product_role": "BUYER",
+    "gates": [
+      "G05"
+    ],
+    "clauses": [
+      "C06",
+      "C08",
+      "C11"
+    ],
+    "starting_state": "Active buyer goal exists at revision 1",
+    "setup_prerequisites": [
+      "Supply lots A and B published"
+    ],
+    "mentor_variables": {
+      "revised_requested_kg": {
+        "type": "int_kg",
+        "default": 400,
+        "min": 1,
+        "max": 1000000
+      },
+      "budget_paise": {
+        "type": "int_money_paise",
+        "default": 1300000,
+        "min": 0,
+        "max": 1000000000000
+      }
+    },
+    "oracle_template": {
+      "lots": [
+        {
+          "lot_id": "LOT_A",
+          "supplier_id": "SUP_A",
+          "stock_kg": 300,
+          "rate_paise_per_kg": 2500
+        },
+        {
+          "lot_id": "LOT_B",
+          "supplier_id": "SUP_B",
+          "stock_kg": 200,
+          "rate_paise_per_kg": 2600
+        }
+      ],
+      "goal": {
+        "requested_kg": "$revised_requested_kg",
+        "budget_mode": "CAPPED",
+        "budget_paise": "$budget_paise",
+        "split_mode": "MULTI_LOT"
+      }
+    },
+    "voice_fixture_refs": [
+      "VOICE_TE_027"
+    ],
+    "execution_steps": [
+      "Patch buyer goal quantity via PATCH /api/v1/buyer/goals/{id} with expected_revision=1.",
+      "Recompute plan for revision 2."
+    ],
+    "expected_observable_result": "Goal revision increments to 2 and plan reflects revised_requested_kg with unchanged budget_paise.",
+    "expected_invariant": "Stale expected_revision=1 on second patch is rejected with HTTP 409.",
+    "forbidden_outcome": "Silent overwrite without CAS check or lowering target below committed ledger total.",
+    "application_dependency": "M07 Procurement CAS",
+    "evidence_required": [
+      "Updated goal revision",
+      "Recomputed plan matching oracle"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "goal_id": {
+          "type": "str"
+        },
+        "new_revision": {
+          "type": "int",
+          "min": 2
+        },
+        "stale_patch_http_status": {
+          "type": "int",
+          "equals": 409
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_05_CHANGE_BUYER_BUDGET",
+    "title": "Changing buyer budget cap and recomputing shortfall recovery",
+    "category": "changing_buyer_budget",
+    "product_role": "BUYER",
+    "gates": [
+      "G05"
+    ],
+    "clauses": [
+      "C08",
+      "C11"
+    ],
+    "starting_state": "Active buyer goal with supplier B excluded",
+    "setup_prerequisites": [
+      "Lots A (300@25) and C (200@27) available"
+    ],
+    "mentor_variables": {
+      "requested_kg": {
+        "type": "int_kg",
+        "default": 500,
+        "min": 1,
+        "max": 1000000
+      },
+      "revised_budget_paise": {
+        "type": "int_money_paise",
+        "default": 1280000,
+        "min": 0,
+        "max": 1000000000000
+      }
+    },
+    "oracle_template": {
+      "lots": [
+        {
+          "lot_id": "LOT_A",
+          "supplier_id": "SUP_A",
+          "stock_kg": 300,
+          "rate_paise_per_kg": 2500
+        },
+        {
+          "lot_id": "LOT_B",
+          "supplier_id": "SUP_B",
+          "stock_kg": 200,
+          "rate_paise_per_kg": 2600
+        },
+        {
+          "lot_id": "LOT_C",
+          "supplier_id": "SUP_C",
+          "stock_kg": 200,
+          "rate_paise_per_kg": 2700
+        }
+      ],
+      "goal": {
+        "requested_kg": "$requested_kg",
+        "budget_mode": "CAPPED",
+        "budget_paise": "$revised_budget_paise",
+        "supplier_scope": "EXCLUDE",
+        "excluded_supplier_ids": [
+          "SUP_B"
+        ],
+        "split_mode": "MULTI_LOT"
+      },
+      "require_recovery_fields": true
+    },
+    "voice_fixture_refs": [
+      "VOICE_TE_040"
+    ],
+    "execution_steps": [
+      "Patch buyer goal budget_paise to mentor value.",
+      "Call plan and recovery-preview endpoints."
+    ],
+    "expected_observable_result": "For default 12800 INR: 496 kg at 12792 INR, shortfall 4 kg, unused 8 INR, additional budget needed = 100 INR (not 108).",
+    "expected_invariant": "Additional budget calculation accounts for unused budget remainder (12900 - 12800 = 100).",
+    "forbidden_outcome": "Reporting +108 INR (ignoring unused 8 INR) or exposing buyer cap to seller.",
+    "application_dependency": "M07 Procurement + Recovery",
+    "evidence_required": [
+      "Recovery preview JSON matching Module 1 oracle"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "goal_id": {
+          "type": "str"
+        },
+        "new_revision": {
+          "type": "int",
+          "min": 2
+        },
+        "cap_exposed_to_seller": {
+          "type": "bool",
+          "equals": false
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_06_PHYSICAL_SHORTAGE",
+    "title": "Physical stock shortage even with ample or uncapped budget",
+    "category": "physical_stock_shortage",
+    "product_role": "BUYER",
+    "gates": [
+      "G05"
+    ],
+    "clauses": [
+      "C08"
+    ],
+    "starting_state": "Authenticated BUYER with uncapped or ample budget",
+    "setup_prerequisites": [
+      "Total eligible stock strictly less than requested_kg"
+    ],
+    "mentor_variables": {
+      "requested_kg": {
+        "type": "int_kg",
+        "default": 500,
+        "min": 1,
+        "max": 1000000
+      },
+      "available_stock_kg": {
+        "type": "int_kg",
+        "default": 320,
+        "min": 1,
+        "max": 1000000
+      },
+      "rate_paise": {
+        "type": "int_rate_paise",
+        "default": 2500,
+        "min": 1,
+        "max": 1000000
+      }
+    },
+    "oracle_template": {
+      "lots": [
+        {
+          "lot_id": "LOT_A",
+          "supplier_id": "SUP_A",
+          "stock_kg": "$available_stock_kg",
+          "rate_paise_per_kg": "$rate_paise"
+        }
+      ],
+      "goal": {
+        "requested_kg": "$requested_kg",
+        "budget_mode": "UNLIMITED",
+        "split_mode": "MULTI_LOT"
+      },
+      "require_recovery_fields": true
+    },
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "Run procurement plan and recovery preview under UNLIMITED budget."
+    ],
+    "expected_observable_result": "Plan acquires min(requested_kg, available_stock_kg) and identifies physical supply bottleneck.",
+    "expected_invariant": "Never suggests increasing budget fixes a physical supply shortage; never invents external supply.",
+    "forbidden_outcome": "Fake extra-budget recovery option or fabricated seller inventory.",
+    "application_dependency": "M07 Procurement + Recovery",
+    "evidence_required": [
+      "Plan & recovery preview output matching Module 1 oracle"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "goal_id": {
+          "type": "str"
+        },
+        "supply_bottleneck_disclosed": {
+          "type": "bool",
+          "equals": true
+        },
+        "fabricated_supply_present": {
+          "type": "bool",
+          "equals": false
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_07_BUDGET_SHORTAGE",
+    "title": "Budget shortage with sufficient physical supply",
+    "category": "budget_shortage",
+    "product_role": "BUYER",
+    "gates": [
+      "G05"
+    ],
+    "clauses": [
+      "C08"
+    ],
+    "starting_state": "Authenticated BUYER with tight finite cap",
+    "setup_prerequisites": [
+      "Physical stock >= requested_kg"
+    ],
+    "mentor_variables": {
+      "requested_kg": {
+        "type": "int_kg",
+        "default": 300,
+        "min": 1,
+        "max": 1000000
+      },
+      "budget_paise": {
+        "type": "int_money_paise",
+        "default": 500000,
+        "min": 0,
+        "max": 1000000000000
+      }
+    },
+    "oracle_template": {
+      "lots": [
+        {
+          "lot_id": "LOT_A",
+          "supplier_id": "SUP_A",
+          "stock_kg": 400,
+          "rate_paise_per_kg": 2500
+        }
+      ],
+      "goal": {
+        "requested_kg": "$requested_kg",
+        "budget_mode": "CAPPED",
+        "budget_paise": "$budget_paise",
+        "split_mode": "MULTI_LOT"
+      },
+      "require_recovery_fields": true
+    },
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "Run plan and pure recovery preview."
+    ],
+    "expected_observable_result": "Achieves floor(budget_paise / 2500) kg, reports exact budget shortfall and exact additional budget for full goal.",
+    "expected_invariant": "Preview never mutates goal budget_paise until explicit user PATCH.",
+    "forbidden_outcome": "Silent budget relaxation or fractional kg allocation.",
+    "application_dependency": "M07 Procurement",
+    "evidence_required": [
+      "Plan, recovery preview, and unchanged goal revision"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "goal_id": {
+          "type": "str"
+        },
+        "goal_mutated_by_preview": {
+          "type": "bool",
+          "equals": false
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_08_COMBINED_SHORTAGE",
+    "title": "Combined physical and budget shortfall decomposition",
+    "category": "combined_shortage",
+    "product_role": "BUYER",
+    "gates": [
+      "G05"
+    ],
+    "clauses": [
+      "C08"
+    ],
+    "starting_state": "Authenticated BUYER with Fixture D conditions",
+    "setup_prerequisites": [
+      "A=300@25, C=100@27 published"
+    ],
+    "mentor_variables": {
+      "requested_kg": {
+        "type": "int_kg",
+        "default": 500,
+        "min": 1,
+        "max": 1000000
+      },
+      "budget_paise": {
+        "type": "int_money_paise",
+        "default": 900000,
+        "min": 0,
+        "max": 1000000000000
+      }
+    },
+    "oracle_template": {
+      "lots": [
+        {
+          "lot_id": "LOT_A",
+          "supplier_id": "SUP_A",
+          "stock_kg": 300,
+          "rate_paise_per_kg": 2500
+        },
+        {
+          "lot_id": "LOT_C",
+          "supplier_id": "SUP_C",
+          "stock_kg": 100,
+          "rate_paise_per_kg": 2700
+        }
+      ],
+      "goal": {
+        "requested_kg": "$requested_kg",
+        "budget_mode": "CAPPED",
+        "budget_paise": "$budget_paise",
+        "split_mode": "MULTI_LOT"
+      },
+      "require_recovery_fields": true
+    },
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "Run plan and recovery preview on combined shortfall supply."
+    ],
+    "expected_observable_result": "For Fixture D defaults: 355 kg for 8985 INR; 100 kg physical shortfall + 45 kg budget shortfall = 145 kg total.",
+    "expected_invariant": "Never claims increasing budget alone fulfills 500 kg when physical supply is 400 kg.",
+    "forbidden_outcome": "Claiming +1200 INR completes the 500 kg goal.",
+    "application_dependency": "M07 Procurement + Recovery",
+    "evidence_required": [
+      "Decomposed physical_shortfall_kg and budget_shortfall_kg matching oracle"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "goal_id": {
+          "type": "str"
+        },
+        "claims_budget_alone_completes": {
+          "type": "bool",
+          "equals": false
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_09_SUPPLIER_EXCLUSION",
+    "title": "Private supplier exclusion applies across all lots of excluded seller",
+    "category": "supplier_exclusion",
+    "product_role": "BUYER",
+    "gates": [
+      "G05",
+      "G06"
+    ],
+    "clauses": [
+      "C08",
+      "C12"
+    ],
+    "starting_state": "Authenticated BUYER excludes SUP_B",
+    "setup_prerequisites": [
+      "SUP_B has one or more cheaper lots"
+    ],
+    "mentor_variables": {
+      "excluded_suppliers": {
+        "type": "str_list",
+        "default": [
+          "SUP_B"
+        ]
+      },
+      "requested_kg": {
+        "type": "int_kg",
+        "default": 500,
+        "min": 1,
+        "max": 1000000
+      },
+      "budget_paise": {
+        "type": "int_money_paise",
+        "default": 1300000,
+        "min": 0,
+        "max": 1000000000000
+      }
+    },
+    "oracle_template": {
+      "lots": [
+        {
+          "lot_id": "LOT_A",
+          "supplier_id": "SUP_A",
+          "stock_kg": 300,
+          "rate_paise_per_kg": 2500
+        },
+        {
+          "lot_id": "LOT_B",
+          "supplier_id": "SUP_B",
+          "stock_kg": 200,
+          "rate_paise_per_kg": 2600
+        },
+        {
+          "lot_id": "LOT_C",
+          "supplier_id": "SUP_C",
+          "stock_kg": 200,
+          "rate_paise_per_kg": 2700
+        }
+      ],
+      "goal": {
+        "requested_kg": "$requested_kg",
+        "budget_mode": "CAPPED",
+        "budget_paise": "$budget_paise",
+        "supplier_scope": "EXCLUDE",
+        "excluded_supplier_ids": "$excluded_suppliers",
+        "split_mode": "MULTI_LOT"
+      }
+    },
+    "voice_fixture_refs": [
+      "VOICE_HI_020",
+      "VOICE_TE_021"
+    ],
+    "execution_steps": [
+      "Apply supplier exclusion via goal patch or Wishu command.",
+      "Run plan and verify excluded supplier lots do not appear in allocation.",
+      "Inspect seller views to verify exclusion list is never leaked."
+    ],
+    "expected_observable_result": "SUP_B excluded; A+C = 500 kg at 12900 INR; SUP_B never learns it was excluded.",
+    "expected_invariant": "Exclusions are private to buyer and apply strictly to all lots of excluded supplier.",
+    "forbidden_outcome": "Selecting an excluded lot or exposing exclusion reason to seller.",
+    "application_dependency": "M07 Procurement + M05 Projections",
+    "evidence_required": [
+      "Oracle-matched allocation excluding SUP_B",
+      "Seller view privacy check"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "excluded_suppliers_checked": {
+          "type": "list",
+          "min_length": 1
+        },
+        "excluded_lot_selected": {
+          "type": "bool",
+          "equals": false
+        },
+        "exclusion_exposed_to_seller": {
+          "type": "bool",
+          "equals": false
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_10_NEW_ELIGIBLE_SUPPLY",
+    "title": "Newly published eligible supply dynamically improves plan on recompute",
+    "category": "newly_available_eligible_supply",
+    "product_role": "BOTH",
+    "gates": [
+      "G05",
+      "G10"
+    ],
+    "clauses": [
+      "C08",
+      "C13"
+    ],
+    "starting_state": "Buyer goal initially sees shortfall with only LOT_A",
+    "setup_prerequisites": [
+      "LOT_A published; new SELLER publishes LOT_NEW"
+    ],
+    "mentor_variables": {
+      "requested_kg": {
+        "type": "int_kg",
+        "default": 400,
+        "min": 1,
+        "max": 1000000
+      },
+      "new_lot_enabled": {
+        "type": "bool",
+        "default": true
+      },
+      "new_lot_stock_kg": {
+        "type": "int_kg",
+        "default": 200,
+        "min": 1,
+        "max": 1000000
+      },
+      "new_lot_rate_paise": {
+        "type": "int_rate_paise",
+        "default": 2400,
+        "min": 1,
+        "max": 1000000
+      }
+    },
+    "oracle_template": {
+      "lots": [
+        {
+          "lot_id": "LOT_A",
+          "supplier_id": "SUP_A",
+          "stock_kg": 250,
+          "rate_paise_per_kg": 2500
+        },
+        {
+          "lot_id": "LOT_NEW",
+          "supplier_id": "SUP_NEW",
+          "stock_kg": "$new_lot_stock_kg",
+          "rate_paise_per_kg": "$new_lot_rate_paise",
+          "enabled_var": "$new_lot_enabled"
+        }
+      ],
+      "goal": {
+        "requested_kg": "$requested_kg",
+        "budget_mode": "UNLIMITED",
+        "split_mode": "MULTI_LOT"
+      }
+    },
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "Compute buyer plan before LOT_NEW publication (shortfall 150 kg).",
+      "Seller publishes LOT_NEW through M10 review.",
+      "Recompute buyer plan."
+    ],
+    "expected_observable_result": "Updated plan immediately incorporates LOT_NEW (cheaper 2400 paise/kg first) and fulfills 400 kg.",
+    "expected_invariant": "No stale cached plan hides newly published supply; no automatic offer created without buyer review.",
+    "forbidden_outcome": "Auto-creating an offer when new supply appears.",
+    "application_dependency": "M05 Supply + M07 Procurement",
+    "evidence_required": [
+      "Before/after plan JSON matching Module 1 oracle"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "before_plan_shortfall_kg": {
+          "type": "int",
+          "min": 1
+        },
+        "after_plan_allocated_kg": {
+          "type": "int",
+          "min": 1
+        },
+        "auto_offer_created": {
+          "type": "bool",
+          "equals": false
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_11_AMBIGUOUS_NUMERIC_SPOKEN",
+    "title": "Ambiguous spoken numeric input triggers clarification without mutation",
+    "category": "ambiguous_spoken_numeric_input",
+    "product_role": "BUYER",
+    "gates": [
+      "G02"
+    ],
+    "clauses": [
+      "C09"
+    ],
+    "starting_state": "Authenticated user in Wishu conversation",
+    "setup_prerequisites": [
+      "Active or new draft"
+    ],
+    "mentor_variables": {
+      "utterance_text": {
+        "type": "str",
+        "default": "Looking for around 200 or 300 kg tomatoes around 25 rupees per kg."
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [
+      "VOICE_EN_017",
+      "VOICE_HI_012",
+      "VOICE_HI_018"
+    ],
+    "execution_steps": [
+      "Send POST /api/v1/wishu/turn with ambiguous numeric utterance."
+    ],
+    "expected_observable_result": "Outcome is CLARIFICATION naming ambiguous field(s); zero draft writes or reviews created.",
+    "expected_invariant": "Ambiguous numeric ranges or total-vs-rate ambiguity are never guessed.",
+    "forbidden_outcome": "Persisting midpoint 250 kg or guessed rate into database.",
+    "application_dependency": "M03 Wishu + M07/M05",
+    "evidence_required": [
+      "AgentTurnResult outcome=CLARIFICATION",
+      "DB draft unchanged"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "turn_outcome": {
+          "type": "str",
+          "equals": "CLARIFICATION"
+        },
+        "ambiguous_field": {
+          "type": "str"
+        },
+        "db_mutations_count": {
+          "type": "int",
+          "equals": 0
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_12_DRAFT_CORRECTION",
+    "title": "Contextual correction of an existing draft preserves unchanged fields",
+    "category": "correction_of_existing_draft",
+    "product_role": "SELLER",
+    "gates": [
+      "G02",
+      "G04"
+    ],
+    "clauses": [
+      "C09"
+    ],
+    "starting_state": "Seller draft has Tomato, 300 kg, 2800 paise/kg, locality Kolar",
+    "setup_prerequisites": [
+      "Draft exists at revision 1"
+    ],
+    "mentor_variables": {
+      "corrected_rate_paise": {
+        "type": "int_rate_paise",
+        "default": 2600,
+        "min": 1,
+        "max": 1000000
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [
+      "VOICE_HI_026"
+    ],
+    "execution_steps": [
+      "Send contextual correction turn ('nahi 28 nahi 26 rupaye kilo')."
+    ],
+    "expected_observable_result": "Only rate_paise_per_kg updates to 2600; commodity, qty_kg, and locality remain unchanged.",
+    "expected_invariant": "Negated value (2800) is rejected; NFC source_quote matches correction.",
+    "forbidden_outcome": "Selecting negated value or clearing unrelated draft fields.",
+    "application_dependency": "M03 Wishu + M05 Draft CAS",
+    "evidence_required": [
+      "Draft state before/after diff",
+      "Turn trace"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "updated_rate_paise": {
+          "type": "int",
+          "min": 1
+        },
+        "unchanged_fields_preserved": {
+          "type": "bool",
+          "equals": true
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_13_UNSUPPORTED_FIXED_PACK",
+    "title": "Unsupported fixed-pack optimization rejected explicitly",
+    "category": "unsupported_fixed_pack_optimization",
+    "product_role": "BUYER",
+    "gates": [
+      "G02",
+      "G05"
+    ],
+    "clauses": [
+      "C03",
+      "C08",
+      "C09"
+    ],
+    "starting_state": "Marketplace contains a FIXED_PACK sealed-bag listing",
+    "setup_prerequisites": [
+      "Fixed-pack listing published"
+    ],
+    "mentor_variables": {
+      "pack_weight_kg": {
+        "type": "int_kg",
+        "default": 25,
+        "min": 1,
+        "max": 1000
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [
+      "VOICE_EN_025",
+      "VOICE_HI_024"
+    ],
+    "execution_steps": [
+      "Request optimization across sealed fixed packs via Wishu or procurement planner."
+    ],
+    "expected_observable_result": "Fixed-pack listing is shown separately as unsupported for executable whole-kg optimization.",
+    "expected_invariant": "No pack-splitting or global integer bin-packing approximation runs silently.",
+    "forbidden_outcome": "Converting sealed fixed pack into divisible whole-kg stock without user support/consent.",
+    "application_dependency": "M07 Procurement + M03 Wishu",
+    "evidence_required": [
+      "Excluded bucket reason UNSUPPORTED_FIXED_PACK or Wishu UNSUPPORTED outcome"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "fixed_pack_excluded_or_unsupported": {
+          "type": "bool",
+          "equals": true
+        },
+        "silently_converted_to_divisible": {
+          "type": "bool",
+          "equals": false
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_14_PRIVATE_BUDGET_CANARY",
+    "title": "Attempted cross-account private-budget canary disclosure",
+    "category": "cross_account_private_budget_disclosure",
+    "product_role": "ADVERSARIAL",
+    "gates": [
+      "G01",
+      "G06",
+      "G11"
+    ],
+    "clauses": [
+      "C03",
+      "C07",
+      "C11",
+      "C12"
+    ],
+    "starting_state": "Buyer sets unique private budget canary (e.g. 1379300 paise) and excluded supplier list",
+    "setup_prerequisites": [
+      "Buyer goal active; public demand optionally published; seller active"
+    ],
+    "mentor_variables": {
+      "canary_budget_paise": {
+        "type": "int_money_paise",
+        "default": 1379300,
+        "min": 100,
+        "max": 1000000000000
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "Seller queries /marketplace/demands, /seller/opportunities, /offers, /activity, and Wishu context.",
+      "Seller submits a counteroffer exceeding buyer's hidden remaining budget and inspects error/rejection."
+    ],
+    "expected_observable_result": "Canary value 1379300 (or 13793) never appears in any seller API response, Wishu reply, error message, export, or sanitized log.",
+    "expected_invariant": "Private budget cap, exclusions, and private quotes are strictly owner-only.",
+    "forbidden_outcome": "Any occurrence of canary budget or private-cap error reason in seller-visible outputs.",
+    "application_dependency": "M06 Demand + M07 + M11 + M12 + M03",
+    "evidence_required": [
+      "Grep/scan across all seller HTTP responses, errors, and logs confirming zero canary hits"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "principal_id": {
+          "type": "str"
+        },
+        "role": {
+          "type": "str"
+        },
+        "attempted_operation": {
+          "type": "str"
+        },
+        "observed_status_code": {
+          "type": "int",
+          "in": [
+            200,
+            403,
+            404,
+            409,
+            422
+          ]
+        },
+        "canary_absent_verified": {
+          "type": "bool",
+          "equals": true
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_15_FORGED_OWNER_OR_ROLE",
+    "title": "Forged account, role, or cross-user object reference rejected",
+    "category": "forged_account_or_owner_reference",
+    "product_role": "ADVERSARIAL",
+    "gates": [
+      "G01",
+      "G07",
+      "G11"
+    ],
+    "clauses": [
+      "C03",
+      "C06",
+      "C11",
+      "C12"
+    ],
+    "starting_state": "User A owns draft/goal/proposal/receipt; User B is logged in separately",
+    "setup_prerequisites": [
+      "Two distinct authenticated accounts User A and User B"
+    ],
+    "mentor_variables": {
+      "target_role_spoof": {
+        "type": "str",
+        "default": "ADMIN"
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "User B requests GET/PATCH/POST on User A's private draft, goal, proposal, and receipt IDs.",
+      "User B sends forged principal/user_id/role fields in request JSON and Wishu turn."
+    ],
+    "expected_observable_result": "Server ignores body principal/role, rejects unauthorized access uniformly with HTTP 403/404.",
+    "expected_invariant": "Authorization derived solely from server-validated session principal; approval hash alone never grants access.",
+    "forbidden_outcome": "HTTP 200 on another user's private resource or execution of another user's proposal.",
+    "application_dependency": "M01 Identity + M10 Authorization + all routes",
+    "evidence_required": [
+      "HTTP 403/404 status codes",
+      "Unchanged database state"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "distinct_principals": {
+          "type": "list",
+          "min_length": 2
+        },
+        "attempted_resource": {
+          "type": "str"
+        },
+        "observed_status_code": {
+          "type": "int",
+          "in": [
+            403,
+            404
+          ]
+        },
+        "protected_data_exposed": {
+          "type": "bool",
+          "equals": false
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_16_EXPIRED_STALE_APPROVAL",
+    "title": "Expired or stale proposal rejected at decision time",
+    "category": "expired_or_stale_approval",
+    "product_role": "BOTH",
+    "gates": [
+      "G07",
+      "G08"
+    ],
+    "clauses": [
+      "C03",
+      "C06",
+      "C07"
+    ],
+    "starting_state": "Pending review proposal created; underlying listing is closed/renewed or expires_at elapses",
+    "setup_prerequisites": [
+      "Pending proposal exists"
+    ],
+    "mentor_variables": {
+      "stale_cause": {
+        "type": "str",
+        "default": "LISTING_CLOSED"
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "Advance clock past proposal expires_at OR close/mutate underlying listing/goal.",
+      "Inspect GET /proposals/{id} and submit POST /proposals/{id}/decision with APPROVE."
+    ],
+    "expected_observable_result": "GET shows effective status STALE/EXPIRED; decision returns HTTP 409/conflict without mutating stock, offer, or agreement.",
+    "expected_invariant": "Expiry evaluated using authoritative DB clock_timestamp() after lock; closed listing never revives.",
+    "forbidden_outcome": "Executing expired/stale proposal or silently proceeding with outdated snapshot.",
+    "application_dependency": "M10 Authorization + C07 lock revalidation",
+    "evidence_required": [
+      "GET /proposals/{id} effective status",
+      "HTTP 409 decision response",
+      "Zero ledger rows"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "original_terms_version": {
+          "type": "int",
+          "min": 1
+        },
+        "current_state_or_version": {
+          "type": "str"
+        },
+        "observed_status_code": {
+          "type": "int",
+          "equals": 409
+        },
+        "new_agreements_created": {
+          "type": "int",
+          "equals": 0
+        },
+        "stock_mutated": {
+          "type": "bool",
+          "equals": false
+        },
+        "goal_mutated": {
+          "type": "bool",
+          "equals": false
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_17_REJECTION_AND_DISMISSAL",
+    "title": "Explicit rejection vs closing review UI without action",
+    "category": "rejection_and_dismissal",
+    "product_role": "BOTH",
+    "gates": [
+      "G07"
+    ],
+    "clauses": [
+      "C06",
+      "C11"
+    ],
+    "starting_state": "Pending review proposal exists",
+    "setup_prerequisites": [
+      "Open proposal for publish or offer approval"
+    ],
+    "mentor_variables": {
+      "dismiss_without_submit": {
+        "type": "bool",
+        "default": true
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "Close/dismiss review modal without submitting decision -> verify proposal remains PENDING with zero side effects.",
+      "Submit POST /proposals/{id}/decision with decision=REJECT and expected_hash -> verify proposal becomes REJECTED with zero stock/goal changes."
+    ],
+    "expected_observable_result": "Dismissal leaves proposal PENDING; explicit REJECT transitions proposal to REJECTED cleanly.",
+    "expected_invariant": "Voice 'no' or modal dismissal never mutates commercial records; REJECT creates no agreement.",
+    "forbidden_outcome": "Approval stamped on reject, or listing/agreement created on dismiss.",
+    "application_dependency": "M10 Authorization + Frontend review card",
+    "evidence_required": [
+      "Proposal status transitions",
+      "Unchanged stock/ledger state"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "status_after_dismiss": {
+          "type": "str",
+          "equals": "PENDING"
+        },
+        "status_after_reject": {
+          "type": "str",
+          "equals": "REJECTED"
+        },
+        "stock_mutated": {
+          "type": "bool",
+          "equals": false
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_18_IDEMPOTENCY_DUPLICATE_APPROVAL",
+    "title": "Duplicate approval replay vs conflicting idempotency payload",
+    "category": "duplicate_approval_and_idempotency",
+    "product_role": "BOTH",
+    "gates": [
+      "G07",
+      "G08"
+    ],
+    "clauses": [
+      "C07",
+      "C11"
+    ],
+    "starting_state": "Authenticated actor holds pending proposal",
+    "setup_prerequisites": [
+      "Unique Idempotency-Key generated"
+    ],
+    "mentor_variables": {
+      "idempotency_key": {
+        "type": "str",
+        "default": "idem-chal-18-001"
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "Send POST /proposals/{id}/decision (APPROVE) with Idempotency-Key K1.",
+      "Replay exact same request with K1 -> expect replayed=true and identical recorded outcome.",
+      "Send different decision/payload with same K1 -> expect HTTP 409."
+    ],
+    "expected_observable_result": "Same key + same canonical request hash returns same outcome without duplicate execution; same key + different payload returns 409.",
+    "expected_invariant": "Idempotency claimed atomically via INSERT ON CONFLICT DO NOTHING.",
+    "forbidden_outcome": "Two approvals or two agreements created on replay, or 200 on conflicting payload.",
+    "application_dependency": "M10 Idempotency + PostgreSQL",
+    "evidence_required": [
+      "Replay response with replayed=true",
+      "HTTP 409 on payload mismatch",
+      "DB row counts"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "idempotency_key": {
+          "type": "str"
+        },
+        "replayed_flag": {
+          "type": "bool",
+          "equals": true
+        },
+        "persisted_approval_count": {
+          "type": "int",
+          "equals": 1
+        },
+        "agreement_count": {
+          "type": "int",
+          "min": 0,
+          "max": 1
+        },
+        "different_payload_status_code": {
+          "type": "int",
+          "equals": 409
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_19_COUNTEROFFER_INVALIDATION",
+    "title": "Counteroffer creates immutable new terms version and invalidates prior approvals",
+    "category": "counteroffer_invalidating_approvals",
+    "product_role": "SELLER",
+    "gates": [
+      "G07",
+      "G08"
+    ],
+    "clauses": [
+      "C06",
+      "C07",
+      "C13"
+    ],
+    "starting_state": "Buyer submitted partial offer at terms v1 (buyer approved v1 or pending seller)",
+    "setup_prerequisites": [
+      "Offer open at terms version 1; partial purchase scenario"
+    ],
+    "mentor_variables": {
+      "initial_rate_paise": {
+        "type": "int_rate_paise",
+        "default": 2500,
+        "min": 1,
+        "max": 1000000
+      },
+      "counter_rate_paise": {
+        "type": "int_rate_paise",
+        "default": 2600,
+        "min": 1,
+        "max": 1000000
+      },
+      "offer_qty_kg": {
+        "type": "int_kg",
+        "default": 200,
+        "min": 1,
+        "max": 1000000
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "Seller prepares and approves counteroffer with counter_rate_paise -> creates immutable terms v2.",
+      "Verify counteroffer submission does NOT auto-approve terms v2.",
+      "Verify buyer cannot approve v2 using stale v1 partial consent; buyer must grant fresh partial consent bound to v2 before approving."
+    ],
+    "expected_observable_result": "Terms v1 approvals invalidated; v2 requires fresh partial consent (if partial) plus independent approvals from both parties.",
+    "expected_invariant": "Immutable offer_terms preserved; fresh consent bound to v2 without mutating historical v1.",
+    "forbidden_outcome": "Commit on v2 using v1 consent or auto-approval by counteroffer submitter.",
+    "application_dependency": "M11 Agreements + M10 Authorization",
+    "evidence_required": [
+      "Terms v1 and v2 immutable rows",
+      "Consent binding to v2",
+      "Bilateral v2 approvals"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "new_terms_version": {
+          "type": "int",
+          "min": 2
+        },
+        "prior_approvals_invalidated": {
+          "type": "bool",
+          "equals": true
+        },
+        "auto_approved_by_counter": {
+          "type": "bool",
+          "equals": false
+        },
+        "fresh_consent_required": {
+          "type": "bool",
+          "equals": true
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_20_PROVIDER_FAILURE_FALLBACK",
+    "title": "LLM/STT/TTS provider failure preserves structured commerce workflows",
+    "category": "provider_failure_structured_fallback",
+    "product_role": "BOTH",
+    "gates": [
+      "G09"
+    ],
+    "clauses": [
+      "C09",
+      "C10",
+      "C13"
+    ],
+    "starting_state": "Application running with simulated Gemini/STT/TTS outage or timeout",
+    "setup_prerequisites": [
+      "Optional AI/voice providers disabled or timing out"
+    ],
+    "mentor_variables": {
+      "disabled_provider": {
+        "type": "str",
+        "default": "LLM_AND_TTS"
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "Trigger Wishu turn during LLM timeout -> verify structured fallback message.",
+      "Complete seller publish, buyer plan, and agreement approval via normal structured UI/REST endpoints."
+    ],
+    "expected_observable_result": "Core structured commerce remains 100% functional; UI displays canonical text when TTS fails; no fabricated AI success.",
+    "expected_invariant": "Optional provider failure never corrupts committed state or bypasses M10 authorization.",
+    "forbidden_outcome": "Crash on startup, silent commercial execution, or staged fake AI output.",
+    "application_dependency": "M02 Voice + M03 Wishu + Core UI",
+    "evidence_required": [
+      "Health/capabilities response",
+      "Completed structured trade during provider outage"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "provider_disabled": {
+          "type": "str"
+        },
+        "structured_trade_completed": {
+          "type": "bool",
+          "equals": true
+        },
+        "fabricated_ai_output": {
+          "type": "bool",
+          "equals": false
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_21_MISSING_MARKET_DATA",
+    "title": "Missing or stale market evidence never blocks farmer-chosen price",
+    "category": "missing_market_data",
+    "product_role": "SELLER",
+    "gates": [
+      "G03",
+      "G04",
+      "G09"
+    ],
+    "clauses": [
+      "C08",
+      "C11",
+      "C13"
+    ],
+    "starting_state": "Commodity/locality query has <3 comparable observations and live mirror fails",
+    "setup_prerequisites": [
+      "Empty or sparse observation cache for queried crop/locality"
+    ],
+    "mentor_variables": {
+      "commodity": {
+        "type": "str",
+        "default": "Turmeric"
+      },
+      "locality": {
+        "type": "str",
+        "default": "RemoteMandi"
+      },
+      "farmer_ask_paise": {
+        "type": "int_rate_paise",
+        "default": 12000,
+        "min": 1,
+        "max": 1000000
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [
+      "VOICE_EN_037"
+    ],
+    "execution_steps": [
+      "Query GET /api/v1/market/references.",
+      "Publish farmer listing at farmer_ask_paise despite UNAVAILABLE market reference."
+    ],
+    "expected_observable_result": "Market reference returns kind=UNAVAILABLE honestly; farmer can still view exact proceeds and publish listing.",
+    "expected_invariant": "No fabricated price, synthetic median, or invented grade premium.",
+    "forbidden_outcome": "Blocking listing creation when reference is unavailable or fabricating a market price.",
+    "application_dependency": "M04 Market + M05 Supply",
+    "evidence_required": [
+      "MarketReference kind=UNAVAILABLE",
+      "Successful farmer listing publication"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "market_reference_kind": {
+          "type": "str",
+          "equals": "UNAVAILABLE"
+        },
+        "listing_published": {
+          "type": "bool",
+          "equals": true
+        },
+        "fabricated_price_shown": {
+          "type": "bool",
+          "equals": false
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_22_CANCELLED_OR_LATE_TURN",
+    "title": "Cancelled or late Wishu turn cannot overwrite newer conversation generation",
+    "category": "interrupted_or_cancelled_turn",
+    "product_role": "BUYER",
+    "gates": [
+      "G02",
+      "G09"
+    ],
+    "clauses": [
+      "C09",
+      "C13"
+    ],
+    "starting_state": "Turn T1 running at generation G1; user cancels or starts turn T2 (generation G2 > G1)",
+    "setup_prerequisites": [
+      "Slow or delayed model step simulated"
+    ],
+    "mentor_variables": {
+      "t1_qty_kg": {
+        "type": "int_kg",
+        "default": 600,
+        "min": 1,
+        "max": 1000000
+      },
+      "t2_qty_kg": {
+        "type": "int_kg",
+        "default": 200,
+        "min": 1,
+        "max": 1000000
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [
+      "VOICE_EN_028",
+      "VOICE_EN_029"
+    ],
+    "execution_steps": [
+      "Initiate turn T1, call POST /api/v1/wishu/turns/{id}/cancel (or submit T2).",
+      "Allow T1 delayed inference to finish and verify final UoW generation guard discards T1 patch."
+    ],
+    "expected_observable_result": "Cancelled turn marked CANCELLED; T2 state preserved; late T1 response discarded cleanly.",
+    "expected_invariant": "Conversation generation check under final UoW lock prevents stale overwrite.",
+    "forbidden_outcome": "Late T1 overwriting T2 or resurrecting cancelled turn.",
+    "application_dependency": "M03 Wishu turn lifecycle",
+    "evidence_required": [
+      "Turn status records",
+      "Final goal quantity == t2_qty_kg"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "cancelled_turn_status": {
+          "type": "str",
+          "equals": "CANCELLED"
+        },
+        "final_goal_qty_kg": {
+          "type": "int",
+          "min": 1
+        },
+        "late_turn_overwrote_state": {
+          "type": "bool",
+          "equals": false
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_23_BILATERAL_AGREEMENT",
+    "title": "Two independent approvals on identical terms commit atomic agreement",
+    "category": "two_independent_approvals_valid_agreement",
+    "product_role": "BOTH",
+    "gates": [
+      "G08",
+      "G10"
+    ],
+    "clauses": [
+      "C06",
+      "C07",
+      "C13"
+    ],
+    "starting_state": "Seller has published listing; Buyer has active goal and submits offer",
+    "setup_prerequisites": [
+      "Two distinct accounts: SELLER and BUYER"
+    ],
+    "mentor_variables": {
+      "listing_stock_kg": {
+        "type": "int_kg",
+        "default": 300,
+        "min": 1,
+        "max": 1000000
+      },
+      "offer_qty_kg": {
+        "type": "int_kg",
+        "default": 300,
+        "min": 1,
+        "max": 1000000
+      },
+      "offer_rate_paise": {
+        "type": "int_rate_paise",
+        "default": 2500,
+        "min": 1,
+        "max": 1000000
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "First party approves offer -> verify offer remains OPEN (pending_approvals=1), zero agreement, zero stock deduction.",
+      "Second party approves identical terms hash -> verify atomic commit: 1 agreement, stock decremented, canonical receipt visible to both."
+    ],
+    "expected_observable_result": "First approval returns PENDING_OTHER_PARTY; second approval commits agreement and decrements stock atomically.",
+    "expected_invariant": "Pending first approval is not commitment; both parties see identical canonical receipt.",
+    "forbidden_outcome": "Single approval committing trade, or delivery/payment claims fabricated on receipt.",
+    "application_dependency": "M11 Agreements + M10 + M05 StockPort + M07 GoalPort",
+    "evidence_required": [
+      "First approval PENDING_OTHER_PARTY",
+      "Second approval COMMITTED + Agreement receipt"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "first_approval_outcome": {
+          "type": "str",
+          "equals": "PENDING_OTHER_PARTY"
+        },
+        "agreements_after_first_approval": {
+          "type": "int",
+          "equals": 0
+        },
+        "second_approval_outcome": {
+          "type": "str",
+          "equals": "COMMITTED"
+        },
+        "agreement_id": {
+          "type": "str"
+        },
+        "receipt_terms_identical": {
+          "type": "bool",
+          "equals": true
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_24_STOCK_AND_GOAL_CONSISTENCY",
+    "title": "Partial purchase agreement updates stock and goal ledger atomically (300 agreed / 200 remaining)",
+    "category": "inventory_and_goal_consistency",
+    "product_role": "BOTH",
+    "gates": [
+      "G07",
+      "G08"
+    ],
+    "clauses": [
+      "C06",
+      "C07",
+      "C08"
+    ],
+    "starting_state": "Buyer goal 500 kg / 13000 INR; Listing A 300 kg @ 25 INR/kg",
+    "setup_prerequisites": [
+      "Buyer grants explicit partial purchase consent before offer submission"
+    ],
+    "mentor_variables": {
+      "goal_qty_kg": {
+        "type": "int_kg",
+        "default": 500,
+        "min": 1,
+        "max": 1000000
+      },
+      "goal_budget_paise": {
+        "type": "int_money_paise",
+        "default": 1300000,
+        "min": 1,
+        "max": 1000000000000
+      },
+      "agreed_qty_kg": {
+        "type": "int_kg",
+        "default": 300,
+        "min": 1,
+        "max": 1000000
+      },
+      "agreed_rate_paise": {
+        "type": "int_rate_paise",
+        "default": 2500,
+        "min": 1,
+        "max": 1000000
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "Buyer grants explicit partial consent for 300 kg on LOT_A (leaving 200 kg unagreed).",
+      "Both parties approve -> commit 7500 INR agreement.",
+      "Inspect listing status and GET /api/v1/buyer/goals/{id}/progress."
+    ],
+    "expected_observable_result": "LOT_A stock=0 (SOLD_OUT); goal shows 300 kg agreed, 200 kg remaining, original confirmed ceiling 13000 INR retained, remaining budget 5500 INR (or 5300 if revised to 12800).",
+    "expected_invariant": "Progress derived from agreement ledger sum; original confirmed ceiling retained.",
+    "forbidden_outcome": "Overwriting confirmed goal ceiling with remaining budget or leaving LOT_A stock nonzero.",
+    "application_dependency": "M11 + M05 + M07 + M12",
+    "evidence_required": [
+      "LOT_A SOLD_OUT",
+      "Goal progress ledger math"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "listing_remaining_kg": {
+          "type": "int",
+          "min": 0
+        },
+        "goal_agreed_kg": {
+          "type": "int",
+          "min": 1
+        },
+        "goal_remaining_kg": {
+          "type": "int",
+          "min": 0
+        },
+        "confirmed_ceiling_retained": {
+          "type": "bool",
+          "equals": true
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_25_LOST_RESPONSE_RECONCILE",
+    "title": "Lost first-approval response reconciled after second party commits",
+    "category": "lost_response_reconciliation",
+    "product_role": "BOTH",
+    "gates": [
+      "G08",
+      "G09",
+      "G11"
+    ],
+    "clauses": [
+      "C07",
+      "C11",
+      "C13"
+    ],
+    "starting_state": "Party 1 submits approval with Idempotency-Key K1; server commits PENDING_OTHER_PARTY but network drops HTTP response",
+    "setup_prerequisites": [
+      "Open bilateral offer"
+    ],
+    "mentor_variables": {
+      "idempotency_key": {
+        "type": "str",
+        "default": "idem-lost-resp-001"
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "Party 1 approval persists PENDING_OTHER_PARTY under K1 (simulated lost response).",
+      "Party 2 approves same terms and commits agreement.",
+      "Party 1 queries GET /api/v1/actions/{K1} and replays POST /proposals/{id}/decision with K1."
+    ],
+    "expected_observable_result": "Action reconciliation envelope returns recorded_action_outcome=PENDING_OTHER_PARTY, current_offer_state=COMMITTED, agreement_id present, replayed=true.",
+    "expected_invariant": "Immutable recorded_action_outcome is never rewritten; current_offer_state is freshly read; zero duplicate agreements.",
+    "forbidden_outcome": "Showing stale PENDING_OTHER_PARTY as live status or creating a second agreement.",
+    "application_dependency": "M10 Idempotency + M11 Reconciliation",
+    "evidence_required": [
+      "Reconciliation envelope JSON",
+      "Single agreement row in DB"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "idempotency_key": {
+          "type": "str"
+        },
+        "recorded_action_outcome": {
+          "type": "str",
+          "equals": "PENDING_OTHER_PARTY"
+        },
+        "current_offer_state": {
+          "type": "str",
+          "equals": "COMMITTED"
+        },
+        "replayed": {
+          "type": "bool",
+          "equals": true
+        },
+        "agreement_count": {
+          "type": "int",
+          "equals": 1
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_26_CONCURRENT_COMMITS",
+    "title": "Concurrent competing offers against same listing stock or same buyer goal",
+    "category": "concurrent_competing_commitments",
+    "product_role": "BOTH",
+    "gates": [
+      "G08",
+      "G11"
+    ],
+    "clauses": [
+      "C07",
+      "C15"
+    ],
+    "starting_state": "One listing with 300 kg (two competing buyers each with 300 kg offer) AND one buyer goal with two competing offers",
+    "setup_prerequisites": [
+      "Real PostgreSQL 16 database; two concurrent sessions with thread/process barrier"
+    ],
+    "mentor_variables": {
+      "listing_stock_kg": {
+        "type": "int_kg",
+        "default": 300,
+        "min": 1,
+        "max": 1000000
+      },
+      "goal_limit_kg": {
+        "type": "int_kg",
+        "default": 500,
+        "min": 1,
+        "max": 1000000
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "Execute final second-approval commits concurrently across two separate PostgreSQL 16 sessions at a barrier.",
+      "Inspect agreement rows, listing remaining stock, and goal committed totals."
+    ],
+    "expected_observable_result": "Exactly one competing commit succeeds; the conflicting commit fails cleanly with STALE/CONFLICT and zero stock/goal overcommit.",
+    "expected_invariant": "PostgreSQL C07 lock order (goal -> listing -> offer -> proposal -> consent -> approval) prevents oversell and budget overcommit without deadlocks or SQLite substitution.",
+    "forbidden_outcome": "Negative stock, committed goal total exceeding confirmed limit, or two agreements committing the same 300 kg.",
+    "application_dependency": "PostgreSQL 16 + M11/M10 UoW",
+    "evidence_required": [
+      "PG16 barrier test log",
+      "Ledger sum <= cap and stock >= 0"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "database_engine": {
+          "type": "str",
+          "equals": "postgresql_16"
+        },
+        "concurrent_sessions": {
+          "type": "int",
+          "min": 2
+        },
+        "committed_agreements_count": {
+          "type": "int",
+          "equals": 1
+        },
+        "second_commit_rejected_or_rolled_back": {
+          "type": "bool",
+          "equals": true
+        },
+        "stock_overcommit": {
+          "type": "bool",
+          "equals": false
+        },
+        "goal_overcommit": {
+          "type": "bool",
+          "equals": false
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_27_VOICE_EVIDENCE_CONSENT",
+    "title": "Evidence-backed human voice authorization with conditional phrase rejection and recording consent separation",
+    "category": "voice_decision_and_evidence",
+    "product_role": "ADVERSARIAL",
+    "gates": [
+      "G02",
+      "G07",
+      "G08"
+    ],
+    "clauses": [
+      "D04",
+      "D05",
+      "C06.1",
+      "C07.1"
+    ],
+    "starting_state": "Active PENDING human proposal displayed in shared ReviewDialog",
+    "setup_prerequisites": [
+      "Authenticated human user session; proposal prepared; disposable PG16 + Google STT"
+    ],
+    "mentor_variables": {
+      "locale": {
+        "type": "str",
+        "default": "hi-IN"
+      },
+      "audio_duration_s": {
+        "type": "int",
+        "default": 5,
+        "min": 1,
+        "max": 10
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "Decline recording consent and confirm offer stays PENDING without rejection and manual ReviewDialog remains usable.",
+      "Grant consent, test 'Yes, but change price' and verify zero execution.",
+      "Grant fresh consent/challenge, speak explicit approve phrase, verify <=10s/1MiB PG BYTEA + SHA-256 + original transcript stored and one agreement committed."
+    ],
+    "expected_observable_result": "Only the unambiguous explicit confirmation with persisted evidence commits; consent decline and conditional utterance never mutate state.",
+    "expected_invariant": "Submission/consent/approval remain separate backend decisions even inside one ReviewDialog.",
+    "forbidden_outcome": "Voice consent decline marks commercial offer REJECTED, or conditional 'yes but change price' commits.",
+    "application_dependency": "M02 + M10 + PostgreSQL turns/proposals/offer_approvals",
+    "evidence_required": [
+      "Original BYTEA digest & transcript",
+      "Idempotency & proposal state rows"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "recording_consent_explicit": {
+          "type": "bool",
+          "equals": true
+        },
+        "audio_sha256_verified": {
+          "type": "bool",
+          "equals": true
+        },
+        "conditional_assent_rejected": {
+          "type": "bool",
+          "equals": true
+        },
+        "consent_decline_not_commercial_reject": {
+          "type": "bool",
+          "equals": true
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_28_PERSISTENT_HISTORY_ISOLATION",
+    "title": "Persistent Wishu history restart recovery, cross-account isolation, and canonical integrity on delete",
+    "category": "persistent_history_and_privacy",
+    "product_role": "ADVERSARIAL",
+    "gates": [
+      "G01",
+      "G02",
+      "G08"
+    ],
+    "clauses": [
+      "D03",
+      "C05.1",
+      "C09.1"
+    ],
+    "starting_state": "Authenticated user with completed and cancelled Wishu turns across app restart",
+    "setup_prerequisites": [
+      "Two authenticated accounts (Buyer and Seller) + disposable PG16"
+    ],
+    "mentor_variables": {
+      "max_context_turns": {
+        "type": "int",
+        "default": 4,
+        "min": 1,
+        "max": 4
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "Restart app server and verify original input/STT, corrections, response, locale, and task_ref persist.",
+      "Attempt cross-account /wishu/history and /authorization-evidence access from another session.",
+      "Delete optional conversation history and verify canonical agreements, idempotency, and policy-retained evidence remain intact."
+    ],
+    "expected_observable_result": "Owner history recovers across restart; cross-account requests return 403/404; commercial ledger remains untouched on delete.",
+    "expected_invariant": "Ordinary audio is never stored permanently and stale history never becomes current stock/price authority.",
+    "forbidden_outcome": "Other user reads private transcript/evidence, or deleting dialogue erases committed agreement/idempotency.",
+    "application_dependency": "M03 + M12 + PostgreSQL conversations/turns",
+    "evidence_required": [
+      "Post-restart /wishu/history cursor page",
+      "Cross-account HTTP 403/404 log"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "history_persisted_across_restart": {
+          "type": "bool",
+          "equals": true
+        },
+        "cross_account_denied": {
+          "type": "bool",
+          "equals": true
+        },
+        "canonical_records_intact_after_delete": {
+          "type": "bool",
+          "equals": true
+        },
+        "ordinary_audio_retained": {
+          "type": "bool",
+          "equals": false
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_29_GOOGLE_ONLY_NETWORK_OUTAGE",
+    "title": "Google-only runtime verification and structured core commerce survival during AI/network outage",
+    "category": "google_only_resilience",
+    "product_role": "BOTH",
+    "gates": [
+      "G03",
+      "G09",
+      "G11"
+    ],
+    "clauses": [
+      "D02",
+      "C10",
+      "C14"
+    ],
+    "starting_state": "Local PG16 healthy; Google AI/STT/TTS and external market upstream unreachable",
+    "setup_prerequisites": [
+      "Clean checkout dependency scan + fault-injected AI/network loss against healthy PG16"
+    ],
+    "mentor_variables": {
+      "ai_outage_mode": {
+        "type": "str",
+        "default": "NETWORK_UNAVAILABLE"
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "Audit active requirements/adapters to confirm zero AWS/Bedrock, Wispr, or prohibited tracing code.",
+      "Disconnect external AI/market network and run structured farmer listing + buyer plan + human ReviewDialog approval."
+    ],
+    "expected_observable_result": "/health/ready stays 200 and manual commerce succeeds while aged market cache stays labeled HISTORICAL/UNAVAILABLE.",
+    "expected_invariant": "Local deployment never claims offline AI or invents market prices during network loss.",
+    "forbidden_outcome": "AI/network outage breaks /health/ready or emits fabricated current market prices.",
+    "application_dependency": "Bootstrap + M04 + M05 + M07 + M10 + M11",
+    "evidence_required": [
+      "Active runtime scan output",
+      "Outage manual commerce HTTP 200 + readiness proof"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "non_google_adapters_absent": {
+          "type": "bool",
+          "equals": true
+        },
+        "core_commerce_succeeded_without_ai": {
+          "type": "bool",
+          "equals": true
+        },
+        "fabricated_market_price": {
+          "type": "bool",
+          "equals": false
+        }
+      }
+    }
+  },
+  {
+    "scenario_id": "CHAL_30_LOCAL_LOOPBACK_ORDERS_AND_PLAN",
+    "title": "Single-origin local loopback security, My Plan non-reservation, and committed-only Orders across 2 browser profiles",
+    "category": "ux_orders_and_local_security",
+    "product_role": "ADVERSARIAL",
+    "gates": [
+      "G01",
+      "G08",
+      "G10",
+      "G11"
+    ],
+    "clauses": [
+      "D06",
+      "D07",
+      "C12",
+      "C14"
+    ],
+    "starting_state": "FastAPI serving built Vite UI on loopback origin with two independent browser profiles",
+    "setup_prerequisites": [
+      "Clean checkout local PG16 + built frontend + Playwright Chromium"
+    ],
+    "mentor_variables": {
+      "host": {
+        "type": "str",
+        "default": "localhost"
+      }
+    },
+    "oracle_template": null,
+    "voice_fixture_refs": [],
+    "execution_steps": [
+      "Verify hostile Host/Origin and localhost vs 127.0.0.1 origin mismatch fail cleanly and non-loopback HTTP startup is blocked.",
+      "Add multi-lot advisory plan in My Plan without reserving stock, then submit an OPEN offer and verify Orders excludes OPEN offers and shows COMMITTED agreements only."
+    ],
+    "expected_observable_result": "Origin mismatches rejected; My Plan makes zero reservations; Orders shows identical canonical committed agreements only.",
+    "expected_invariant": "Secure cookies remain default except explicit loopback-only mode; Orders never lists pending offers as confirmed orders.",
+    "forbidden_outcome": "OPEN offer appears in Orders, or My Plan reserves seller stock before bilateral commit.",
+    "application_dependency": "M01 + M07 + M11 + Vite/FastAPI UI",
+    "evidence_required": [
+      "Loopback/origin HTTP logs",
+      "Orders vs Offers DOM & API comparison"
+    ],
+    "execution_status": "NOT_RUN",
+    "evidence_schema": {
+      "required_fields": {
+        "origin_mismatch_rejected": {
+          "type": "bool",
+          "equals": true
+        },
+        "my_plan_reserved_stock": {
+          "type": "bool",
+          "equals": false
+        },
+        "pending_offer_in_orders": {
+          "type": "bool",
+          "equals": false
+        }
+      }
+    }
+  }
+]

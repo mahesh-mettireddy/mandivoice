@@ -1,0 +1,9 @@
+services:
+  app:
+    secrets: [market_key]
+    environment:
+      MARKET_LIVE: ${MARKET_LIVE:-0}
+      AGMARKNET_API_KEY_FILE: /run/secrets/market_key
+secrets:
+  market_key:
+    file: ${MV_MARKET_KEY_FILE:?Use a private market key file}

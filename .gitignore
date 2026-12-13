@@ -25,6 +25,7 @@ frontend/playwright-report/
 # Environment files and credentials (keep .env.example tracked)
 .env.*
 !.env.example
+deployment.env
 *service-account*.json
 *credentials*.json
 .secrets/
@@ -83,3 +84,6 @@ blob-report/
 .claude/
 .agent/
 .gemini/
+
+# Locally generated OpenAPI declarations
+/frontend/src/api/schema.d.ts
