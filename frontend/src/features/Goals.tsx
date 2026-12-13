@@ -83,7 +83,8 @@ function GoalSummary({goal:g}:{goal:Goal}){
  <small>{t('Pending offers','लंबित प्रस्ताव','పెండింగ్ ఆఫర్లు')} {kg(p.pending_qty_kg)} · {money(p.pending_paise)}</small></>
 }
 export function Goals({me,epoch,review}:Props){
- const t=useT(),goals=useQuery<Page<Goal>>(base,epoch),task=useAction(),create=useCreate()
+ const [cursor,setCursor]=useState('')
+ const t=useT(),goals=useQuery<Page<Goal>>(base+(cursor?'?cursor='+cursor:''),epoch),task=useAction(),create=useCreate()
  const [active,setActive]=useState<Goal>(),[editing,edit]=useState(false),[plan,setPlan]=useState<Plan>(),[preview,setPreview]=useState<{body:Input;plan:Plan}>()
  const [lot,choose]=useState<Selected>(),[allowed,allow]=useState<GoalOffer>()
  const path=base+'/'+active?.id
@@ -120,7 +121,7 @@ export function Goals({me,epoch,review}:Props){
    edit(false);return
   }
   const goal=active?await request<Goal>(path,{...body,expected_revision:active.revision},{method:'PATCH'}):await create<Goal>(base,body)
-  goals.refresh();await load(goal)
+  setCursor('');goals.refresh();await load(goal)
  }
  function submitOffer(terms:Data){
   if(!active||!lot)return
@@ -159,6 +160,8 @@ export function Goals({me,epoch,review}:Props){
  {goals.data?.items.length===0&&<p className="card">{t('No goals yet. Create one to compare available lots.','लॉट देखने के लिए लक्ष्य बनाएँ।','లాట్లు పోల్చడానికి లక్ష్యం సృష్టించండి.')}</p>}
  {goals.data?.items.map(g=><article key={g.id} className="card"><GoalSummary goal={g}/>
  <div className="row">{g.status!=='CLOSED'&&<button className="primary" disabled={task.busy} onClick={()=>void task.run(async()=>{await load(g);if(g.status==='DRAFT')edit(true)})}>{g.status==='ACTIVE'?t('View plan','योजना देखें','ప్రణాళిక చూడండి'):t('Edit draft','मसौदा बदलें','చిత్తుప్రతి మార్చండి')}</button>}
- <button disabled={task.busy} onClick={()=>void task.run(async()=>{const fresh=await create<Goal>(base+'/'+g.id+'/clone',{expected_revision:g.revision});goals.refresh();await load(fresh);edit(true)})}>{t('Repeat as draft','दोबारा बनाएँ','మళ్లీ సృష్టించు')}</button></div></article>)}</>}
+ <button disabled={task.busy} onClick={()=>void task.run(async()=>{const fresh=await create<Goal>(base+'/'+g.id+'/clone',{expected_revision:g.revision});goals.refresh();await load(fresh);edit(true)})}>{t('Repeat as draft','दोबारा बनाएँ','మళ్లీ సృష్టించు')}</button></div></article>)}
+ <div className="row">{cursor&&<button onClick={()=>setCursor('')}>{t('Latest','नवीनतम','తాజావి')}</button>}
+ {goals.data?.next_cursor&&<button onClick={()=>setCursor(goals.data!.next_cursor!)}>{t('Next goals','अगले लक्ष्य','తదుపరి లక్ష్యాలు')}</button>}</div></>}
  </section>
 }

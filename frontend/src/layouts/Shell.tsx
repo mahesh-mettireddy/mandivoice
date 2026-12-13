@@ -40,7 +40,7 @@ function Home({me,epoch,go,review}:{me:Me;epoch:number;go:Navigate;review:OpenRe
  const t=useT(),seller=me.role==='SELLER'
  const offers=useQuery<Page<Data>>('/offers',epoch),goals=useQuery<Page<Data>>(seller?null:'/buyer/goals',epoch)
  const pending=offers.data?.items.filter(r=>r.state==='OPEN'&&(r.can_approve||r.consent_required))??[]
- return <><div><small>{me.locality.office_name}, {me.locality.state} · {date(new Date().toISOString().slice(0,10))}</small>
+ return <><div><small>{me.locality.office_name}, {me.locality.state} · {date(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date()))}</small>
  <h1>{t('Welcome','स्वागत है','స్వాగతం')}, {me.display_name}</h1></div>
  <ErrorBox error={offers.error||goals.error}/>
  {pending.length>0&&<><h2>{t('Needs your decision','आपके निर्णय की ज़रूरत है','మీ నిర్ణయం కావాలి')}</h2>
@@ -106,10 +106,11 @@ export default function Shell({me,onSession,logout}:ShellProps){
    <div className="row"><Languages lang={me.language} set={language}/>{!admin&&<button className="wishu-desktop primary" onClick={()=>speak()}><Mic size={18}/>{voiceLabel}</button>}<nav aria-label="Account"><button className="avatar" aria-label={routes.at(-1)!.label} onClick={()=>go('profile')}>{me.display_name.slice(0,2).toUpperCase()}</button></nav></div></header>
    <main className="page stack">
     <ErrorBox error={task.error}/>
-    {outcome&&<div role="status" data-testid="action-outcome" className={'notice '+(outcome.current_state_status==='UNKNOWN'||['EXPIRED','STALE'].includes(outcome.recorded_action_outcome.status)?'':'success')}>
+    {outcome&&<div role="status" data-testid="action-outcome" className={'notice '+(outcome.current_state_status==='UNKNOWN'?'': ['COMMITTED','PUBLISHED','RENEWED','CONSENT_GRANTED','CLOSED'].includes(outcome.recorded_action_outcome.status)?'success':['FAILED','EXPIRED','STALE'].includes(outcome.recorded_action_outcome.status)?'danger':'')}>
     {outcome.recorded_action_outcome.status==='CONSENT_GRANTED'&&selection?.kind==='LISTING'?
      <button onClick={()=>speak()}>{t('Consent recorded. Ask Wishu to prepare the offer separately.','सहमति दर्ज हुई। Wishu से अलग से प्रस्ताव तैयार कराएँ।','సమ్మతి నమోదైంది. ఆఫర్ విడిగా సిద్ధం చేయమని Wishuని అడగండి.')}</button>:
      outcome.current_state_status==='NOT_APPLICABLE'?outcome.recorded_action_outcome.status:<div><strong>{t('Current offer','वर्तमान प्रस्ताव','ప్రస్తుత ఆఫర్')} · {outcome.current_offer_state?.state??t('Unknown','अज्ञात','తెలియదు')}</strong><small>{t('Recorded action','दर्ज कार्रवाई','నమోదైన చర్య')} · {outcome.recorded_action_outcome.status}</small></div>}</div>}
+    {screen==='home'&&!admin&&<button className="primary" onClick={()=>{select(undefined);speak()}}><Mic size={22}/>{t('Ask Wishu by voice','Wishu से बोलकर पूछें','మాట్లాడి Wishuని అడగండి')}</button>}
     {screen==='home'&&(admin?<Admin/>:<Home me={me} epoch={epoch} go={go} review={show}/>)}
     {screen==='produce'&&<Produce me={me} epoch={epoch} review={show}/>}
     {screen==='market'&&<Market me={me}/>}

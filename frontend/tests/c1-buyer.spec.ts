@@ -65,7 +65,19 @@ test('buyer recovers the plan, exchanges terms and receives a bilateral receipt'
   await field('pickup_mode').selectOption('BUYER_PICKUP')
   await field('grade_mode').selectOption('ANY')
   await field('allow_multiple').selectOption('YES')
+  const response=page.waitForResponse(r=>r.url().endsWith('/plan')&&r.request().method()==='POST')
   await button('Save and plan').click()
+  const plan=await (await response).json()
+  expect(plan).toMatchObject({qty_kg:39,total_paise:36387,shortage_kg:25,inventory_kind:'LISTING'})
+  expect(plan.limitations).toContain('NO_RESERVATION')
+  expect(plan.selected[0].listing_id).toBe(published.recorded_action_outcome.listing_id)
+  await expect(page.getByRole('heading',{name:'₹363.87',exact:true})).toBeVisible()
+  await expect(page.getByText(/No stock or budget is reserved/)).toBeVisible()
+  const checkout=await page.getByRole('button',{name:/checkout|pay now/i}).count()
+  expect(checkout).toBe(0)
+  await page.getByText(/Supply considered/).click()
+  await expect(page.locator('details').filter({hasText:'Supply considered'})).toContainText(seller)
+
   await expect(page.getByText(/25 kg short/)).toBeVisible()
   await expect(page.getByRole('heading',{name:'39 kg'})).toBeVisible()
   // A separate tab changes the cap. Refresh must replace the editor's revision too.
@@ -157,7 +169,11 @@ test('buyer recovers the plan, exchanges terms and receives a bilateral receipt'
     const committed=await (await farmer.request.get(api+'/offers/'+oid)).json()
     const receiptPath=api+'/agreements/'+committed.agreement_id
     const receipt=await (await farmer.request.get(receiptPath)).json()
-    expect(await (await page.request.get(receiptPath)).json()).toEqual(receipt)
+    const buyerReceipt=await (await page.request.get(receiptPath)).json()
+    expect(buyerReceipt).toEqual(receipt)
+    const progress=(await (await page.request.get(api+'/buyer/goals/'+current.id)).json()).progress
+    expect(progress).toMatchObject({remaining_qty_kg:45,remaining_budget_paise:990,committed_qty_kg:19,committed_paise:17670})
+    expect(committed.state).toBe('COMMITTED')
     expect(receipt).toMatchObject({offer_id:oid,terms:{qty_kg:19,rate_paise_per_kg:930,total_paise:17670,terms_version:2}})
     expect(receipt.terms.terms_hash).toMatch(/^[a-f0-9]{64}$/)
     expect((await (await request.get(marketplace)).json()).items[0].remaining_qty_kg).toBe(20)
@@ -171,6 +187,16 @@ test('buyer recovers the plan, exchanges terms and receives a bilateral receipt'
       expect(orders.items).toHaveLength(1)
       expect(orders.items[0].id).toBe(committed.agreement_id)
     }
+    const safeTerms=(r:typeof receipt)=>({agreement_id:r.id,qty_kg:r.terms.qty_kg,rate_paise_per_kg:r.terms.rate_paise_per_kg,total_paise:r.terms.total_paise,terms_hash:r.terms.terms_hash})
+    const orders=await (await farmer.request.get(api+'/agreements')).json()
+    await test.info().attach('commercial-observations',{contentType:'application/json',body:Buffer.from(JSON.stringify({
+      plan:{advisory_only:plan.limitations.includes('NO_RESERVATION'),shortfall_kg:plan.shortage_kg,
+        supplier_exclusions:plan.considered.filter((l:{reason:string})=>l.reason==='SUPPLIER_SCOPE').length},
+      checkout,planTotal:plan.total_paise,stockBefore:39,stockAfter:20,
+      buyer:safeTerms(buyerReceipt),seller:safeTerms(receipt),
+      orders:orders.items.map((row:{id:string})=>({...row,state:row.id===committed.agreement_id?committed.state:null})),
+      privateLeak:/budget|goal_id|supplier_ids/.test(JSON.stringify([receipt,orders]))
+    }))})
     await nav('My History').click()
     const history=page.getByRole('region',{name:'My History'})
     await history.getByRole('button',{name:'Agreements',exact:true}).click()

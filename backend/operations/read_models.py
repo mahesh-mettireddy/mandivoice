@@ -45,7 +45,7 @@ def timeline(u: Uow, actor: Principal, cursor: UUID | None, limit: int, category
              UNION ALL
              SELECT id,created_at,'DECISION',jsonb_build_object(
                'status',COALESCE(safe_result->>'status',status),'provider_transcript',provider_transcript,
-               'evidence_id',id,'proposal_action', voice_metadata#>>'{review,action}')
+               'evidence_id',id,'proposal_action', (SELECT p.action_kind FROM proposals p WHERE p.id=turns.target_id AND p.actor_id=turns.actor_id))
              FROM turns WHERE actor_id=:actor AND modality='VOICE_DECISION'
                AND voice_audio IS NOT NULL AND voice_expires_at>clock_timestamp()
              UNION ALL

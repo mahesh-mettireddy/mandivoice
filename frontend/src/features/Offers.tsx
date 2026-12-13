@@ -7,20 +7,22 @@ import type {Selection} from './WishuCard'
 import {useT} from '../i18n'
 
 export function TermsForm({label,initial,submit,busy}:{label:string;initial:Data;submit:(body:Data)=>void;busy:boolean}){
+ const t=useT()
  function save(e:FormEvent<HTMLFormElement>){
   e.preventDefault()
   const f=new FormData(e.currentTarget)
   submit({qty_kg:Number(f.get('qty')),rate_paise_per_kg:paise(String(f.get('rate')),'rate'),pickup:String(f.get('pickup'))})
  }
  return <form onSubmit={save} className="stack">
-  <label>Quantity in kg<input name="qty" type="number" min={1} step={1} max={1000000} defaultValue={initial.qty_kg} required/></label>
-  <label>Price (₹/kg)<Rupees kind="rate" name="rate" defaultValue={rupeeInput(initial.rate_paise_per_kg)} required/></label>
-  <label>Collection date<input name="pickup" type="date" min={initial.earliest_pickup} max={initial.latest_pickup} defaultValue={initial.pickup} required/></label>
+  <label>{t('Quantity in kg','मात्रा किलो में','పరిమాణం కిలోల్లో')}<input name="qty" type="number" min={1} step={1} max={1000000} defaultValue={initial.qty_kg} required/></label>
+  <label>{t('Price (₹/kg)','भाव (₹/किलो)','ధర (₹/కిలో)')}<Rupees kind="rate" name="rate" defaultValue={rupeeInput(initial.rate_paise_per_kg)} required/></label>
+  <label>{t('Collection date','माल उठाने की तारीख','సేకరణ తేదీ')}<input name="pickup" type="date" min={initial.earliest_pickup} max={initial.latest_pickup} defaultValue={initial.pickup} required/></label>
   <button className="primary" disabled={busy}>{label}</button>
  </form>
 }
 export function Offers({epoch,review,speak}:{epoch:number;review:(r:Review)=>void;speak:(s:Selection)=>void}){
- const offers=useQuery<Page<Data>>('/offers',epoch),task=useAction(),t=useT()
+ const [cursor,setCursor]=useState('')
+ const offers=useQuery<Page<Data>>('/offers'+(cursor?'?cursor='+cursor:''),epoch),task=useAction(),t=useT()
  const [counter,setCounter]=useState<Data>(),[receipt,setReceipt]=useState<Data>()
  function prepare(row:Data,action:string,fields:Data={}){
   void task.run(async()=>{
@@ -33,26 +35,28 @@ export function Offers({epoch,review,speak}:{epoch:number;review:(r:Review)=>voi
   <button disabled={offers.loading} onClick={offers.refresh}>{t('Refresh offers','प्रस्ताव फिर देखें','ఆఫర్లను మళ్లీ చూడండి')}</button></div>
   {offers.loading&&<Loading/>}
   <ErrorBox error={task.error||offers.error} retry={offers.error?offers.refresh:undefined}/>
-  {offers.data?.items.length===0&&<article className="card">Offers between buyers and sellers will appear here.</article>}
+  {offers.data?.items.length===0&&<article className="card">{t('Offers between buyers and sellers will appear here.','खरीदारों और विक्रेताओं के प्रस्ताव यहाँ दिखेंगे।','కొనుగోలుదారులు, రైతుల ఆఫర్లు ఇక్కడ కనిపిస్తాయి.')}</article>}
   {offers.data?.items.map(row=><article className="card" key={row.id}>
    <div className="spread"><h3>{row.commodity}</h3><small>{row.state}</small></div>
    <p>{row.seller} · {row.buyer}</p>
    <p>{kg(row.terms.qty_kg)} × {money(row.terms.rate_paise_per_kg)} / kg · <strong>{money(row.terms.total_paise)}</strong></p>
    <small>Collect {date(row.terms.pickup)} · Terms {row.terms.terms_version}</small>
-   <p>Buyer {row.buyer_approved?'approved':'awaiting approval'} · Seller {row.seller_approved?'approved':'awaiting approval'}</p>
+   <p>{t('Buyer','खरीदार','కొనుగోలుదారు')} · {row.buyer_approved?t('approved','स्वीकृत','ఆమోదించారు'):t('not approved','स्वीकृति नहीं','ఆమోదం లేదు')} · {t('Seller','विक्रेता','రైతు')} · {row.seller_approved?t('approved','स्वीकृत','ఆమోదించారు'):t('not approved','स्वीकृति नहीं','ఆమోదం లేదు')}</p>
    <div className="row">
     <button onClick={()=>speak({kind:'OFFER',id:row.id,version:row.version,label:row.commodity})}>{t('Ask Wishu','Wishu से पूछें','Wishu ను అడగండి')}</button>
-    {row.can_approve&&<button className="primary" onClick={()=>prepare(row,'approval')}>Review terms</button>}
-    {row.consent_required&&<button onClick={()=>prepare(row,'partial-consent')}>Review partial purchase</button>}
-    {row.can_counter&&<button onClick={()=>setCounter(row)}>Counteroffer</button>}
-    {row.can_reject&&<button onClick={()=>prepare(row,'reject')}>Review rejection</button>}
-    {row.can_withdraw&&<button onClick={()=>prepare(row,'withdraw')}>Review withdrawal</button>}
-    {row.agreement_id&&<button onClick={()=>void task.run(async()=>setReceipt(await request('/agreements/'+row.agreement_id)))}>View receipt</button>}
+    {row.can_approve&&<button className="primary" onClick={()=>prepare(row,'approval')}>{t('Review terms','शर्तें जाँचें','నిబంధనలు చూడండి')}</button>}
+    {row.consent_required&&<button onClick={()=>prepare(row,'partial-consent')}>{t('Review partial purchase','आंशिक खरीद जाँचें','పాక్షిక కొనుగోలు చూడండి')}</button>}
+    {row.can_counter&&<button onClick={()=>setCounter(row)}>{t('Counteroffer','जवाबी प्रस्ताव','ప్రతి ఆఫర్')}</button>}
+    {row.can_reject&&<button onClick={()=>prepare(row,'reject')}>{t('Review rejection','अस्वीकृति जाँचें','తిరస్కరణ చూడండి')}</button>}
+    {row.can_withdraw&&<button onClick={()=>prepare(row,'withdraw')}>{t('Review withdrawal','वापसी जाँचें','ఉపసంహరణ చూడండి')}</button>}
+    {row.agreement_id&&<button onClick={()=>void task.run(async()=>setReceipt(await request('/agreements/'+row.agreement_id)))}>{t('View receipt','रसीद देखें','రసీదు చూడండి')}</button>}
    </div>
   </article>)}
-  {counter&&<Dialog title="Propose new terms" close={()=>setCounter(undefined)}><ErrorBox error={task.error}/>
-  <TermsForm label="Review counteroffer" initial={counter.terms} busy={task.busy} submit={body=>prepare(counter,'counter',body)}/></Dialog>}
-  {receipt&&<Dialog title="Agreement receipt" close={()=>setReceipt(undefined)}><p>Agreement {receipt.id}</p><Fields data={receipt}/></Dialog>}
+  <div className="row">{cursor&&<button onClick={()=>setCursor('')}>{t('Latest','नवीनतम','తాజావి')}</button>}
+   {offers.data?.next_cursor&&<button onClick={()=>setCursor(offers.data!.next_cursor!)}>{t('Next offers','अगले प्रस्ताव','తదుపరి ఆఫర్లు')}</button>}</div>
+  {counter&&<Dialog title={t('Propose new terms','नई शर्तें रखें','కొత్త నిబంధనలు సూచించండి')} close={()=>setCounter(undefined)}><ErrorBox error={task.error}/>
+  <TermsForm label={t('Review counteroffer','जवाबी प्रस्ताव जाँचें','ప్రతి ఆఫర్ చూడండి')} initial={counter.terms} busy={task.busy} submit={body=>prepare(counter,'counter',body)}/></Dialog>}
+  {receipt&&<Dialog title={t('Agreement receipt','समझौते की रसीद','ఒప్పంద రసీదు')} close={()=>setReceipt(undefined)}><p>Agreement {receipt.id}</p><Fields data={receipt}/></Dialog>}
  </section>
 }
 export function SupplySearch({epoch,review,speak}:{epoch:number;review:(r:Review)=>void;speak:(s:Selection)=>void}){

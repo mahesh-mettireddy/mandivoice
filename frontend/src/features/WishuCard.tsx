@@ -26,12 +26,20 @@ export function WishuCard({card,busy,review,select,edit}:Props){
  }
  const data:Data=card.kind==='REVIEW'?card.data.canonical_display:card.data
  if(card.kind==='COMPARISON')return <Amounts data={data}/>
- const {items,prices,fields,...summary}=data
+ const {items,prices,fields,selected,...summary}=data
+ const plan=card.kind==='PLAN'&&data.inventory_kind==='LISTING'&&!data.preview
+ if(!plan&&selected)summary.selected=selected
  const rows:Data[]=items??prices??[]
  const task=['PRODUCE_DRAFT','GOAL','QUOTE_BATCH'].includes(card.kind)
  return <article className="card stack wishu-result" aria-label={labels[card.kind]}>
   <h3>{labels[card.kind]}</h3>
   <Fields data={visible({...summary,...fields})}/>
+  {plan&&selected?.map((lot:Data)=> <div className="stack" key={lot.listing_id}>
+   <Fields data={visible(lot)}/>
+   {select&&lot.listing_id&&lot.version&&<button disabled={busy} onClick={()=>select({kind:'LISTING',id:lot.listing_id,version:lot.version,label:lot.seller_name})}>
+    {t('Select lot','लॉट चुनें','లాట్ ఎంచుకోండి')} · {lot.seller_name}
+   </button>}
+  </div>)}
   {rows.map((row,i)=><div key={row.id??i} className="stack">
    <Fields data={visible(row)}/>
    {select&&['STOCK','SUPPLY','OFFER'].includes(card.kind)&&row.version&&row.id&&
