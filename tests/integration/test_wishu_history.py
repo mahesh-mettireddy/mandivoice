@@ -668,3 +668,41 @@ def test_residual_oversized_multipart_file():
                               files={"audio":("a.wav",bytes(wishu_http.MAX_BYTES+1),"audio/wav")})
         assert response.status_code == 413
         assert owner.get("/api/v1/wishu/turns/"+key).status_code == 404
+
+
+@pytest.mark.parametrize("role,message", [
+    ("SELLER","Counter at 24 rupees"),
+    ("SELLER","What if I sell 80 kg?"),
+    ("SELLER","Close my tomato listing"),
+    ("BUYER","How much would 80 kg cost?"),
+    ("BUYER","Find 100 kg of tomato near me"),
+])
+def test_unrelated_fallback_preserves_active_task(role, message):
+    with client() as owner:
+        _, me = register(owner,role)
+
+        def say(text):
+            res = owner.post("/api/v1/wishu/turn",json={
+                "client_turn_id":str(uuid4()),"modality":"TEXT","text":text})
+            assert res.status_code == 200
+            return res.json()
+
+        seller = role=="SELLER"
+        first = say("Sell Tomato 37 kg" if seller else "Buy Tomato 37 kg budget ₹1500")
+        assert first["outcome"] == "DRAFT"
+        before = owner.get("/api/v1/wishu/tasks").json()
+        result = say(message)
+        assert result["outcome"] in {"CLARIFICATION","INFORMATION"}
+        after = owner.get("/api/v1/wishu/tasks").json()
+        for key in ("active_card","active_task","items"):
+            assert after[key] == before[key]
+        with engine.connect() as conn:
+            assert not Sql(conn).all("SELECT id FROM proposals WHERE actor_id=:actor",actor=me["user_id"])
+        correction = say("24 rupees per kg" if seller else "Please change the quantity to 45 kg")
+        assert correction["outcome"] == "DRAFT"
+        assert correction["task_ref"]["id"] == first["task_ref"]["id"]
+        data = correction["cards"][0]["data"]
+        if seller:
+            assert data["fields"]["ask_rate_paise_per_kg"] == 2400
+        else:
+            assert data["qty_kg"] == 45

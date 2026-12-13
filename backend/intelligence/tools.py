@@ -553,6 +553,18 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
         raise Clarify("help")
     if ctx or (model and model_tool not in {"seller_draft_patch","goal_patch","preview_recovery"}):
         raise Clarify("target")
+    if model is None:
+        # A missing commercial target must never fall through to the active draft.
+        if words(s, "counter|counteroffer|counter offer|withdraw|close|accept|consent|"
+                    "जवाबी|वापस|बंद|स्वीकार|सहमति|కౌంటర్|ఉపసంహరించు|మూసివేయి|సమ్మతి|ఆమోదించు"):
+            raise Clarify("target")
+        # Only buyer goals have a read-only preview. Keep bare field replies
+        # (for example, '24 rupees per kg') and explicit corrections available.
+        if seller and words(s, "what if|preview|अगर|ఒకవేళ"):
+            raise Clarify("ambiguous")
+        if words(s, "how much|how many|would it|would i|what would|what is|find|search|near me|"
+                    "look for|show me|who wants|कितना|कितने|खोजो|ढूँढो|ఎంత|ఎన్ని|వెతుకు"):
+            raise Clarify("help")
     create=words(s,"new|new draft|नया|కొత్త")
     if model and (model.intent=="CREATE_DRAFT") != (not task or create):
         raise Clarify("target")
