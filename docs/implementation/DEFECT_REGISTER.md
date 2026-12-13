@@ -30,3 +30,5 @@ Residual regression coverage · F03–06, F10 (server), F21 covered in test_wish
 Recorded review · F07/F08/F10 synthetic browser regressions pass. Live and physical verification remain blocked.
 
 A14 · Dialog lock propagation now precedes paint. Delayed challenge and readback checks passed three times each on Chromium using test fixtures. Hardware verification remains open.
+
+A02 · Optional session controller on feature/v1-m12-hands-free. Synthetic five-turn browser probe and late-grant cancellation passed. Require physical EN/HI/TE and noisy-room checks before release.

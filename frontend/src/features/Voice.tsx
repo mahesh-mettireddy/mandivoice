@@ -46,7 +46,7 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
   reset();select();setPage('');reload(n=>n+1);openTyping()
  }
  async function openReview(card:Review){
-  stopSpeech()
+  stopLoop()
   const proposal=await request<Review>('/proposals/'+card.id)
   if(!active.current)return
   if(proposal.id!==card.id||proposal.hash!==card.hash||proposal.action!==card.action){
@@ -75,6 +75,29 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
  const recordingRef=useRef(false)
  const active=useRef(true)
  const playbackGeneration=useRef(0)
+
+ const loop=useRef<{turns:number;timer:number}|null>(null)
+ const [handsFree,setHandsFree]=useState(false)
+ const [resumeAt,setResumeAt]=useState<number|null>(null)
+ function endLoop(){
+  if(!loop.current)return
+  window.clearTimeout(loop.current.timer)
+  loop.current=null
+  if(active.current){setHandsFree(false);setResumeAt(null)}
+ }
+ function stopLoop(){
+  endLoop()
+  recorder.discard()
+  cancelTurn()
+  stopSpeech()
+ }
+ function startLoop(){
+  if(loop.current||busy||document.hidden||needsReview)return
+  stopSpeech();unlockPlayer();task.clear();setWarning('')
+  loop.current={turns:0,timer:window.setTimeout(stopLoop,180000)}
+  setHandsFree(true)
+  void recorder.start()
+ }
 
  function unlockPlayer(){
   if(typeof Audio==='undefined')return
@@ -131,11 +154,14 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
     setInput(value.outcome==='CLARIFICATION'?(value.transcript??''):'')
     if(value.outcome==='DRAFT')changed()
     if((voiceTurn||!!value.transcript)&&value.speech_status==='AVAILABLE'&&cap.data?.speech_locales?.includes(me.language)&&!document.hidden){
+     const token=loop.current
      void listen(value,false).catch((error)=>{
+      if(token&&loop.current!==token)return
+      endLoop()
       if(error instanceof DOMException&&error.name==='NotAllowedError')return
       if(active.current)setWarning(t('Audio unavailable. Read the reply or tap Listen again.','आवाज़ उपलब्ध नहीं है। जवाब पढ़ें या फिर सुनें।','ఆడియో అందుబాటులో లేదు. సమాధానం చదవండి లేదా మళ్లీ వినండి.'))
      })
-    }
+    }else endLoop()
    }
   }finally{
    if(inFlight.current?.id===id)inFlight.current=undefined
@@ -145,6 +171,7 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
 
  const meter=useRef<HTMLMeterElement>(null)
  const recorder=useRecorder(30,blob=>{
+  if(document.hidden||!active.current)return
   if(blob.size>5*1024*1024){
    setWarning(t('The recording is too large. Try a shorter clip or type.','रिकॉर्डिंग बड़ी है। छोटा संदेश रिकॉर्ड करें या लिखें।','రికార్డింగ్ పెద్దది. చిన్న సందేశాన్ని రికార్డ్ చేయండి లేదా టైప్ చేయండి.'))
    return
@@ -176,12 +203,13 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
  }
  useEffect(()=>{
   active.current=true
-  function stopAudio(){recorder.discard();stopSpeech()}
+  function stopAudio(){stopLoop()}
   function hidden(){if(document.hidden)stopAudio()}
   document.addEventListener('visibilitychange',hidden)
   window.addEventListener('review-voice-active',stopAudio)
   return ()=>{
    active.current=false
+   endLoop()
    document.removeEventListener('visibilitychange',hidden)
    window.removeEventListener('review-voice-active',stopAudio)
    cancelTurn()
@@ -226,8 +254,23 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
   node.muted=false
   node.src=url
   player.current={node,url}
-  const finished=()=>{if(player.current?.node===node)stopSpeech()}
-  node.onended=finished
+  const token=loop.current
+  const finished=()=>{
+   if(player.current?.node!==node||generation!==playbackGeneration.current)return
+   stopSpeech()
+   endLoop()
+  }
+  node.onended=()=>{
+   if(player.current?.node!==node||generation!==playbackGeneration.current)return
+   stopSpeech()
+   if(!token||loop.current!==token)return
+   if(++token.turns>=10||document.hidden||answer.proposal_id||answer.cards.some(c=>c.kind==='REVIEW')
+      ||!['INFORMATION','DRAFT','CLARIFICATION','RECOMMENDATION'].includes(answer.outcome)){
+    endLoop()
+    return
+   }
+   setResumeAt(answer.generation)
+  }
   node.onerror=finished
   try{
    await node.play()
@@ -249,7 +292,7 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
 
  const available=cap.data?.recognition_locales?.includes(me.language)===true
  const syncing=Boolean(reply&&context.data&&context.data.generation<reply.generation)
- const busy=task.busy||recorder.recording||recorder.pending||!context.data||syncing
+ const busy=handsFree||task.busy||recorder.recording||recorder.pending||!context.data||syncing
  const processing=task.busy&&!!inFlight.current
  const needsReview=!!reply?.cards.some(c=>c.kind==='REVIEW')
  const failedTurn=!!reply&&['FAILED','EXPIRED','STALE','UNCERTAIN','CANCELLED','REJECTED'].includes(reply.outcome)
@@ -257,7 +300,46 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
   :playing?'speaking':(task.error||recorder.error||warning||failedTurn)?'failed':needsReview?'review':reply?.outcome==='CLARIFICATION'?'clarify':reply?'result':!available?'unavailable':'idle'
  const showComposer=typing||!available||reply?.outcome==='CLARIFICATION'
 
+ // Wait for both completed playback and a fresh, matching task snapshot.
+ useEffect(()=>{
+  const token=loop.current
+  if(!token)return
+  if(recorder.error||task.error||context.error){stopLoop();return}
+  if(resumeAt===null||!context.data||task.busy)return
+  if(context.data.generation!==resumeAt||!available||needsReview||document.hidden){stopLoop();return}
+  const timer=window.setTimeout(()=>{
+   if(loop.current!==token||!active.current||document.hidden||player.current||recordingRef.current||inFlight.current)return
+   setResumeAt(null)
+   void recorder.start()
+  },350)
+  return ()=>window.clearTimeout(timer)
+ },[resumeAt,context.data,context.error,task.busy,task.error,recorder.error,available,needsReview])
+
+ useEffect(()=>{
+  if(!handsFree||!recorder.recording)return
+  const token=loop.current
+  const began=performance.now()
+  let onset=0,last=0,heard=false
+  const timer=window.setInterval(()=>{
+   if(!token||token!==loop.current||document.hidden)return
+   const now=performance.now()
+   if(recorder.level.current>0.065){
+    if(!onset||now-last>160)onset=now
+    last=now
+    if(now-onset>=120)heard=true
+   }
+   if(heard&&now-last>=850){
+    window.clearInterval(timer)
+    recorder.stop()
+   }else if(!heard&&now-began>=10000){
+    stopLoop()
+   }
+  },40)
+  return ()=>window.clearInterval(timer)
+ },[handsFree,recorder.recording,recorder.level,recorder.stop])
+
  function tapMic(){
+  if(loop.current){stopLoop();return}
   if(recorder.recording){unlockPlayer();recorder.stop();return}
   if(recorder.pending){recorder.discard();return}
   if(!available){openTyping();return}
@@ -268,7 +350,7 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
   idle:[t('Tap to speak','बोलने के लिए दबाएँ','మాట్లాడటానికి నొక్కండి'),t('Speak in your language. You can also type.','अपनी भाषा में बोलें। लिख भी सकते हैं।','మీ భాషలో మాట్లాడండి. టైప్ కూడా చేయవచ్చు.')],
   unavailable:[t('Voice is not available right now','अभी आवाज़ उपलब्ध नहीं है','ప్రస్తుతం వాయిస్ అందుబాటులో లేదు'),t('Speech service is not configured for this language. Typing works fully.','इस भाषा के लिए आवाज़ सेवा चालू नहीं है। लिखकर सब कुछ कर सकते हैं।','ఈ భాషకు వాయిస్ సేవ సెటప్ కాలేదు. టైప్ చేసి అన్నీ చేయవచ్చు.')],
   permission:[t('Allow microphone access','माइक्रोफ़ोन की अनुमति दें','మైక్రోఫోన్ అనుమతి ఇవ్వండి'),t('Your browser is asking for permission.','ब्राउज़र अनुमति माँग रहा है।','మీ బ్రౌజర్ అనుమతి అడుగుతోంది.')],
-  recording:[t('Listening — tap to finish','सुन रहा है — पूरा करने के लिए दबाएँ','వింటోంది — ముగించడానికి నొక్కండి'),t('Up to 30 seconds.','अधिकतम 30 सेकंड।','గరిష్ఠంగా 30 సెకన్లు.')],
+  recording:handsFree?[t('Listening for speech','सुन रहा हूँ','వింటున్నాను'),t('Pause to send. Up to 30 seconds.','भेजने के लिए रुकें। अधिकतम 30 सेकंड।','పంపడానికి ఆగండి. గరిష్ఠంగా 30 సెకన్లు.')]:[t('Listening — tap to finish','सुन रहा है — पूरा करने के लिए दबाएँ','వింటోంది — ముగించడానికి నొక్కండి'),t('Up to 30 seconds.','अधिकतम 30 सेकंड।','గరిష్ఠంగా 30 సెకన్లు.')],
   processing:[t('Wishu is working on it','Wishu काम कर रहा है','Wishu పని చేస్తోంది'),t('You can cancel this request.','आप यह अनुरोध रद्द कर सकते हैं।','ఈ అభ్యర్థనను రద్దు చేయవచ్చు.')],
   speaking:[t('Wishu is speaking','Wishu बोल रहा है','Wishu మాట్లాడుతోంది'),''],
   clarify:reply?.error_code==='REQUEST'
@@ -340,7 +422,7 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
    <small className="muted">{t('Suggestions only prepare a review. Nothing is sent until you approve.','सुझाव केवल समीक्षा तैयार करते हैं। आपकी मंज़ूरी तक कुछ नहीं भेजा जाता।','సూచనలు సమీక్షను మాత్రమే సిద్ధం చేస్తాయి. మీరు ఆమోదించే వరకు ఏదీ పంపబడదు.')}</small>
   </div>}
   <div className={'mic-zone '+phase} ref={zone}>
-   <button type="button" className={'mic '+phase+(cap.data&&!available?' unavailable':'')} aria-label={micLabel} aria-pressed={recorder.recording} disabled={phase==='loading'||processing}
+   <button type="button" className={'mic '+phase+(cap.data&&!available?' unavailable':'')} aria-label={micLabel} aria-pressed={recorder.recording} disabled={handsFree||phase==='loading'||processing||syncing||task.busy}
     onClick={tapMic} data-testid="wishu-mic-button">
     {recorder.recording?<Square size={34} fill="currentColor" aria-hidden="true"/>:available||!cap.data?<Mic size={44} aria-hidden="true"/>:<Keyboard size={40} aria-hidden="true"/>}
    </button>
@@ -352,12 +434,15 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
   {recorder.recording&&<><Waveform level={recorder.level} zone={zone}/>
    <meter className="sr-only" ref={meter} min={0} max={1} value={0} aria-label={t('Microphone level','माइक्रोफ़ोन स्तर','మైక్రోఫోన్ స్థాయి')}/></>}
   <div className="stage-controls">
-   {recorder.recording&&<><button type="button" onClick={recorder.stop} data-testid="wishu-finish-button"><Square size={16} aria-hidden="true"/>{t('Finish','पूरा करें','ముగించండి')}</button>
+   {handsFree?<button type="button" className="danger" onClick={stopLoop} data-testid="wishu-session-stop">{t('Stop conversation','बातचीत रोकें','సంభాషణ ఆపండి')}</button>:
+    available&&cap.data?.speech_locales?.includes(me.language)&&!needsReview&&!playing&&
+    <button type="button" disabled={busy} onClick={startLoop} data-testid="wishu-session-start">{t('Start hands-free conversation','हाथ लगाए बिना बातचीत शुरू करें','హ్యాండ్స్ ఫ్రీ సంభాషణ ప్రారంభించండి')}</button>}
+   {!handsFree&&recorder.recording&&<><button type="button" onClick={recorder.stop} data-testid="wishu-finish-button"><Square size={16} aria-hidden="true"/>{t('Finish','पूरा करें','ముగించండి')}</button>
     <button type="button" className="danger" onClick={recorder.discard} data-testid="wishu-discard-button"><Trash2 size={16} aria-hidden="true"/>{t('Discard','हटाएँ','తీసివేయండి')}</button></>}
-   {recorder.pending&&<button type="button" onClick={recorder.discard}>{t('Cancel','रद्द करें','రద్దు')}</button>}
-   {processing&&<button type="button" onClick={cancelTurn} data-testid="wishu-cancel-request-button">{t('Cancel request','अनुरोध रद्द करें','అభ్యర్థన రద్దు చేయండి')}</button>}
-   {playing&&<button type="button" onClick={stopSpeech}>{t('Stop playback','चलाना रोकें','ప్లేబ్యాక్ ఆపండి')}</button>}
-   {available&&!showComposer&&!recorder.recording&&!recorder.pending&&!processing&&
+   {!handsFree&&recorder.pending&&<button type="button" onClick={recorder.discard}>{t('Cancel','रद्द करें','రద్దు')}</button>}
+   {!handsFree&&processing&&<button type="button" onClick={cancelTurn} data-testid="wishu-cancel-request-button">{t('Cancel request','अनुरोध रद्द करें','అభ్యర్థన రద్దు చేయండి')}</button>}
+   {!handsFree&&playing&&<button type="button" onClick={stopSpeech}>{t('Stop playback','चलाना रोकें','ప్లేబ్యాక్ ఆపండి')}</button>}
+   {!handsFree&&available&&!showComposer&&!recorder.recording&&!recorder.pending&&!processing&&
     <button type="button" className="type-toggle" onClick={openTyping} data-testid="wishu-type-instead-button"><Keyboard size={16} aria-hidden="true"/>{t('Type instead','लिखकर पूछें','టైప్ చేయండి')}</button>}
   </div>
   {recorder.error&&<p role="alert" className="notice danger">{recorder.error==='oversize'||recorder.error==='empty'
@@ -366,18 +451,18 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
   {warning&&<p role="alert" className="notice">{warning}</p>}
   <ErrorBox error={cap.error} retry={cap.refresh}/>
 
-  {!reply&&hints.length>0&&!processing&&!recorder.recording&&!recorder.pending&&<div className="hints" aria-label={t('Examples','उदाहरण','ఉదాహరణలు')}>
+  {!handsFree&&!reply&&hints.length>0&&!processing&&!recorder.recording&&!recorder.pending&&<div className="hints" aria-label={t('Examples','उदाहरण','ఉదాహరణలు')}>
    {hints.map(h=><button key={h} type="button" className="hint" onClick={()=>{setInput(h);openTyping()}}>“{h}”</button>)}</div>}
 
   <ErrorBox error={task.error}/>
   {reply&&<section className="conversation" aria-label={t('Wishu reply','Wishu का जवाब','Wishu సమాధానం')} data-testid="wishu-reply">
    {reply.transcript&&<div className="said rise"><small>{t('You said','आपने कहा','మీరు చెప్పింది')}</small><p>{reply.transcript}</p>
-    {(reply.outcome==='CLARIFICATION'||(reply.outcome==='FAILED'&&!reply.task_ref))&&<button type="button" className="plain" onClick={()=>{setInput(reply.transcript??'');openTyping()}}>{t('Edit','सुधारें','సవరించండి')}</button>}</div>}
+    {!handsFree&&(reply.outcome==='CLARIFICATION'||(reply.outcome==='FAILED'&&!reply.task_ref))&&<button type="button" className="plain" onClick={()=>{setInput(reply.transcript??'');openTyping()}}>{t('Edit','सुधारें','సవరించండి')}</button>}</div>}
    <div className="wishu-says rise"><span className="wishu-mark" aria-hidden="true">W</span><div className="stack compact">
     <Badge tone={failedTurn?'danger':reply.outcome==='APPROVAL_REQUIRED'||reply.outcome==='CLARIFICATION'?'attention':'brand'} testid="wishu-outcome-badge">{outcomeLabel[reply.outcome]??reply.outcome}</Badge>
     <p role="status" data-testid="wishu-reply-text">{reply.text}</p>
     {reply.transcript&&reply.outcome==='DRAFT'&&<small>{t('Draft saved. Say or type only the change.','मसौदा सहेजा गया। सिर्फ़ बदलाव बोलें या लिखें।','ముసాయిదా సేవ్ అయింది. మార్పు మాత్రమే చెప్పండి లేదా రాయండి.')}</small>}
-    {!playing&&['AVAILABLE','FAILED'].includes(reply.speech_status)&&cap.data?.speech_locales?.includes(me.language)&&
+    {!handsFree&&!playing&&['AVAILABLE','FAILED'].includes(reply.speech_status)&&cap.data?.speech_locales?.includes(me.language)&&
      (soundBlocked
       ?<button type="button" className="primary" data-testid="wishu-enable-sound-button" disabled={task.busy||recorder.recording||recorder.pending} onClick={()=>void task.run(()=>listen(reply,true))}><Volume2 size={18} aria-hidden="true"/>{t('Enable sound & play','आवाज़ चालू करें और सुनें','ధ్వని ఆన్ చేసి వినండి')}</button>
       :<button type="button" data-testid="wishu-listen-button" disabled={task.busy||recorder.recording||recorder.pending} onClick={()=>void task.run(()=>listen(reply,true))}><Volume2 size={18} aria-hidden="true"/>{t('Listen','सुनें','వినండి')}</button>)}
@@ -387,7 +472,7 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
     select={s=>{reset();select(s);openTyping()}} edit={openTyping} current={selection?.id}/>)}
    {reply.error_code==='TARGET'&&<TargetPicker seller={me.role==='SELLER'} busy={busy} current={selection?.id} select={s=>{reset();select(s);openTyping()}}/>}
   </section>}
-  {showComposer&&<form className="composer rise" onSubmit={type} data-testid="wishu-composer">
+  {!handsFree&&showComposer&&<form className="composer rise" onSubmit={type} data-testid="wishu-composer">
    <label>{reply?.outcome==='CLARIFICATION'&&reply.transcript?t('Correct what Wishu heard','Wishu ने जो सुना उसे सुधारें','Wishu విన్నదాన్ని సరిచేయండి'):t('Type to Wishu or edit the transcript','Wishu को लिखें या ट्रांसक्रिप्ट संपादित करें','Wishu కి టైప్ చేయండి లేదా లిప్యంతరీకరణను సవరించండి')}
    <textarea ref={editor} disabled={task.busy} rows={2} maxLength={4000} value={input} onChange={e=>setInput(e.target.value)} data-testid="wishu-text-input"
     onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form?.requestSubmit()}}}/></label>

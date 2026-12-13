@@ -313,3 +313,9 @@ A14 · F07/F08/F10. Before fixes, two delayed voice operations revived after hid
 041d667 combines 25c3c9e and db0017d. Both sets of conversation regressions retained. Python 235 passed on disposable PG16/007. Initial C1 Chromium run 24/25, including matching receipts. The consent request could start before the parent dialog reflected its lock. Moving lock propagation to a layout effect passed three repetitions each of delayed consent and readback. Build and scoped mypy/Ruff passed. Self-review covered authorization, generation and selection guards. Live endpoint supplied by owner. Physical device, independent security checks, exact deployed revision and release sign-off remain pending.
 
 Full Chromium C1 rerun at afbb29f passed 25/25 on isolated PostgreSQL 16. Both original PR #5 context controls and PR #6 safeguards are included. Hands-free follow-up remains separate for AntiGravity.
+
+### Optional hands-free follow-up for AntiGravity
+
+Based on 1fa652a. A separate Start conversation control reuses the 30-second recorder and existing playback path. Session limits are ten replies, three minutes and ten seconds of initial silence. After sustained input and 850 ms quiet, the controller submits once. It waits for playback completion, matching refreshed task generation and 350 ms echo clearance. Stop, hidden document, review and failed playback prevent automatic restart. No changes to providers or authorization.
+
+Chromium session and review checks passed 10/10. Five consecutive FFmpeg Flite speech clips exercised real browser capture and audio output. The test substitutes transcript text and response audio, uses the real local application and PostgreSQL, checks task references and unique submissions and detects playback overlap. Input end to output onset in browser Web Audio measured 1334, 1333, 1300, 1183, 1297 ms. No physical microphone, speaker or Google latency claim.
