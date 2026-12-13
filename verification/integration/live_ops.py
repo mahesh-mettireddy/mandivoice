@@ -98,6 +98,13 @@ def compose(root, config):
             "HOME",
             "PATH",
             "DOCKER_HOST",
+            "HTTPS_PROXY",
+            "HTTP_PROXY",
+            "NO_PROXY",
+            "https_proxy",
+            "http_proxy",
+            "no_proxy",
+            "SSL_CERT_FILE",
             "XDG_RUNTIME_DIR",
             "MANDIVOICE_VERIFY_COMPOSE",
         )

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any, Mapping, Sequence
+from typing import Any, Mapping, Sequence, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .c1_commercial_driver import C1CommercialDriver
 
 from verification.integration.api_client import UserSessionClient
 from verification.integration.config import BlockedExternalDependency, TargetConfig
@@ -297,6 +300,7 @@ def run_auth_privacy_suite(
     config: TargetConfig,
     *,
     pagination_probe_path: str | None = None,
+    driver: C1CommercialDriver | None = None,
 ) -> tuple[dict[str, Any], int]:
     recorder = SuiteRunRecorder(
         suite_name="c1_auth_privacy_api",
@@ -315,11 +319,17 @@ def run_auth_privacy_suite(
             recorder.record_case(cid, "NOT_RUN", error=f"{exc.dependency}: {exc.reason}")
         return recorder.summarize()
 
+    if driver is not None:
+        from . import live_identity
+        if driver.config != config:
+            raise ValueError("Identity suite target mismatch")
+        return live_identity.run(driver, recorder)
+
     client = UserSessionClient(config, label="auth_contract_probe")
     try:
         oapi = client.openapi_schema()
         if oapi.status != 200 or not isinstance(oapi.json_data, Mapping):
-            recorder.record_case("OBL_AUTH_06", "FAIL", error=f"/openapi.json HTTP {oapi.status}")
+            recorder.record_case("OBL_AUTH_06", "FAIL", error=f"/api/openapi.json HTTP {oapi.status}")
         else:
             assert_c11_openapi_routes(oapi.json_data)
             if not pagination_probe_path:
@@ -377,6 +387,6 @@ def run_auth_privacy_suite(
         recorder.record_case(
             cid,
             "NOT_RUN",
-            error="Full multi-user auth/canary flow awaits confirmed C1 register/locality seed payload.",
+            error="Multi-user probes require an explicit local driver and disposable database.",
         )
     return recorder.summarize()

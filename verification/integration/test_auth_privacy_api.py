@@ -33,7 +33,7 @@ class _MiniOpenApiDouble(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b'{"status":"ok","service":"mandivoice","environment":"test"}')
             return
-        if self.path == "/openapi.json":
+        if self.path == "/api/openapi.json":
             paths = {p if not p.endswith("/") else f"{p}{{id}}": {"get": {}} for p in C11_REQUIRED_ROUTE_PREFIXES}
             self.send_response(200)
             self.end_headers()
