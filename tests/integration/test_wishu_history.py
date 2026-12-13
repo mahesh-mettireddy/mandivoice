@@ -508,7 +508,11 @@ def test_ordinary_speech_is_grounded_and_never_approves(monkeypatch):
         assert say()["outcome"]=="CLARIFICATION"
         voice.text="Sell Tomato 30 kg at ₹25 per kg"
         voice.confidence=.3
-        assert say()["outcome"]=="CLARIFICATION"
+        low=say()
+        assert low["outcome"]=="CLARIFICATION" and low["error_code"]=="REQUEST" and low["transcript"]==voice.text
+        voice.text="   "
+        assert say()["error_code"]=="AMBIGUOUS"
+        voice.text="Sell Tomato 30 kg at ₹25 per kg"
         voice.confidence=.98
         key=str(uuid4())
         reply=say(key)
@@ -668,3 +672,46 @@ def test_residual_oversized_multipart_file():
                               files={"audio":("a.wav",bytes(wishu_http.MAX_BYTES+1),"audio/wav")})
         assert response.status_code == 413
         assert owner.get("/api/v1/wishu/turns/"+key).status_code == 404
+
+
+def test_multi_turn_conversational_draft_prompts_and_retains_fields():
+    with client() as owner:
+        register(owner)
+        first = owner.post("/api/v1/wishu/turn", json=dict(
+            client_turn_id=str(uuid4()),
+            modality="TEXT",
+            locale_hint="en",
+            text="Hi Wishu, I have 500 kg of tomatoes and I want to sell it.",
+        )).json()
+        assert first["outcome"] == "DRAFT"
+        assert first["cards"][0]["data"]["fields"]["qty_kg"] == 500
+        assert "price" in first["text"].lower() or "rate" in first["text"].lower()
+
+        second = owner.post("/api/v1/wishu/turn", json=dict(
+            client_turn_id=str(uuid4()),
+            modality="TEXT",
+            locale_hint="en",
+            task_ref=first["task_ref"],
+            text="24 rupees per kg.",
+        )).json()
+        assert second["outcome"] == "DRAFT"
+        fields = second["cards"][0]["data"]["fields"]
+        assert fields["qty_kg"] == 500
+        assert fields["ask_rate_paise_per_kg"] == 2400
+        assert "available" in second["text"].lower() or "ready" in second["text"].lower()
+
+        third = owner.post("/api/v1/wishu/turn", json=dict(
+            client_turn_id=str(uuid4()),
+            modality="TEXT",
+            locale_hint="en",
+            task_ref=second["task_ref"],
+            text="Ready today until 2026-12-20, my location, buyer collects, partial purchase",
+        )).json()
+        assert third["outcome"] == "DRAFT"
+        done_fields = third["cards"][0]["data"]["fields"]
+        assert done_fields["qty_kg"] == 500
+        assert done_fields["ask_rate_paise_per_kg"] == 2400
+        assert done_fields["pickup_mode"] == "BUYER_PICKUP"
+        assert done_fields["divisible"] is True
+        assert "all details are complete" in third["text"].lower()
+        assert "publish" in third["text"].lower()

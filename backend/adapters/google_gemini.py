@@ -24,6 +24,8 @@ INTERPRETATION_RULES = (
     "Keep ISO calendar dates. Use CREATE_DRAFT with goal_patch for a new buyer goal or seller_draft_patch "
     "for a new produce draft (with NONE target), PATCH_DRAFT for changes to a selected task, PREVIEW with "
     "preview_recovery for recovery, PREPARE_REVIEW only for prepare tools, and INFORMATION for reads. "
+    "Greetings like 'Hi Wishu' never create ambiguity. When request.target.kind is PRODUCE_DRAFT or GOAL "
+    "and the user supplies terms without saying 'new' or 'new draft', use PATCH_DRAFT and keep request.target verbatim. "
     "Use plan only for an existing GOAL target without patches. Use no patches for reads. For every string "
     "field (including status, locality, grade, pickup_mode, pickup), proposed_value must exactly equal "
     "source_quote verbatim (for example 'Activate goal', 'buyer pickup', 'seller delivery', 'my locality', "

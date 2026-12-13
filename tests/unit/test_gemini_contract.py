@@ -143,3 +143,56 @@ def test_decimal_quantity_precision_is_independent_of_rupee_precision() -> None:
     assert [(n.field,n.value) for n in mentions("0.001 tonne at ₹21.50 per kg")] == [
         ("qty_kg", 1), ("rate_paise_per_kg", 2150)
     ]
+
+
+def test_greeting_sell_utterance_and_active_draft_rate_followup() -> None:
+    from uuid import uuid4
+    from intelligence.contracts import FieldPatch
+
+    text = "Hi Wishu, I have 500 kg of tomatoes and I want to sell it."
+    extracted = mentions(text)
+    assert [(n.field, n.value) for n in extracted] == [("qty_kg", 500)]
+    draft_id = uuid4()
+    fresh_req = ModelRequest(
+        role="SELLER",
+        allowed_tools=["seller_draft_patch"],
+        locale="en",
+        transcript=text,
+        target=Target(kind="NONE"),
+    )
+    fresh_interp = ModelInterpretation(
+        intent="CREATE_DRAFT",
+        target=Target(kind="NONE"),
+        requested_tool="seller_draft_patch",
+        ambiguity=None,
+        patches=[
+            FieldPatch(field="commodity", op="SET", source_quote="tomatoes", target=Target(kind="NONE"), proposed_value="tomatoes"),
+            FieldPatch(field="qty_kg", op="SET", source_quote="500 kg", target=Target(kind="NONE"), proposed_value=500),
+        ],
+    )
+    validate_interpretation(fresh_req, fresh_interp, extracted)
+
+    followup_text = "24 rupees per kg."
+    followup_req = ModelRequest(
+        role="SELLER",
+        allowed_tools=["seller_draft_patch"],
+        locale="en",
+        transcript=followup_text,
+        target=Target(kind="PRODUCE_DRAFT", id=draft_id),
+    )
+    followup_interp = ModelInterpretation(
+        intent="PATCH_DRAFT",
+        target=Target(kind="PRODUCE_DRAFT", id=draft_id),
+        requested_tool="seller_draft_patch",
+        ambiguity=None,
+        patches=[
+            FieldPatch(
+                field="rate_paise_per_kg",
+                op="SET",
+                source_quote="24 rupees per kg.",
+                target=Target(kind="PRODUCE_DRAFT", id=draft_id),
+                proposed_value=2400,
+            ),
+        ],
+    )
+    validate_interpretation(followup_req, followup_interp, mentions(followup_text))

@@ -57,6 +57,20 @@ test('a record Wishu presents can be selected in the conversation, shown as cont
  await expect(panel.getByTestId('wishu-target-row')).toHaveCount(1)
  await panel.getByTestId('wishu-target-row').getByTestId('wishu-talk-about-button').click()
  await expect(panel.getByTestId('wishu-selection-label')).toContainText('Tomato')
+ // Suggested actions requiring mandatory fields collect them interactively instead of failing with ambiguous input.
+ await panel.getByTestId('wishu-suggestion').filter({hasText:'Renew this listing'}).click()
+ await expect(panel.getByTestId('wishu-suggestion-prompt')).toBeVisible()
+ await panel.getByTestId('suggestion-date').fill(day(6))
+ const renewTurn=page.waitForResponse(r=>r.url().endsWith('/wishu/turn')&&r.request().method()==='POST')
+ await panel.getByTestId('wishu-suggestion-submit').click()
+ const renewRes=await renewTurn
+ expect(renewRes.status()).toBe(200)
+ expect((await renewRes.json()).outcome).toBe('APPROVAL_REQUIRED')
+ // Responsive stability across tablet (1024px) and mobile (390px) viewports without horizontal overflow.
+ for(const vp of [{width:1024,height:768},{width:390,height:844}]){
+  await page.setViewportSize(vp)
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+ }
  // Context never leaks to another account.
  await page.context().clearCookies()
  await register(page,baseURL!,'SELLER')

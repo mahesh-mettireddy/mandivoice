@@ -8,7 +8,7 @@ from uuid import UUID
 
 from commerce import agreements, comparisons, demand, procurement, quotes, supply
 from intelligence.contracts import REGISTRY, Answer, Clarify, InfoCard, Locale, ModelInterpretation, ReviewCard, Task, TaskCard, TurnRequest
-from intelligence.dialogue import clarification, crops, extract, rupees, terms_text, tr, words
+from intelligence.dialogue import ask_field, clarification, crops, extract, rupees, terms_text, tr, words
 from intelligence.numbers import mentions, normalize
 from market import reference
 from operations import read_models
@@ -52,18 +52,26 @@ def market_result(data: Row, locale: Locale) -> Answer:
 
 
 def missing(d:Row,seller:bool,locale:Locale)->str:
-    required={"catalogue":["commodity_id"],"quantity":["qty_kg"],"day":["pickup_mode"]}
     if seller:
-        required.update(price=["ask_rate_paise_per_kg"],place=["locality_id"],dates=["ready_on","available_until"],split=["divisible"])
-    else:
-        required.update(dates=["needed_by"],split=["allow_multiple"])
-    keys=[k for k,fields in required.items() if any(d.get(f) is None for f in fields)]
-    if not seller:
-        if d["budget_mode"]=="UNKNOWN": keys.append("budget")
-        if d["locality_scope"]["mode"]=="UNKNOWN": keys.append("place")
-        if d["grade_policy"]["mode"]=="UNKNOWN": keys.append("grade")
-    if not keys: return ""
-    return tr(locale,"missing")+": "+", ".join(tr(locale,k) for k in keys)+"."
+        if d.get("commodity_id") is None: return ask_field(locale,"catalogue")
+        if d.get("qty_kg") is None: return ask_field(locale,"quantity")
+        if d.get("ask_rate_paise_per_kg") is None: return ask_field(locale,"price")
+        if d.get("ready_on") is None and d.get("available_until") is None: return ask_field(locale,"dates_seller")
+        if d.get("ready_on") is None: return ask_field(locale,"ready_on")
+        if d.get("available_until") is None: return ask_field(locale,"available_until")
+        if d.get("locality_id") is None: return ask_field(locale,"place_seller")
+        if d.get("pickup_mode") is None: return ask_field(locale,"day_seller")
+        if d.get("divisible") is None: return ask_field(locale,"split_seller")
+        return ask_field(locale,"ready_publish")
+    if d.get("commodity_id") is None: return ask_field(locale,"catalogue")
+    if d.get("qty_kg") is None: return ask_field(locale,"quantity")
+    if d.get("budget_mode")=="UNKNOWN": return ask_field(locale,"budget")
+    if d.get("needed_by") is None: return ask_field(locale,"dates_buyer")
+    if d.get("locality_scope",{}).get("mode")=="UNKNOWN": return ask_field(locale,"place_buyer")
+    if d.get("pickup_mode") is None: return ask_field(locale,"day_buyer")
+    if d.get("grade_policy",{}).get("mode")=="UNKNOWN": return ask_field(locale,"grade")
+    if d.get("allow_multiple") is None: return ask_field(locale,"split_buyer")
+    return ask_field(locale,"ready_goal")
 
 
 def checked_terms(s: str, today: date, model: ModelInterpretation | None) -> Row:
@@ -131,7 +139,10 @@ def _seller_defaults(profile: Row) -> Row:
 def fields_for(s:str,seller:bool,profile:Row,today:Any)->Row:
     expiry = None
     if seller:
-        through = re.search(r"(?:available through|available until|उपलब्ध तक|అందుబాటు వరకు)\s+(\d{4}-\d{2}-\d{2})(?!\d)", s)
+        through = re.search(
+            r"(?:available\s+(?:through|until|till)|valid\s+(?:through|until|till)|through|until|till|उपलब्ध\s+तक|तक\s+उपलब्ध|అందుబాటు\s+వరకు|వరకు\s+అందుబాటు)\s+(\d{4}-\d{2}-\d{2})(?!\d)",
+            s,
+        )
         if through:
             try:
                 expiry = datetime.combine(date.fromisoformat(through[1]), time.max, reference.INDIA)
@@ -144,13 +155,15 @@ def fields_for(s:str,seller:bool,profile:Row,today:Any)->Row:
         fields["available_until"]=expiry
     if ex.day:
         fields["ready_on" if seller else "needed_by"]=ex.day
-    if words(s,"buyer pickup|i will collect|खुद उठाऊंगा|నేను తీసుకుంటాను"):
+    if words(s,"buyer pickup|buyer collects|buyer will collect|buyer will pick up|i will collect|self pickup|खुद उठाऊंगा|खरीदार ले जाएगा|నేను తీసుకుంటాను|కొనుగోలుదారు తీసుకుంటారు"):
         fields["pickup_mode"]="BUYER_PICKUP"
-    if words(s,"seller delivery|विक्रेता पहुँचाएगा|రైతు అందిస్తారు"):
+    if words(s,"seller delivery|seller delivers|i will deliver|we will deliver|विक्रेता पहुँचाएगा|मैं पहुँचाऊँगा|రైతు అందిస్తారు|నేను అందిస్తాను"):
         if "pickup_mode" in fields:
             raise Clarify("ambiguous")
         fields["pickup_mode"]="SELLER_DELIVERY"
-    if words(s,"my locality|my registered location|मेरे इलाके|నా ప్రాంతం"):
+    if "pickup_mode" not in fields and words(s,"either pickup|either method|both pickup|pickup or delivery|दोनों|ఏదైనా"):
+        fields["pickup_mode"]="BOTH"
+    if words(s,"my locality|my registered location|my registered locality|my location|use my locality|use my location|मेरे इलाके|मेरे स्थान|నా ప్రాంతం"):
         if seller:
             fields["locality_id"]=profile["locality_id"]
         else:
@@ -160,9 +173,9 @@ def fields_for(s:str,seller:bool,profile:Row,today:Any)->Row:
             raise Clarify("number")
         if "rate_paise_per_kg" in fields:
             fields["ask_rate_paise_per_kg"]=fields.pop("rate_paise_per_kg")
-        if words(s,"divisible|can split|अलग बेच|విడిగా"):
+        if words(s,"divisible|can split|allow split|allow partial|partial purchase|part of it|अलग बेच|आंशिक|విడిగా"):
             fields["divisible"]=True
-        if words(s,"whole lot|entire lot"):
+        if words(s,"whole lot|entire lot|not divisible|no split|पूरा लॉट|మొత్తం లాట్"):
             if fields.get("divisible"): raise Clarify("ambiguous")
             fields["divisible"]=False
     else:
@@ -529,7 +542,7 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
         return review(locale,agreements.linked(u,p,task.id,agreements.GoalOffer(**args),selected_version=ctx.version))
     if words(s,"approve|confirm|reject|submit|offer|publish|sell now|खरीद पक्का|मंजूर|ఆమోదం"):
         raise Clarify("target")
-    if (seller and words(s,"buy|purchase|खरीदना|కొనాలి")) or (not seller and words(s,"sell|बेचना|అమ్మాలి")):
+    if (seller and words(re.sub(r"\bpartial\s+purchases?\b","",s,flags=re.I),"buy|purchase|खरीदना|కొనాలి")) or (not seller and words(s,"sell|बेचना|అమ్మాలి")):
         raise Clarify("help")
     if ctx or (model and model_tool not in {"seller_draft_patch","goal_patch","preview_recovery"}):
         raise Clarify("target")

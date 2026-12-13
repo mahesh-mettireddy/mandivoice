@@ -58,6 +58,38 @@ MESSAGES={
     "request":("Review your transcript, then send.","बात जाँचकर भेजें।","వచనం తనిఖీ చేసి పంపండి."),
 }
 
+ASK_MISSING: dict[str, tuple[str, str, str]] = {
+    "catalogue": ("Which crop is this for?", "यह किस फसल के लिए है?", "ఇది ఏ పంట కోసం?"),
+    "quantity": ("How many whole kilograms?", "कितने पूरे किलो?", "ఎన్ని పూర్తి కిలోలు?"),
+    "price": ("What price would you like per kilogram?", "प्रति किलो आप क्या दाम रखना चाहेंगे?", "కిలోకు మీరు ఎంత ధర పెట్టాలనుకుంటున్నారు?"),
+    "dates_seller": (
+        "What ready date and available-through date should I use? For example: ready tomorrow available through YYYY-MM-DD.",
+        "तैयार होने की तारीख और अंतिम उपलब्ध तारीख क्या रखें? उदाहरण: ready tomorrow available through YYYY-MM-DD.",
+        "సిద్ధమయ్యే తేదీ, అందుబాటు చివరి తేదీ ఏమి పెట్టాలి?",
+    ),
+    "ready_on": ("From what date will this be ready?", "यह उपज किस तारीख से तैयार होगी?", "ఇది ఏ తేదీ నుండి సిద్ధమవుతుంది?"),
+    "available_until": ("Through what date is this available?", "यह उपज किस तारीख तक उपलब्ध रहेगी?", "ఇది ఏ తేదీ వరకు అందుబాటులో ఉంటుంది?"),
+    "place_seller": (
+        "Should I use your registered locality ('my locality'), or enter the location in the form?",
+        "क्या आपका पंजीकृत स्थान ('मेरे इलाके') इस्तेमाल करूँ, या आप फॉर्म में चुनेंगे?",
+        "మీ నమోదిత ప్రాంతం ('నా ప్రాంతం') ఉపయోగించాలా, లేదా ఫారమ్‌లో ఎంచుకుంటారా?",
+    ),
+    "day_seller": ("Will the buyer pick up or will you deliver?", "खरीदार खुद ले जाएगा या आप पहुँचाएँगे?", "కొనుగోలుదారు తీసుకుంటారా లేదా మీరు అందిస్తారా?"),
+    "split_seller": ("Can buyers buy part of this stock (divisible), or only the whole lot?", "क्या खरीदार इसमें से कुछ हिस्सा ले सकते हैं, या केवल पूरा लॉट?", "కొనుగోలుదారులు కొంత భాగం కొనవచ్చా, లేదా మొత్తం లాట్ మాత్రమేనా?"),
+    "ready_publish": ("All details are complete. Say 'publish' or open Review details to publish.", "सभी विवरण पूरे हैं। प्रकाशित करने के लिए 'प्रकाशित करें' कहें या समीक्षा खोलें।", "అన్ని వివరాలు పూర్తయ్యాయి. ప్రచురించడానికి 'ప్రచురించు' చెప్పండి లేదా సమీక్ష తెరవండి."),
+    "dates_buyer": ("By what date do you need delivery or pickup?", "आपको यह माल किस तारीख तक चाहिए?", "మీకు ఈ సరుకు ఏ తేదీలోగా కావాలి?"),
+    "budget": ("What is your maximum budget cap, or do you have unlimited budget?", "आपका अधिकतम बजट क्या है, या असीमित बजट है?", "మీ గరిష్ఠ బడ్జెట్ ఎంత, లేదా పరిమితి లేదా?"),
+    "place_buyer": ("Should I search anywhere ('any location') or only your locality?", "क्या कहीं से भी ('any location') या केवल आपके क्षेत्र से खोजूँ?", "ఎక్కడి నుండైనా ('ఎక్కడైనా') వెతకాలా లేదా మీ ప్రాంతం నుండేనా?"),
+    "day_buyer": ("Do you prefer buyer pickup, seller delivery, or either?", "आप खुद उठाएंगे, विक्रेता पहुँचाएगा, या कोई भी चलेगा?", "మీరు తీసుకుంటారా, రైతు అందిస్తారా, లేదా ఏదైనానా?"),
+    "grade": ("Any grade or an exact grade?", "कोई भी ग्रेड या कोई खास ग्रेड?", "ఏ గ్రేడ్ అయినానా లేదా నిర్దిష్ట గ్రేడ్ కావాలా?"),
+    "split_buyer": ("Can orders span multiple sellers or only a single seller?", "क्या कई विक्रेताओं से खरीद सकते हैं या केवल एक से?", "అనేక మంది రైతుల నుండీ కొనవచ్చా లేదా ఒక్కరేనా?"),
+    "ready_goal": ("Goal details are complete. Say 'activate goal any supplier' or review it in My Plan.", "लक्ष्य पूरा है। शुरू करने के लिए 'लक्ष्य सक्रिय करें' कहें या मेरी योजना देखें।", "లక్ష్యం పూర్తయింది. ప్రారంభించడానికి 'లక్ష్యాన్ని ప్రారంభించు' చెప్పండి లేదా నా ప్రణాళిక చూడండి."),
+}
+
+
+def ask_field(locale: Locale, key: str) -> str:
+    return ASK_MISSING[key][{"en": 0, "hi": 1, "te": 2}[locale]]
+
 
 def tr(locale: Locale,key: str) -> str:
     return MESSAGES[key][{"en":0,"hi":1,"te":2}[locale]]

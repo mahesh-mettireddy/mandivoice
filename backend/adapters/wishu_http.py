@@ -223,10 +223,11 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
             )
             provider_transcript = recognized.raw_text or recognized.text
             if (recognized.mode != "RECOGNIZED" or recognized.locale != LOCALES[claim.locale]
-                    or recognized.confidence is None or recognized.confidence < 0.90
                     or safe_visible(recognized.text) != recognized.text
                     or not recognized.text.strip()):
                 raise Clarify("ambiguous")
+            if recognized.confidence is None or recognized.confidence < 0.90:
+                raise Clarify("request")
             # Keep the original claim hash and AUDIO history. Only the executor
             # receives a validated text view of the recognized utterance.
             r = TurnRequest.model_validate({**r.model_dump(), "modality":"TEXT", "text":recognized.text})

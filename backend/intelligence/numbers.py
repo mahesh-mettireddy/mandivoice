@@ -101,6 +101,12 @@ def bounds(text: str, quote: str) -> tuple[int,int]:
     starts={m.start() for m in LEXEME.finditer(text)}
     ends={m.end() for m in LEXEME.finditer(text)}
     hits=[m.span() for m in re.finditer(re.escape(quote),text) if m.start() in starts and m.end() in ends]
+    if not hits:
+        lex=list(LEXEME.finditer(quote))
+        if lex:
+            left,right=lex[0].start(),lex[-1].end()
+            hits=[(m.start()+left,m.start()+right) for m in re.finditer(re.escape(quote),text)
+                  if m.start()+left in starts and m.start()+right in ends]
     if len(hits)!=1:
         raise Clarify("ambiguous")
     return hits[0]

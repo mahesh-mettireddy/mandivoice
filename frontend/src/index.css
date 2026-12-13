@@ -139,10 +139,13 @@ summary{cursor:pointer;font-weight:600;min-height:44px;line-height:44px}
 .wishu-result{background:var(--bg);box-shadow:none;padding:16px}
 .wishu-result>.stack{border-top:1px solid var(--strong);padding-top:12px}
 .wishu-workspace :focus-visible{outline:3px solid var(--brand);outline-offset:3px}
-@media(min-width:1280px){
- .workspace-shell:has(.wishu-panel){grid-template-columns:224px minmax(0,1fr) 352px}
+@media(min-width:1024px){
+ .workspace-shell:has(.wishu-panel){grid-template-columns:208px minmax(0,1fr) clamp(296px,29vw,352px)}
  .wishu-panel{position:sticky;top:0;min-width:0;height:100dvh;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;background:white;border-left:1px solid var(--line);padding:16px}
  .wishu-panel>h2{color:var(--deep);margin-bottom:16px}
+}
+@media(min-width:1280px){
+ .workspace-shell:has(.wishu-panel){grid-template-columns:224px minmax(0,1fr) 352px}
 }
 @media(max-width:1023px){.wishu-desktop{display:none}}
 @media(max-width:767px){
@@ -152,7 +155,7 @@ summary{cursor:pointer;font-weight:600;min-height:44px;line-height:44px}
 
 /* ===== Voice-first presentation layer (Emergent UI pass) ===== */
 :root{--ease-out:cubic-bezier(.23,1,.32,1);--attn-bg:#FFF4DE;--attn:#8A5000;--seg-1:#3E8E6C;--seg-2:#79B89A;--seg-3:#B5D8C6}
-html{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+html{scrollbar-gutter:stable;overflow-x:clip;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
 button{touch-action:manipulation;transition:background-color .15s var(--ease-out),border-color .15s var(--ease-out),transform .12s var(--ease-out)}
 button:active:not(:disabled){transform:scale(.97)}
 p{text-wrap:pretty}
@@ -377,5 +380,8 @@ details.more[open] summary svg{transform:rotate(180deg)}
 .beyond-item small{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
 @media(max-width:480px){.target-row{grid-template-columns:1fr}.target-row .talk-btn{justify-self:start}}
 @media(prefers-reduced-motion:reduce){.talk-btn,.suggestion{transition:none}}
-.beyond-grid{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
+.suggestion-prompt{text-align:left;padding:12px;gap:12px;background:var(--surface)}
+.suggestion-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
+.suggestion.active{border-color:var(--brand,#0b6b4b);background:var(--sage);color:var(--deep)}
+.beyond-grid{grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr))}
 .beyond-item span{overflow-wrap:normal;word-break:normal;hyphens:auto}
