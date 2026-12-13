@@ -11,6 +11,7 @@ A multilingual market workspace for Indian farmers and buyers, with Wishu, a gua
 </p>
 
 <p align="center">
+  <a href="#live-demo">Live Demo</a> ·
   <a href="#status-at-a-glance">Status</a> ·
   <a href="#what-v1-does">What V1 does</a> ·
   <a href="#architecture">Architecture</a> ·
@@ -22,7 +23,15 @@ A multilingual market workspace for Indian farmers and buyers, with Wishu, a gua
 
 <p align="center"><img src="docs/img/v1/ui/02-farmer-home-desk.png" alt="MandiVoice voice-first Home: single dominant Wishu microphone stage with My Workspace access and en/hi/te language switch" width="860"></p>
 
-> **Honest status.** This README describes the V1 candidate on `integration/v1-candidate` (integrating Emergent's `702eb2c` voice-first UI & `435a06f` QA docs, live Google activation, and F1–F6 QA fixes). That build is **not released**. Local PostgreSQL 16.16 (`007`), `5,700` historical Agmarknet observations (`2026-11-29`), live Google Vertex AI Gemini (`gemini-3.5-flash-lite`), Google STT v2 (`chirp_2`), Google TTS v1 (`Standard-A`), single-pass combined pytest (`206/206`), Playwright C1 (`23/23`), and the two-profile signature demo are verified. Physical human microphone verification (`en`/`hi`/`te`), native-speaker review, live Agmarknet upstream refresh (`A06`), production Cloud Run/Cloud SQL HTTPS deployment (separate GCP workflow), PR #3 GitGuardian historical-fixture clearance, and full release acceptance remain open (see [Acceptance status](#acceptance-status)). Earlier R1 material (SQLite, local Qwen and Whisper models, `docker compose up` on port 8000) no longer describes this code. It remains in git history and `docs/` for reference only.
+## Live Demo
+
+[Open MandiVoice on Google Cloud Run](https://mandivoice-app-u2ortcizsa-el.a.run.app)
+
+The owner supplied this endpoint for service `mandivoice-app` in project `mandivoice`, region `asia-south1`. The hosted revision may differ from the candidate in [PR #3](https://github.com/mahesh-mettireddy/mandivoice/pull/3). Confirm the deployed commit before using the demo as release evidence.
+
+Choose a farmer or buyer account and ask Wishu about a crop. Try “Sell tomato 37 kg”, then “24 rupees per kg” to complete a missing rate. Check the saved draft before requesting publication. Use **Type instead** if microphone access is unavailable.
+
+The candidate combines the voice-first workspace, [record selection and context](https://github.com/mahesh-mettireddy/mandivoice/pull/5), conversational follow-ups and [commercial input safeguards](https://github.com/mahesh-mettireddy/mandivoice/pull/6). Release approval remains pending.
 
 ## Status at a glance
 
@@ -33,17 +42,19 @@ A multilingual market workspace for Indian farmers and buyers, with Wishu, a gua
 | Market data | 5,700 genuine Agmarknet observations from the bundled snapshot dated 29 Nov 2026 (`52` enabled commodities, `301` aliases, `195` varieties; snapshot across 51 commodities, 538 markets, 20 states). Shown as **Historical** with their age, never as offers |
 | Wishu (typed text) | Works both with and without an AI provider, through deterministic, role-scoped tools |
 | Live market refresh | **Blocked (A06).** Reading `mandivoice-market-api-key` succeeds, `MARKET_LIVE=0` is enforced for the demo, and live upstream refresh remains unverified (`A06`). The app serves the bundled historical snapshot |
-| Google APIs (Gemini, STT v2, TTS v1) | **Live-verified on project `mandivoice` via ADC:** Vertex Gemini `gemini-3.5-flash-lite` (`asia-south1`, `13/13` EN/HI/TE structured turns), Google STT v2 `chirp_2` (`asia-southeast1`, `en`/`hi`/`te`), Google TTS v1 (`en-IN-Standard-A`, `hi-IN-Standard-A`, `te-IN-Standard-A`) |
-| Voice inside the app (Chrome `MediaRecorder` → Google STT → Gemini → Tool → Google TTS) | **Synthetic-audio end-to-end verified across `en`, `hi`, and `te`** on the redesigned voice-first Home (`143,232` / `141,120` / `165,120` MP3 bytes automatic playback, zero console/page errors). **Physical human microphone testing (`en`/`hi`/`te`) remains pending** |
-| Automated tests (`tests/unit` + `tests/integration`) | **206/206 pass in one combined run** (`pytest -q tests/unit tests/integration` on disposable WSL Linux PostgreSQL 16, F1+F2+F5+F6 covered); **23/23 Playwright C1 specs pass** on PR #4; scoped Ruff (`F,E9`) and `mypy --platform linux` pass |
+| Google APIs (Gemini, STT v2, TTS v1) | **Earlier owner verification on project `mandivoice` via ADC:** Vertex Gemini `gemini-3.5-flash-lite` (`asia-south1`, `13/13` EN/HI/TE structured turns), Google STT v2 `chirp_2` (`asia-southeast1`, `en`/`hi`/`te`), Google TTS v1 (`en-IN-Standard-A`, `hi-IN-Standard-A`, `te-IN-Standard-A`) |
+| Voice inside the app (Chrome `MediaRecorder` → Google STT → Gemini → Tool → Google TTS) | **Earlier synthetic-audio checks passed across `en`, `hi`, and `te`** on the redesigned voice-first Home (`143,232` / `141,120` / `165,120` MP3 bytes automatic playback, zero console/page errors). **Physical human microphone testing (`en`/`hi`/`te`) remains pending** |
+| Regression evidence | See [Acceptance status](#acceptance-status) for the revision and test scope. |
 | Browser journey (live Google + independent QA) | Two-party commercial signature demo passed end to end on `http://127.0.0.1:8010` (with live Google + Wishu) and in Emergent's HTTPS QA ([browser QA](docs/reviews/EMERGENT_BROWSER_QA.md)): draft → publish → `500 kg` goal → multi-supplier plan → exclusion preview → partial consent → counteroffer (`250 kg @ ₹24/kg`) → v2 re-consent → bilateral approvals → 1 agreement (`₹6,000`), stock `300 → 50 kg` |
-| Release | **On hold** pending physical microphone check, hosted HTTPS deployment (separate GCP workflow), and release sign-off |
+| Release | Pending physical microphone checks, deployment verification and independent sign-off. |
 
 ## What V1 does
 
 MandiVoice is a voice-first, two-role marketplace workspace for farmers (sellers) and buyers in English (`en`), Hindi (`hi`), and Telugu (`te`).
 
-- **Voice-first Home:** Launches directly onto one dominant **Wishu** microphone stage (`Tap to speak` + real Web Audio input-level waveform), optional **Type instead** composer, contextual suggestion chips, rich structured `WishuCard` responses, and automatic audio playback (`Listen` / `Stop playback`).
+- **Wishu voice and text.** Tap the microphone and finish the recording to submit a turn. When configured, Wishu plays the canonical response automatically and offers manual replay if the browser blocks sound. Each new turn uses refreshed task context. Continuous hands-free listening requires separate verification.
+- **Discuss a record.** Select a listing or offer from a card, check the selected record and version, or clear the selection. Wishu asks for missing terms and checks named crops before preparing a review.
+- **Commercial input checks.** ₹2,500 per 100 kg means ₹25/kg. The denominator never sets the purchase quantity. A ₹10k budget means ₹10,000. Conflicting units require clarification. In fallback mode, a counteroffer without a selected offer cannot silently edit an active draft.
 - **Farmers (`My Workspace`):** Check historical wholesale mandi references for their crop and locality, prepare and publish produce drafts, inspect incoming offers and counter-offers, browse public buyer demand, and track earnings.
 - **Buyers (`My Workspace`):** Plan multi-supplier purchases against a private budget cap ("My Plan"), inspect deficit recovery plans, browse published lots, post public demand, request private quotes, compare offers including extra expenses, and track committed orders.
 - **Human Review & Authoritative Commit:** Wishu can only *prepare* drafts, plans, and reviews. Every binding commercial action requires an explicit human decision (`ReviewDialog`) showing canonical figures; partial purchase consent is strictly separate from sending an offer; counteroffers void prior approvals and increment terms versions; buyer+seller approvals against matching terms commit one PostgreSQL agreement + stock deduction + identical immutable receipts in a single atomic transaction.
@@ -71,9 +82,13 @@ MandiVoice is a voice-first, two-role marketplace workspace for farmers (sellers
 <td><img src="docs/img/v1/ui/13-agreement-receipt-farmer-desk.png" alt="Committed bilateral agreement receipt showing exact quantity, rate, and total paise" width="420"></td>
 <td><img src="docs/img/v1/ui/14-workspace-farmer-desk.png" alt="Role Workspace Overview with pending decisions, market snapshot, and non-operational Ecosystem teaser" width="420"></td>
 </tr>
+<tr>
+<td><img src="docs/img/v1/ui/21-discussing-context-desk.png" alt="Wishu showing the selected record before a follow-up" width="420"></td>
+<td><img src="docs/img/v1/ui/22-which-one-picker-desk.png" alt="Choose a specific listing or offer for Wishu" width="420"></td>
+</tr>
 </table>
 
-<sub>Screenshots in [`docs/img/v1/ui/`](docs/img/v1/ui/) were captured from PR #4 (`702eb2c`) against an isolated disposable PostgreSQL runtime. Pre-redesign live Google screenshots remain preserved in [`docs/img/v1/live/`](docs/img/v1/live/) alongside independent QA captures in [`docs/img/v1/qa/`](docs/img/v1/qa/).</sub>
+<sub>Workspace examples from PR #4 and record-selection examples from PR #5 use isolated test accounts. They illustrate the UI and do not establish which build is deployed. [Screenshot gallery](docs/img/v1/ui/)</sub>
 
 ## Architecture
 
@@ -98,7 +113,7 @@ flowchart LR
     STATIC["Built SPA (frontend/dist)"]
   end
 
-  subgraph Optional["Opt-in Google providers · live APIs verified (physical mic pending)"]
+  subgraph Optional["Opt-in Google providers · physical mic checks pending"]
     STT["Speech-to-Text"]
     TTS["Text-to-Speech"]
     GEM["Gemini on Vertex AI<br/>structured interpretation"]
@@ -148,8 +163,8 @@ sequenceDiagram
     T-->>U: InfoCard (market, plan, earnings, history)
   else prepare tool
     T-->>R: proposal with canonical terms + hash
-    R-->>U: APPROVAL_REQUIRED, nothing written yet
-    U->>R: Approve / Reject (tap, or challenged voice read-back)
+    R-->>U: APPROVAL_REQUIRED, proposal saved without commitment
+    U->>R: Approve or reject using manual controls
   end
   Note over W,T: Model output never carries amounts or identities into a write.<br/>Numbers come from the user's words and the database.
 ```
@@ -226,7 +241,7 @@ npm --prefix frontend run build
 
 # 2. A disposable PostgreSQL 16 database (example: role 'mandivoice', db 'mandivoice_disposable')
 export DATABASE_URL='postgresql+psycopg://mandivoice:<password>@127.0.0.1:5432/mandivoice_disposable'
-export APP_ENV=local COOKIE_SECURE=0 PYTHONPATH=backend:.
+export APP_ENV=local COOKIE_SECURE=0 PYTHONPATH=backend:. MARKET_LIVE=0 REVIEW_VOICE_VERIFIED_LOCALES=""
 
 # 3. Schema, then the bundled genuine snapshot
 backend/.venv/bin/alembic -c alembic.ini upgrade head          # → revision 007
@@ -246,11 +261,12 @@ Open `http://127.0.0.1:8010`. `GET /api/v1/health/live` is public. `GET /api/v1/
 
 ## Acceptance status
 
-Taken from the implementation ledger ([`docs/implementation/STATUS.md`](docs/implementation/STATUS.md)) without re-scoring:
+The [implementation ledger](docs/implementation/STATUS.md) separates local regression checks, earlier provider tests and release gates.
 
-- **Latest clean acceptance run** (clone `5405323`, PG16.16/007): 50 application/manual obligations PASS, 18 NOT_RUN, 1 FAIL. The failure was OPS_01, caused by Docker VFS exhausting the disk, and it later passed in isolation on the same SHA. Toolkit: 66 checks, 35/35 mutants.
+- **Reconciliation checks** on `041d667` combined the `25c3c9e` conversation changes and PR #6. All 235 Python tests passed on a disposable PostgreSQL 16 database. The first browser run passed 24 of 25 checks. After moving the review lock before paint, all six repeated readback and consent checks passed. These tests use synthetic audio and isolated accounts.
+- **Earlier acceptance evidence** at `fe0f1cb` recorded 54 of 69 application/manual obligations passed, 15 unrun and zero failures. The toolkit passed 66 checks and detected 35/35 mutations. These counts apply only to that revision.
 - **Activation & regression runs (2026-12-13):** Live Google APIs (`gemini-3.5-flash-lite`, STT v2 `chirp_2`, TTS v1 `Standard-A`), Chrome synthetic-audio round-trips in `en`/`hi`/`te` on the voice-first PR #4 UI (`143,232` / `141,120` / `165,120` MP3 bytes automatic playback, zero console/page errors), `13/13` EN/HI/TE structured Gemini turns, two-profile live signature demo, single-pass combined `pytest` (`206/206` on disposable WSL Linux PostgreSQL 16), `23/23` Playwright C1 specs (on PR #4 `702eb2c`), `npm --prefix frontend run build`, and scoped Ruff (`F,E9`) + `mypy --platform linux` passed.
-- **Still NOT_RUN / pending:** physical human microphone verification in `en`/`hi`/`te`, native-speaker review (`hi`/`te`), live Agmarknet upstream refresh (`A06`), production HTTPS Cloud Run + Cloud SQL deployment (separate GCP workflow), and independent final release sign-off.
+- **Still NOT_RUN / pending:** physical human microphone verification in `en`/`hi`/`te`, native-speaker review (`hi`/`te`), live Agmarknet upstream refresh (`A06`), verification of the final Cloud Run revision and database configuration, and independent final release sign-off.
 - **Defect register:** 20 clusters (A01–A20). See [`docs/implementation/DEFECT_REGISTER.md`](docs/implementation/DEFECT_REGISTER.md) and [`docs/implementation/STATUS.md`](docs/implementation/STATUS.md).
 - **Independent check** (Emergent, 2026-12-13): see [`docs/reviews/EMERGENT_COMPATIBILITY.md`](docs/reviews/EMERGENT_COMPATIBILITY.md) and [`docs/reviews/EMERGENT_BROWSER_QA.md`](docs/reviews/EMERGENT_BROWSER_QA.md); judge walkthrough: [`docs/reviews/JUDGE_DEMO.md`](docs/reviews/JUDGE_DEMO.md). These do not re-score the acceptance obligations above.
 - **Independent retest of `69dd26c`** (Emergent, isolated DB, no providers configured): one combined `pytest tests/unit tests/integration` run → **201 passed, 3 failed** (`429` at registration, finding F2; AntiGravity's 204/204 was split across runs). Live Gemini/STT/TTS results above are **AntiGravity-reported and not reproduced by Emergent**. Commercial regression, Produce pagination, hi/te Offers strings and the `font-src` fix were verified independently. See the QA report, section 7.

@@ -28,3 +28,5 @@ Audit anchors refer to 3de2cc08937af60e1f918ab678e138e705eb7480. Each row groups
 Residual regression coverage · F03–06, F10 (server), F21 covered in test_wishu_history and test_voice_review. Physical playback and independent release checks remain open.
 
 Recorded review · F07/F08/F10 synthetic browser regressions pass. Live and physical verification remain blocked.
+
+A14 · Dialog lock propagation now precedes paint. Delayed challenge and readback checks passed three times each on Chromium using test fixtures. Hardware verification remains open.

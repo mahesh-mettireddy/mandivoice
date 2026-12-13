@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {Failure,key,request,useAction,useQuery} from '../api'
 import {micSupport,useRecorder} from '../audio'
 import {useT} from '../i18n'
@@ -130,7 +130,7 @@ export function RecordedReview({view,done,manualBusy,onBusy,onLock,refresh}:{onL
   const attempt={id:key(),blob,challenge}
   previous.current={id:attempt.id};setCanRetry(true);send(attempt)
  })
- useEffect(()=>{
+ useLayoutEffect(()=>{
   const locked=task.busy||playing||recorder.pending||recorder.recording
   onBusy(locked||canRetry)
   onLock(locked)
