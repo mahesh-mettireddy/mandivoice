@@ -57,7 +57,7 @@ UNITS: dict[str, str] = {}
 for _u, _words in {
     "kg": "kg kgs kilo kilos kilogram kilograms kilogramme kilogrammes किलो किलोग्राम केजी किग्रा किलोग्राम्स "
           "కిలో కిలోలు కిలోల కిలోగ్రాము కిలోగ్రాములు కేజీ కేజీలు కేజీల",
-    "quintal": "quintal quintals qtl quintle क्विंटल क्विन्टल क्विंटलों क्विंटल్ క్వింటాల్ క్వింటాళ్లు క్వింటాలు క్వింటా క్వింటాళ్ల",
+    "quintal": "quintal quintals qtl qtls quintle क्विंटल क्विन्टल क्विंटलों क्विंटल్ క్వింటాల్ క్వింటాళ్లు క్వింటాలు క్వింటా క్వింటాళ్ల",
     "tonne": "ton tons tonne tonnes टन टनों టన్ను టన్నులు టన్ టన్నుల",
 }.items():
     for _w in _words.split():
@@ -201,6 +201,17 @@ def mentions(text: str, *, comparison: bool = False) -> list[Mention]:
         cap=bool(CAP.intersection(prev) or CAP.intersection(following[:1]))
         money=bool(RUPEE.intersection(prev[-1:]) or after in RUPEE)
         price_before=bool((PRICE_WORDS|{"@","ask"}).intersection(prev[-2:]))
+        # Never truncate a currency suffix into a smaller, valid amount.
+        if (money or cap or price_before) and after.isalpha() and lex[end-1].end() == lex[end].start():
+            if after == "k" and cap and tokens[i].isdigit() and end == i+1:
+                value *= 1000
+                end += 1
+                after = tokens[end] if end < len(tokens) else ""
+            elif after not in UNITS and after not in RUPEE:
+                raise Clarify("number")
+        if (money or cap or price_before) and after in {"k", "m", "mn", "million", "bn", "billion", "q", "lb", "lbs"}:
+            raise Clarify("number")
+        resume = end
         if after in UNITS and not money:
             field="qty_kg"
             value*=KG[UNITS[after]]
@@ -211,9 +222,19 @@ def mentions(text: str, *, comparison: bool = False) -> list[Mention]:
             if any(len(token.partition(".")[2]) > 2 for token in tokens[i:end]):
                 raise Clarify("number")
             per=end+int(after in RUPEE)
-            if per<len(tokens) and tokens[per] in PER:
-                per+=1
-            unit=UNITS.get(tokens[per]) if per<len(tokens) else None
+            marker = tokens[per] if per < len(tokens) and tokens[per] in PER else ""
+            if marker:
+                per += 1
+            unit = UNITS.get(tokens[per]) if per < len(tokens) else None
+            if marker and per+1 < len(tokens) and tokens[per] == "100" and UNITS.get(tokens[per+1]) == "kg":
+                # The denominator belongs to the rate. Keep the source span on the price.
+                unit = "quintal"
+                per += 1
+                resume = per + 1
+            if marker and not unit:
+                raise Clarify("number")
+            if unit and per+1 < len(tokens) and (tokens[per+1] in UNITS or tokens[per+1] in {"per", "/"}):
+                raise Clarify("number")
             if unit:
                 used_units.add(per)
             for n in range(i-1,max(-1,i-4),-1):
@@ -249,7 +270,7 @@ def mentions(text: str, *, comparison: bool = False) -> list[Mention]:
         if any(m.field==field for m in found):
             raise Clarify("ambiguous")
         found.append(Mention(field,int(value),lex[i].start(),lex[end-1].end()))
-        i=end
+        i=resume
     return found
 
 
