@@ -106,9 +106,11 @@ test('buyer recovers the plan, exchanges terms and receives a bilateral receipt'
   await expect(dialog).toContainText('20 kg')
   await dialog.getByRole('button',{name:'Allow independent offer'}).click()
   await expect(page.getByText('Consent recorded. Offer not sent.')).toBeVisible()
-  expect((await (await request.get(api+'/offers')).json()).items).toHaveLength(0)
+  const afterConsent=await (await request.get(api+'/offers')).json()
+  expect(afterConsent.items).toHaveLength(0)
   const marketplace=api+'/marketplace/listings?seller_id='+profile.user_id
-  expect((await (await request.get(marketplace)).json()).items[0].remaining_qty_kg).toBe(39)
+  const beforeOffer=(await (await request.get(marketplace)).json()).items[0].remaining_qty_kg
+  expect(beforeOffer).toBe(39)
   await button('Review offer').click()
   await expect(dialog).toContainText('20 kg')
   await approve.click()
@@ -176,7 +178,8 @@ test('buyer recovers the plan, exchanges terms and receives a bilateral receipt'
     expect(committed.state).toBe('COMMITTED')
     expect(receipt).toMatchObject({offer_id:oid,terms:{qty_kg:19,rate_paise_per_kg:930,total_paise:17670,terms_version:2}})
     expect(receipt.terms.terms_hash).toMatch(/^[a-f0-9]{64}$/)
-    expect((await (await request.get(marketplace)).json()).items[0].remaining_qty_kg).toBe(20)
+    const afterApproval=(await (await request.get(marketplace)).json()).items[0].remaining_qty_kg
+    expect(afterApproval).toBe(20)
     expect(JSON.stringify(receipt)).not.toMatch(/budget|goal_id|supplier_ids/)
     await dialog.getByRole('button',{name:'Close',exact:true}).click()
     for(const participant of [page,farmer]){
@@ -192,7 +195,7 @@ test('buyer recovers the plan, exchanges terms and receives a bilateral receipt'
     await test.info().attach('commercial-observations',{contentType:'application/json',body:Buffer.from(JSON.stringify({
       plan:{advisory_only:plan.limitations.includes('NO_RESERVATION'),shortfall_kg:plan.shortage_kg,
         supplier_exclusions:plan.considered.filter((l:{reason:string})=>l.reason==='SUPPLIER_SCOPE').length},
-      checkout,planTotal:plan.total_paise,stockBefore:39,stockAfter:20,
+      checkout,planTotal:plan.total_paise,stockBefore:beforeOffer,stockAfter:afterApproval,offersAfterConsent:afterConsent.items.length,offersAfterSubmit:offers.items.length,manualQty:offers.items[0].terms.qty_kg,
       buyer:safeTerms(buyerReceipt),seller:safeTerms(receipt),
       orders:orders.items.map((row:{id:string})=>({...row,state:row.id===committed.agreement_id?committed.state:null})),
       privateLeak:/budget|goal_id|supplier_ids/.test(JSON.stringify([receipt,orders]))

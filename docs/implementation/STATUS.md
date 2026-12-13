@@ -257,3 +257,7 @@ Parent ba2ef06, A03 A16 F01 C09. Previously every transcript ended the turn. Kee
 ## Expose Wishu lot selection and safe demo defaults with bilateral receipt checks
 
 Parent 9467938. A17/18 F09–16 partial. Added cursor controls, localized offer actions, IST Home, voice entry, positive-only outcome styling, exact listing selection excluding quotes and preview, encrypted decision action lookup by owner. MARKET_LIVE=0. Owner launcher maps Google config, no inferred model IDs or recorded authorization. Synthetic manifest controls and scoped Ruff passed. Dirty build and 12 Chromium checks passed including real two-role consent, counter, approvals, 19 kg receipt, 20 kg stock, 45 kg and 990 paise remaining, history, hi/te review and unavailable-provider fallback. Self-review checked permission isolation, hashes, stale selection, fallback and provider provenance. No live provider test.
+
+## Bind two-party Chromium plan and receipt observations to U02 and U03
+
+Parent 8d2efb2. A20. Node Playwright journey passed and independent plan and receipt contracts accepted actual 36387 paise advisory total and 19 kg stock delta. Use MANDIVOICE_BROWSER_DISPOSABLE_URL with a separately seeded localhost app on the same revision to isolate the 60 registration throttle. Self-review verified no authentication data exported in recorded observations. Remaining browser cases require distinct checks. No inferred full acceptance.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -247,6 +248,9 @@ def run_two_role_browser_suite(
     )
     try:
         config.require_mutation_allowed()
+        if selector_map is None and (url := os.getenv("MANDIVOICE_BROWSER_DISPOSABLE_URL")):
+            from . import live_checkout
+            return live_checkout.run(config,recorder,case_ids,url)
         if selector_map is None:
             raise BlockedExternalDependency("C1_SELECTOR_MAP_MISSING", "No verified C1 DOM SelectorMap supplied.")
         selector_map.validate()
