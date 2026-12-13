@@ -77,7 +77,7 @@ export function Voice({me,close,docked,review,epoch,changed,selection,select}:Vo
    const value=await request<Turn>('/wishu/turn',body,{signal:abort.signal})
    if(active.current&&!abort.signal.aborted){
     setReply(value)
-    setInput(value.transcript??'')
+    setInput(value.outcome==='CLARIFICATION'?(value.transcript??''):'')
     if(value.outcome==='DRAFT')changed()
    }
   }finally{
@@ -137,7 +137,7 @@ export function Voice({me,close,docked,review,epoch,changed,selection,select}:Vo
   if(!text||recorder.recording||recorder.pending)return
   stopSpeech()
   const id=crypto.randomUUID()
-  void task.run(()=>send(id,{client_turn_id:id,modality:'TEXT',locale_hint:me.language,text,...(reply?.transcript?{correction_of:reply.client_turn_id}:{})}))
+  void task.run(()=>send(id,{client_turn_id:id,modality:'TEXT',locale_hint:me.language,text,...(reply?.transcript&&reply.outcome==='CLARIFICATION'?{correction_of:reply.client_turn_id}:{})}))
  }
 
  async function listen(){
@@ -203,6 +203,8 @@ export function Voice({me,close,docked,review,epoch,changed,selection,select}:Vo
   </form>
   <ErrorBox error={task.error}/>
   {reply&&<div className="card" role="status"><p>{reply.text}</p>
+   {reply.transcript&&<p>{t('You said','आपने कहा','మీరు చెప్పింది')} · {reply.transcript}</p>}
+   {reply.transcript&&reply.outcome==='DRAFT'&&<small>{t('Draft saved. Type only the change below.','मसौदा सहेजा गया। नीचे सिर्फ़ बदलाव लिखें।','ముసాయిదా సేవ్ అయింది. మార్పు మాత్రమే రాయండి.')}</small>}
    {playing?<button type="button" onClick={stopSpeech}>{t('Stop playback','चलाना रोकें','ప్లేబ్యాక్ ఆపండి')}</button>:
     ['AVAILABLE','FAILED'].includes(reply.speech_status)&&!reply.transcript&&cap.data?.speech_locales?.includes(me.language)&&
     <button type="button" disabled={task.busy||recorder.recording||recorder.pending} onClick={()=>void task.run(listen)}><Volume2 size={18}/>{t('Listen','सुनें','వినండి')}</button>}

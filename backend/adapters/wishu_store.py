@@ -196,6 +196,13 @@ def lookup(u: Uow, p: Principal, key: UUID) -> Row:
 
 def status(u: Uow, p: Principal, key: UUID, cancel: bool = False) -> AgentTurnResult:
     c = lock_owner(u, p)
+    if cancel:
+        # Serialize cancellation against claim even when the POST is still uploading.
+        u.run("""INSERT INTO turns(conversation_id,actor_id,client_turn_id,generation,request_hash,
+                 status,expires_at,prompt_version,error_code)
+                 VALUES(:cid,:actor,:key,:gen,:hash,'CANCELLED',clock_timestamp()+interval '20 seconds',
+                 :prompt,'CANCELLED_BEFORE_CLAIM') ON CONFLICT(actor_id,client_turn_id) DO NOTHING""",
+              cid=c["id"],actor=p.user_id,key=key,gen=c["generation"],hash=digest(key),prompt=PROMPT_VERSION)
     turn = lookup(u, p, key)
     if cancel and turn["status"] == "RUNNING" and turn["id"] == c["active_turn_id"]:
         supersede(u, p, c)
@@ -227,6 +234,8 @@ def claim(u: Uow, p: Principal, r: TurnRequest, audio: AudioInput | None) -> Cla
         key=r.client_turn_id,
     )
     if prior:
+        if prior["error_code"] == "CANCELLED_BEFORE_CLAIM":
+            return result(prior)
         require(h == prior["request_hash"], "TURN_KEY_CONFLICT", 409)
         return result(prior)
     require(r.conversation_id in (None, c["id"]), "NOT_FOUND", 404)
@@ -253,6 +262,9 @@ def claim(u: Uow, p: Principal, r: TurnRequest, audio: AudioInput | None) -> Cla
             "TRANSCRIPT_UNAVAILABLE",
             404,
         )
+        source_result = (source["safe_result"] or {}).get("result", {})
+        require(source_result.get("outcome") in {"INFORMATION","CLARIFICATION","FAILED"}
+                and source["generation"] == c["generation"], "RESUME_TASK_FIRST",409)
         context["correction_of"] = str(r.correction_of)
     supersede(u, p, c)
     generation = c["generation"] + 1

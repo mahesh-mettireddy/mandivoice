@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from time import monotonic
+from dataclasses import replace
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -19,7 +20,7 @@ from adapters import wishu_store as store
 from adapters.access import Sql, database, engine, principal
 from adapters.farmer_http import market_data
 from adapters.google_gemini import configure_gemini
-from adapters.google_speech import configure_voice
+from adapters.google_speech import configure_voice, LOCALES
 from intelligence.contracts import (
     REGISTRY,
     AgentTurnResult,
@@ -33,6 +34,7 @@ from intelligence.contracts import (
     Target,
     Task,
     TurnRequest,
+    TranscriptResult,
 )
 from intelligence.dialogue import clarification, crops, tr, words
 from commerce import procurement, quotes, supply
@@ -115,6 +117,7 @@ def _finish(
     interpretation: ModelInterpretation | None,
     deadline: float,
     provider_transcript: str | None,
+    spoken: TranscriptResult | None = None,
 ) -> AgentTurnResult:
     for attempt in range(3):
         try:
@@ -153,6 +156,9 @@ def _finish(
                     result = answer
                 if monotonic() > deadline and result.outcome != "FAILED":
                     raise Fault("EXPIRED_TURN", 409)
+                if spoken:
+                    result = result.model_copy(update=dict(transcript=safe_visible(spoken.text),
+                        transcript_mode=spoken.mode,transcript_provider=spoken.provider))
                 return store.save(u, p, t, result, bool(gateway.speaker), provider_transcript)
         except DBAPIError as exc:
             if attempt == 2 or getattr(exc.orig, "sqlstate", None) not in {"40001", "40P01"}:
@@ -186,22 +192,28 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
     answer = None
     interpretation = None
     provider_transcript = None
+    recognized = None
     try:
         if audio:
+            locale = claim.locale
             recognized = await gateway.call(
                 gateway.listeners,
-                lambda provider: provider.transcribe(audio, claim.locale, deadline),
+                lambda provider: provider.transcribe(audio, locale, deadline),
                 deadline,
             )
             provider_transcript = recognized.raw_text or recognized.text
-            answer = Answer(
-                outcome="INFORMATION",
-                text=tr(claim.locale, "request"),
-                transcript=safe_visible(recognized.text),
-                transcript_mode=recognized.mode,
-                transcript_provider=recognized.provider,
-            )
-        elif gateway.models:
+            if (recognized.mode != "RECOGNIZED" or recognized.locale != LOCALES[claim.locale]
+                    or recognized.confidence is None or recognized.confidence < 0.90
+                    or safe_visible(recognized.text) != recognized.text
+                    or not recognized.text.strip()):
+                raise Clarify("ambiguous")
+            # Keep the original claim hash and AUDIO history. Only the executor
+            # receives a validated text view of the recognized utterance.
+            r = TurnRequest.model_validate({**r.model_dump(), "modality":"TEXT", "text":recognized.text})
+            claim = replace(claim, request=r)
+            if monotonic() >= deadline:
+                raise ProviderError("TIMEOUT")
+        if gateway.models:
             new_task = words(normalize(r.text or ""), "new|new draft|नया|కొత్త")
             relevant_task = None if new_task or r.ui_context else claim.task
             selected = r.ui_context or relevant_task
@@ -224,7 +236,7 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
     except Clarify as exc:
         answer = clarification(claim.locale, str(exc))
     except ProviderError as exc:
-        if r.modality != "TEXT" or exc.code not in ("UNAVAILABLE", "TIMEOUT", "RATE_LIMIT"):
+        if audio or exc.code not in ("UNAVAILABLE", "TIMEOUT", "RATE_LIMIT"):
             answer = Answer(outcome="FAILED", text=tr(claim.locale, "unavailable"), error_code=exc.code)
     text = normalize(r.text or "").casefold().strip()
     tool = interpretation.requested_tool if interpretation else None
@@ -237,7 +249,7 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
             answer = clarification(claim.locale, str(exc))
         except TimeoutError:
             answer = Answer(outcome="FAILED", text=tr(claim.locale, "unavailable"), error_code="TIMEOUT")
-    return await run_in_threadpool(_finish, p, claim, answer, interpretation, deadline, provider_transcript)
+    return await run_in_threadpool(_finish, p, claim, answer, interpretation, deadline, provider_transcript, recognized)
 
 
 def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:

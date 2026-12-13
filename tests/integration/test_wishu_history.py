@@ -476,3 +476,71 @@ def test_confirmed_produce_defaults_are_scoped_and_reviewed():
         result = post("/api/v1/proposals/"+review["id"]+"/decision",dict(expected_hash=review["hash"],decision="APPROVE"))
         assert result["recorded_action_outcome"]["listing_id"]
         assert "CONFIRMED_PROFILE" not in buyer.get("/api/v1/marketplace/listings?seller_id="+me["user_id"]).text
+
+
+def test_ordinary_speech_is_grounded_and_never_approves(monkeypatch):
+    from intelligence.contracts import ProviderError
+
+    class Speech:
+        text = "Tomato market price"
+        confidence = .98
+        async def transcribe(self, audio, locale, deadline):
+            if self.text == "offline":
+                raise ProviderError("UNAVAILABLE")
+            return TranscriptResult(text=self.text,raw_text=" "+self.text,locale="en-IN",
+                provider="TEST_ONLY",confidence=self.confidence,mode="RECOGNIZED")
+
+    voice = Speech()
+    monkeypatch.setattr(wishu_http.gateway,"listeners",(voice,))
+    with client() as owner:
+        register(owner)
+        def say(key=None):
+            r = owner.post("/api/v1/wishu/turn",data=dict(modality="AUDIO",client_turn_id=key or str(uuid4())),
+                       files={"audio":("fixture.wav",b"fixture","audio/wav")})
+            assert r.status_code==200
+            return r.json()
+        cancelled=str(uuid4())
+        assert owner.post("/api/v1/wishu/turns/"+cancelled+"/cancel").json()["outcome"]=="CANCELLED"
+        assert say(cancelled)["outcome"]=="CANCELLED"
+        assert say()["cards"][0]["kind"]=="MARKET"
+        voice.text="Sell Tomato 30 kg or 45 kg"
+        assert say()["outcome"]=="CLARIFICATION"
+        voice.text="Sell Tomato 30 kg at ₹25 per kg"
+        voice.confidence=.3
+        assert say()["outcome"]=="CLARIFICATION"
+        voice.confidence=.98
+        key=str(uuid4())
+        reply=say(key)
+        assert reply["outcome"]=="DRAFT" and reply==say(key)
+        assert reply["cards"][0]["data"]["fields"]["qty_kg"]==30
+        assert owner.post("/api/v1/wishu/turn",json=dict(modality="TEXT",text=voice.text,
+            correction_of=key,client_turn_id=str(uuid4()))).status_code==409
+        voice.text="Yes I approve"
+        assert say()["outcome"]=="CLARIFICATION"
+        voice.text="offline"
+        assert say()["outcome"]=="FAILED"
+        assert len(owner.get("/api/v1/wishu/tasks").json()["items"])==1
+        assert owner.get("/api/v1/agreements").json()["items"]==[]
+
+
+@pytest.mark.parametrize("late",["expire","cancel"])
+def test_late_speech_cannot_write(monkeypatch,late):
+    key=str(uuid4())
+    class Delayed:
+        async def transcribe(self,audio,locale,deadline):
+            with engine.begin() as conn:
+                u=Sql(conn)
+                if late=="expire":
+                    u.run("UPDATE turns SET expires_at=clock_timestamp()-interval '1 second' WHERE client_turn_id=:key",key=key)
+                else:
+                    from adapters.identity_http import authenticate
+                    store.status(u,authenticate(u,owner.cookies.get("mv_session")),__import__("uuid").UUID(key),True)
+            return TranscriptResult(text="Sell Tomato 50 kg",provider="TEST_ONLY",mode="RECOGNIZED",locale="en-IN",confidence=.99)
+
+    monkeypatch.setattr(wishu_http.gateway,"listeners",(Delayed(),))
+    with client() as owner:
+        register(owner)
+        result=owner.post("/api/v1/wishu/turn",data=dict(client_turn_id=key,modality="AUDIO"),
+                          files={"audio":("fixture.wav",b"fixture","audio/wav")})
+        assert result.json()["outcome"]==("CANCELLED" if late=="cancel" else "FAILED")
+        assert not owner.get("/api/v1/wishu/tasks").json()["items"]
