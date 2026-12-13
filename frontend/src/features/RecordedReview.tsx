@@ -8,7 +8,7 @@ import type {Data,Review} from './Review'
 type Challenge = {nonce:string;expires_at:string;phrases:[string,string]}
 type Readback = {url:string;node:HTMLAudioElement}
 
-export function RecordedReview({view,done,manualBusy,onBusy,refresh}:{refresh:()=>void;onBusy:(busy:boolean)=>void;view:Review;done:(result:Data)=>void;manualBusy:boolean}){
+export function RecordedReview({view,done,manualBusy,onBusy,onLock,refresh}:{onLock:(busy:boolean)=>void;refresh:()=>void;onBusy:(busy:boolean)=>void;view:Review;done:(result:Data)=>void;manualBusy:boolean}){
  const t=useT()
  const path='/proposals/'+view.id+'/voice'
  const capability=useQuery<{available:boolean}>(path)
@@ -36,8 +36,12 @@ export function RecordedReview({view,done,manualBusy,onBusy,refresh}:{refresh:()
  useEffect(()=>{
   const controller=new AbortController()
   active.current=controller
-  return ()=>{controller.abort();releaseReadback()}
- },[])
+  return ()=>{active.current?.abort();active.current=null;capture.current=null;releaseReadback()}
+ },[view.id,view.hash])
+
+ function current(signal?:AbortSignal){
+  return !!signal&&!signal.aborted&&active.current?.signal===signal&&!document.hidden&&!manualBusy&&Date.parse(view.expires_at)>Date.now()
+ }
 
  function readback(){
   window.dispatchEvent(new Event('review-voice-active'))
@@ -46,41 +50,52 @@ export function RecordedReview({view,done,manualBusy,onBusy,refresh}:{refresh:()
   const signal=active.current?.signal
   void task.run(async()=>{
    const blob=await request<Blob>(path+'/readback',{expected_hash:view.hash},{blob:true,signal})
-   if(signal?.aborted)return
+   if(!current(signal))return
    const url=URL.createObjectURL(blob),node=new Audio(url)
    playback.current={url,node}
-   node.onerror=()=>{if(playback.current?.node===node){releaseReadback();setPlaying(false);setMessage(t('Playback unavailable. Use manual review.','आवाज़ उपलब्ध नहीं है। बटन से जाँचें।','ఆడియో అందుబాటులో లేదు. బటన్లతో సమీక్షించండి.'))}}
-   node.onended=()=>{if(playback.current?.node===node){releaseReadback();setPlaying(false);setPlayed(true)}}
-   try{await node.play();if(playback.current?.node===node)setPlaying(true)}catch(error){releaseReadback();throw error}
+   node.onerror=()=>{if(current(signal)&&playback.current?.node===node){releaseReadback();setPlaying(false);setMessage(t('Playback unavailable. Use manual review.','आवाज़ उपलब्ध नहीं है। बटन से जाँचें।','ఆడియో అందుబాటులో లేదు. బటన్లతో సమీక్షించండి.'))}}
+   node.onended=()=>{if(current(signal)&&playback.current?.node===node){releaseReadback();setPlaying(false);setPlayed(true)}}
+   try{await node.play();if(current(signal)&&playback.current?.node===node)setPlaying(true)}catch(error){if(playback.current?.node===node)releaseReadback();if(current(signal))throw error}
   })
  }
  function consent(){
   if(!played||playing)return
   void task.run(async()=>{
-   capture.current=await request<Challenge>(path+'/challenge',{
+   const signal=active.current?.signal
+   const challenge=await request<Challenge>(path+'/challenge',{
     expected_hash:view.hash,consent_to_record:true,
-   },{signal:active.current?.signal})
+   },{signal})
+   if(!current(signal))return
+   capture.current=challenge
    setReady(true)
   })
  }
  function checkOutcome(){
   void task.run(async()=>{
-   const status=await request<Data>(path+'/status',{action_key:previous.current?.id},{signal:active.current?.signal})
-    .catch(async error=>{
+   const signal=active.current?.signal
+   const status=await request<Data>(path+'/status',{action_key:previous.current?.id},{signal})
+    .catch(error=>{
      if(!(error instanceof Failure)||error.code!=='ACTION_UNKNOWN')throw error
-     return request<Data>(path+'/status',{},{signal:active.current?.signal})
+     return {pending:false,result:null}
     })
+   if(!signal||signal.aborted||document.hidden)return
    if(status.pending){setMessage(t('Still processing. Check again shortly.','प्रक्रिया जारी है। फिर जाँचें।','ప్రక్రియ జరుగుతోంది. మళ్లీ చూడండి.'));return}
    previous.current=null;setCanRetry(false)
-   if(status.result&&!status.result.recorded_action_outcome.status.startsWith('VOICE_'))done(status.result)
+   const outcome=status.result?.recorded_action_outcome?.status
+   if(outcome&&!outcome.startsWith('VOICE_'))done(status.result)
    else setMessage(t('No decision recorded. Review again or use the manual controls.','निर्णय दर्ज नहीं हुआ। दोबारा जाँचें या बटन इस्तेमाल करें।','నిర్ణయం నమోదు కాలేదు. మళ్లీ చూడండి లేదా బటన్లను వాడండి.'))
   })
  }
  function send(attempt:{id:string;blob:Blob;challenge:Challenge}){
   void task.run(async()=>{
+   const signal=active.current?.signal
    const result=await request<Data>(path+'/recording',attempt.blob,{
-    id:attempt.id,voiceChallenge:attempt.challenge.nonce,signal:active.current?.signal,
+    id:attempt.id,voiceChallenge:attempt.challenge.nonce,signal,
    }).catch(error=>{
+    if(!signal||signal.aborted||document.hidden)return null
+    if(error instanceof Failure&&error.status>=400&&error.status<500&&error.status!==408&&error.code!=='VOICE_CAPTURE_PENDING'){
+     previous.current=null;setCanRetry(false)
+    }
     if(!(error instanceof Failure)||error.status!==409)throw error
     if(error.code==='VOICE_DUPLICATE_AUDIO'){
      previous.current=null;setCanRetry(false)
@@ -95,9 +110,9 @@ export function RecordedReview({view,done,manualBusy,onBusy,refresh}:{refresh:()
     }
     throw error
    })
-   if(!result)return
+   if(!result||!signal||signal.aborted||document.hidden)return
    const status=String(result.recorded_action_outcome?.status||'')
-   if(status==='VOICE_CAPTURE_PENDING'){
+   if(!status||status==='VOICE_CAPTURE_PENDING'){
     setMessage(t('Recording received. Check the recorded outcome again.','रिकॉर्डिंग मिली। परिणाम दोबारा जाँचें।','రికార్డింగ్ అందింది. ఫలితం మళ్లీ చూడండి.'));return
    }
    setCanRetry(false);previous.current=null
@@ -110,23 +125,29 @@ export function RecordedReview({view,done,manualBusy,onBusy,refresh}:{refresh:()
  const recorder=useRecorder(9,blob=>{
   const challenge=capture.current
   setReady(false);setPlayed(false);capture.current=null
-  if(!challenge)return
+  if(!challenge||!current(active.current?.signal))return
   attempts.current++
   const attempt={id:key(),blob,challenge}
   previous.current={id:attempt.id};setCanRetry(true);send(attempt)
  })
  useEffect(()=>{
-  onBusy(task.busy||playing||recorder.pending||recorder.recording||canRetry)
-  return ()=>onBusy(false)
- },[onBusy,task.busy,playing,recorder.pending,recorder.recording,canRetry])
+  const locked=task.busy||playing||recorder.pending||recorder.recording
+  onBusy(locked||canRetry)
+  onLock(locked)
+  return ()=>{onBusy(false);onLock(false)}
+ },[onBusy,onLock,task.busy,playing,recorder.pending,recorder.recording,canRetry])
  useEffect(()=>{
-  if(manualBusy){recorder.discard();releaseReadback();setPlaying(false);setPlayed(false);setReady(false)}
- },[manualBusy,recorder.discard])
- useEffect(()=>{
-  function hidden(){if(document.hidden){recorder.discard();releaseReadback();setPlaying(false);setPlayed(false);setReady(false)}}
+  function invalidate(){
+   active.current?.abort()
+   active.current=new AbortController()
+   capture.current=null
+   recorder.discard();releaseReadback();setPlaying(false);setPlayed(false);setReady(false)
+  }
+  if(manualBusy)invalidate()
+  function hidden(){if(document.hidden)invalidate()}
   document.addEventListener('visibilitychange',hidden)
   return ()=>document.removeEventListener('visibilitychange',hidden)
- },[recorder.discard])
+ },[manualBusy,recorder.discard])
 
  if(!capability.data?.available||micSupport()!=='ok')return null
  return <section className="stack" aria-label={t('Recorded decision','रिकॉर्ड किया निर्णय','నమోదైన నిర్ణయం')}>

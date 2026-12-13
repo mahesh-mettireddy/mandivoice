@@ -26,3 +26,5 @@ Audit anchors refer to 3de2cc08937af60e1f918ab678e138e705eb7480. Each row groups
 | A20 Independent acceptance binding, executable evidence and release (P0) | D74; R08 | verification/acceptance/runner.py:55 | G01–11 H V U P. Unbound cases fail closed. Verify actual application mappings, 70 obligations and negative controls. | PARTIAL · COMP, C11, COMM, four unit boundaries, OPS, P01/P03, H01–04, V03–06, U02–03 (verified service propagated), WISHU-01–03 attached. Remaining UI, corpus, remaining voice and owner evidence open |
 
 Residual regression coverage · F03–06, F10 (server), F21 covered in test_wishu_history and test_voice_review. Physical playback and independent release checks remain open.
+
+Recorded review · F07/F08/F10 synthetic browser regressions pass. Live and physical verification remain blocked.

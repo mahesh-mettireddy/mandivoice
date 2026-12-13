@@ -40,16 +40,23 @@ export function ReviewDialog({initial,close,done}:{initial:Review;close:()=>void
  const attempt=useRef<{id:string;decision:'APPROVE'|'REJECT'} | undefined>(undefined)
  const [uncertain,setUncertain]=useState(false)
  const [voiceBusy,setVoiceBusy]=useState(false)
+ const [voiceLocked,setVoiceLocked]=useState(false)
+ const [missing,setMissing]=useState(false)
  const [pending,setPending]=useState(false)
  async function checkVoice(){
   const status=await request<Data>('/proposals/'+initial.id+'/voice/status',{})
   setPending(status.pending)
-  if(!status.pending)query.refresh()
+  if(status.pending)return
+  const outcome=status.result?.recorded_action_outcome?.status
+  if(outcome&&!outcome.startsWith('VOICE_')){done(status.result);return}
+  setMissing(true)
+  query.refresh()
  }
  const view=query.data
  async function reconcile(){
   if(!attempt.current)return
   const result=await request<Data>('/actions/'+attempt.current.id)
+  if(!result?.recorded_action_outcome?.status)return
   setUncertain(false)
   done(result)
  }
@@ -61,13 +68,16 @@ export function ReviewDialog({initial,close,done}:{initial:Review;close:()=>void
   void task.run(async()=>{
    try{
     const result=await request<Data>('/proposals/'+view.id+'/decision',{decision,expected_hash:view.hash},{id})
+    if(!result?.recorded_action_outcome?.status){setUncertain(true);return}
     setUncertain(false)
     done(result)
    }catch(error){
     if(error instanceof Failure&&error.code==='VOICE_CAPTURE_PENDING'){
      attempt.current=undefined;setPending(true);return
     }
-    if(error instanceof Failure&&error.status===409){setUncertain(true);query.refresh()}
+    if(error instanceof Failure&&error.status>=400&&error.status<500&&error.status!==408){
+     attempt.current=undefined;setUncertain(false);query.refresh()
+    }
     else setUncertain(true)
     throw error
    }
@@ -75,7 +85,7 @@ export function ReviewDialog({initial,close,done}:{initial:Review;close:()=>void
  }
  const t=useT(),partial=view?.action==='PARTIAL_CONSENT'
  const expired=view&&Date.parse(view.expires_at)<=Date.now()
- return <Dialog title={localized(t,words.actions,initial.action)} close={close} locked={task.busy}>
+ return <Dialog title={localized(t,words.actions,initial.action)} close={close} locked={task.busy||voiceLocked}>
   {query.loading&&<Loading/>}
   <ErrorBox error={query.error} retry={query.refresh}/>
   {view&&<><p className="notice">{expired?t('Review expired','जाँच का समय समाप्त','సమీక్ష గడువు ముగిసింది'):localized(t,{
@@ -83,9 +93,10 @@ export function ReviewDialog({initial,close,done}:{initial:Review;close:()=>void
    },view.state)} · {date(view.expires_at)}</p><Fields data={view.canonical_display}/>
    <p className="notice">{localized(t,words.effects,view.action)}</p></>}
   <ErrorBox error={task.error}/>
+  {missing&&<p role="status">{t('No decision recorded. Review the terms again.','निर्णय दर्ज नहीं हुआ। शर्तें फिर जाँचें।','నిర్ణయం నమోదు కాలేదు. నిబంధనలు మళ్లీ చూడండి.')}</p>}
   {pending&&<button disabled={task.busy} onClick={()=>void task.run(checkVoice)}>{t('Check recording status','रिकॉर्डिंग की स्थिति देखें','రికార్డింగ్ స్థితి చూడండి')}</button>}
   {uncertain&&<button disabled={task.busy} onClick={()=>void task.run(reconcile)}>{t('Check recorded outcome','दर्ज परिणाम देखें','నమోదైన ఫలితం చూడండి')}</button>}
-  {view?.state==='PENDING'&&!expired&&!pending&&!uncertain&&<RecordedReview refresh={query.refresh} onBusy={setVoiceBusy} key={view.hash} view={view} done={done} manualBusy={task.busy}/>}
+  {view?.state==='PENDING'&&!expired&&!pending&&!uncertain&&<RecordedReview refresh={query.refresh} onBusy={setVoiceBusy} onLock={setVoiceLocked} key={view.id+view.hash} view={view} done={done} manualBusy={task.busy}/>}
   {view?.state==='PENDING'&&!expired&&<div className="row"><button className="primary" disabled={task.busy||voiceBusy||pending||attempt.current?.decision==='REJECT'} onClick={()=>decide('APPROVE')}>{partial?t('Allow independent offer','स्वतंत्र प्रस्ताव की अनुमति दें','వేరే ఆఫర్‌కు అనుమతించు'):t('Approve reviewed terms','जाँची गई शर्तें स्वीकार करें','పరిశీలించిన షరతులు ఆమోదించండి')}</button>
    <button disabled={task.busy||voiceBusy||pending||attempt.current?.decision==='APPROVE'} onClick={()=>decide('REJECT')}>{partial?t('Decline — keep plan','अस्वीकार करें, योजना रखें','తిరస్కరించి ప్రణాళిక ఉంచండి'):t('Reject','अस्वीकार करें','తిరస్కరించు')}</button></div>}
  </Dialog>

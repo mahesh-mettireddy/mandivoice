@@ -82,7 +82,7 @@ test('unconfigured Google voice leaves a working typed Wishu route', async ({pag
  await expect(history.getByText('No conversations found.')).toBeVisible()
 })
 
-test('duplicate recording conflict releases the manual controls without publication',async({page,baseURL})=>{
+for(const scenario of ['readback','challenge','conflict','missing','terminal','duplicate'])test('review guard '+scenario,async({page,baseURL})=>{
  const origin=new URL(baseURL!).origin
  const signup=await page.request.post('/api/v1/auth/register',{headers:{Origin:origin},
   data:{username:'guard_'+randomUUID().replaceAll('-',''),password:randomUUID(),display_name:'Review fixture',
@@ -129,6 +129,45 @@ test('duplicate recording conflict releases the manual controls without publicat
  await page.getByRole('navigation').getByRole('button',{name:'Produce',exact:true}).click()
  await page.getByRole('button',{name:'Review publication'}).click()
  const dialog=page.getByRole('dialog')
+ const approve=dialog.getByRole('button',{name:'Approve reviewed terms'})
+ if(scenario==='missing'||scenario==='terminal'){
+  await page.route('**/proposals/*/decision',r=>r.fulfill({status:409,json:{code:'VOICE_CAPTURE_PENDING'}}))
+  const result=scenario==='terminal'?{recorded_action_outcome:{status:'REJECTED'},current_state_status:'NOT_APPLICABLE'}:null
+  await page.route('**/proposals/*/voice/status',r=>r.fulfill({json:{pending:false,result}}))
+  await approve.click()
+  await dialog.getByText('Check recording status').click()
+  if(result)await expect(page.getByTestId('action-outcome')).toContainText('REJECTED',{timeout:1800})
+  else await expect(dialog.getByText(/No decision recorded/)).toBeVisible({timeout:1800})
+  return
+ }
+ if(scenario==='conflict'){
+  await page.route('**/proposals/*/decision',r=>r.fulfill({status:409,json:{code:'STALE'}}))
+  await approve.click()
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await expect(dialog.getByText('Check recorded outcome')).toHaveCount(0)
+  return
+ }
+ if(scenario==='readback'||scenario==='challenge'){
+  let release!:()=>void
+  const wait=new Promise<void>(resolve=>{release=resolve})
+  await page.route('**/proposals/*/voice/'+scenario,async r=>{await wait;await r.fallback()})
+  const started=page.waitForRequest(r=>r.url().endsWith('/voice/'+scenario))
+  await dialog.getByText('Read terms aloud').click()
+  if(scenario==='challenge')await dialog.getByText('Consent to recording').click()
+  await started
+  const locked=await dialog.getByRole('button',{name:'Close'}).isDisabled()
+  await page.evaluate(()=>{
+   Object.defineProperty(document,'hidden',{value:true,configurable:true})
+   document.dispatchEvent(new Event('visibilitychange'))
+   Reflect.deleteProperty(document,'hidden')
+   document.dispatchEvent(new Event('visibilitychange'))
+  })
+  release()
+  await expect(approve).toBeEnabled()
+  await expect(dialog.getByText('Read terms aloud')).toBeVisible({timeout:1500})
+  expect(locked).toBe(true)
+  return
+ }
  await dialog.getByRole('button',{name:'Read terms aloud'}).click()
  await dialog.getByRole('button',{name:'Consent to recording'}).click()
  await dialog.getByRole('button',{name:'Start decision recording'}).click()
