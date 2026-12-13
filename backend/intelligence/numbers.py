@@ -206,6 +206,10 @@ def mentions(text: str, *, comparison: bool = False) -> list[Mention]:
             value*=KG[UNITS[after]]
             used_units.add(end)
         else:
+            # Check original currency tokens before scaling. Decimal arithmetic
+            # alone would silently accept excess precision such as ₹21.000.
+            if any(len(token.partition(".")[2]) > 2 for token in tokens[i:end]):
+                raise Clarify("number")
             per=end+int(after in RUPEE)
             if per<len(tokens) and tokens[per] in PER:
                 per+=1

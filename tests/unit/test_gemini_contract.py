@@ -98,3 +98,18 @@ def test_exact_roles_after_iso_calendar_span() -> None:
     assert [(n.field, n.value, text[n.start:n.end]) for n in mentions(text)] == [
         ("qty_kg", 25, "२५"), ("rate_paise_per_kg", 2500, "२५")
     ]
+
+
+@pytest.mark.parametrize("text", ["₹21.000 per kg", "budget ₹21.001", "budget ₹0.000",
+                                  "खर्च ₹२५.०००", "ధర ₹౧.౦౦౦ per kg"])
+def test_excess_rupee_precision_requires_clarification(text: str) -> None:
+    from intelligence.contracts import Clarify
+
+    with pytest.raises(Clarify):
+        mentions(text, comparison=True)
+
+
+def test_decimal_quantity_precision_is_independent_of_rupee_precision() -> None:
+    assert [(n.field,n.value) for n in mentions("0.001 tonne at ₹21.50 per kg")] == [
+        ("qty_kg", 1), ("rate_paise_per_kg", 2150)
+    ]

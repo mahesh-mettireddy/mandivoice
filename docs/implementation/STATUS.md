@@ -1,5 +1,9 @@
 # V1 candidate · recovered implementation baseline
 
+## S8 · C03 exact monetary input and combined gate
+
+Clean clone 8a5f12f0e59c9cd94a177b2fba00a69cba1b0526 on PG16.16/007, isolated Compose, disabled AI. 44/69 application/manual PASS, 25 NOT_RUN, zero failures, exit 2. Toolkit 66 checks and 35/35 mutations. Restore-tested private Voice checkpoint. A03 D15–18 R09/11/12/14. Manual INR adapter rejects ₹21.000 but Wishu accepted it after exact arithmetic. Require at most two decimal places on original currency tokens, including explicit zero budget. Do not constrain unit scaling when converting quantities to whole kg. Three red tests before fix, all 18 synthetic contract tests passed dirty after fix plus scoped Ruff and mypy. Elephant/Goldfish checked numeric script normalization, lexical precision, scaled quantities, zero budget and expense path. No live Gemini call.
+
 ## S8 · A14/A20 bind recorded decision probes
 
 Parent f777a06. Seven H/V cases passed together on that app with dirty verification harness against disposable PG16.16/007. Five harness controls and scoped Ruff passed. V03/05/06 measured 90 s challenge, duplicate and changed terms 409 including replay, logout 401, stale stock delta zero. Paused synthetic STT after durable capture and competed via independent manual HTTP action. One 300 kg agreement, zero remaining. Forced evidence insert failure returned 503 with no attempt, approval, agreement or inventory change, manual fallback 200. A table lock produced UNKNOWN, same-key read recovered actual state. Self-review checked transaction boundaries, key reuse, fresh challenges, provider call count and rollback. Local synthetic speech only, V01/02/04/07 still open.
