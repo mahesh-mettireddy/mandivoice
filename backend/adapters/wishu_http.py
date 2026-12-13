@@ -6,7 +6,7 @@ import asyncio
 import json
 from time import monotonic
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import ValidationError
@@ -240,11 +240,17 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
     return await run_in_threadpool(_finish, p, claim, answer, interpretation, deadline, provider_transcript)
 
 
+def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    fields = dict(pairs)
+    require(len(fields) == len(pairs), "INVALID_TURN")
+    return fields
+
+
 async def _parse(request: Request) -> tuple[TurnRequest, AudioInput | None]:
     try:
         if request.headers.get("content-type", "").startswith("multipart/form-data"):
             async with request.form(max_files=1, max_fields=8, max_part_size=16384) as form:
-                fields = dict(form)
+                fields = _unique_fields(form.multi_items())
                 part = fields.pop("audio", None)
                 if not isinstance(part, UploadFile):
                     raise Fault("AUDIO_REQUIRED")
@@ -260,12 +266,12 @@ async def _parse(request: Request) -> tuple[TurnRequest, AudioInput | None]:
                         value = fields[key]
                         if not isinstance(value, str):
                             raise Fault("INVALID_TURN")
-                        fields[key] = json.loads(value)
+                        fields[key] = json.loads(value, object_pairs_hook=_unique_fields)
                 return TurnRequest.model_validate(fields), AudioInput(data=data, mime=mime)
         body = await request.body()
         require(len(body) <= 32768, "INVALID_TURN", 413)
-        return TurnRequest.model_validate_json(body), None
-    except (ValidationError, json.JSONDecodeError) as exc:
+        return TurnRequest.model_validate(json.loads(body, object_pairs_hook=_unique_fields)), None
+    except (ValueError, RecursionError) as exc:
         raise Fault("INVALID_TURN") from exc
 
 
@@ -295,26 +301,52 @@ async def turn(request: Request, p: Principal = Depends(principal)) -> AgentTurn
     return await process(p, r, audio)
 
 
-def _speech_source(p: Principal, id: UUID) -> tuple[CanonicalSpeech, Any]:
+def _speech_source(p: Principal, id: UUID, attempt: UUID) -> tuple[CanonicalSpeech, Any]:
     with engine.begin() as conn:
         u = Sql(conn)
         saved = store.status(u, p, id)
-        require(saved.speech_status == "AVAILABLE" and not saved.transcript, "SPEECH_UNAVAILABLE", 503)
+        require(saved.speech_status in {"AVAILABLE", "FAILED"} and not saved.transcript, "SPEECH_UNAVAILABLE", 503)
+        u.run("""UPDATE turns SET context_ref=coalesce(context_ref,'{}'::jsonb)
+                 || jsonb_build_object('speech_attempt',CAST(:attempt AS text))
+                 WHERE actor_id=:owner AND client_turn_id=:key""", owner=p.user_id, key=id, attempt=str(attempt))
         info = store.lookup(u, p, id)["safe_result"]
         return CanonicalSpeech(text=saved.text), info["locale"]
 
 
+def _speech_finished(p: Principal, id: UUID, attempt: UUID, success: bool) -> None:
+    # A newer play request supersedes an older one. Recheck ownership and
+    # retention after the provider returns, before releasing audio.
+    with engine.begin() as conn:
+        u = Sql(conn)
+        store.status(u, p, id)
+        written = u.run(
+            """UPDATE turns SET context_ref=context_ref-'speech_attempt',
+               safe_result=jsonb_set(safe_result,'{result,speech_status}',to_jsonb(CAST(:status AS text)))
+               WHERE actor_id=:owner AND client_turn_id=:key AND status='COMPLETED'
+               AND context_ref->>'speech_attempt'=:attempt AND safe_result IS NOT NULL
+               AND history_deleted_at IS NULL AND history_expires_at>clock_timestamp()
+               AND expires_at>clock_timestamp()""",
+            status="AVAILABLE" if success else "FAILED", owner=p.user_id, key=id, attempt=str(attempt),
+        )
+        require(written == 1, "STALE_TURN", 409)
+
+
 @router.post("/wishu/turns/{id}/speech")
 async def speech(id: UUID, p: Principal = Depends(principal)) -> Response:
-    text, locale = await run_in_threadpool(_speech_source, p, id)
-    if not gateway.speaker:
-        raise Fault("SPEECH_UNAVAILABLE", 503)
+    attempt = uuid4()
+    text, locale = await run_in_threadpool(_speech_source, p, id, attempt)
     try:
+        if not gateway.speaker:
+            raise ProviderError("UNAVAILABLE")
         from intelligence.telemetry import measure
         with measure(gateway.speaker):
             audio = await asyncio.wait_for(gateway.speaker.synthesize(text, locale, monotonic() + 10), 10)
+        if not audio:
+            raise ProviderError("INVALID_SCHEMA")
     except (TimeoutError, ProviderError) as exc:
+        await run_in_threadpool(_speech_finished, p, id, attempt, False)
         raise Fault("SPEECH_UNAVAILABLE", 503) from exc
+    await run_in_threadpool(_speech_finished, p, id, attempt, True)
     return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 
 

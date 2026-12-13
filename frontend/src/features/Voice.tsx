@@ -204,7 +204,7 @@ export function Voice({me,close,docked,review,epoch,changed,selection,select}:Vo
   <ErrorBox error={task.error}/>
   {reply&&<div className="card" role="status"><p>{reply.text}</p>
    {playing?<button type="button" onClick={stopSpeech}>{t('Stop playback','चलाना रोकें','ప్లేబ్యాక్ ఆపండి')}</button>:
-    reply.speech_status==='AVAILABLE'&&!reply.transcript&&cap.data?.speech_locales?.includes(me.language)&&
+    ['AVAILABLE','FAILED'].includes(reply.speech_status)&&!reply.transcript&&cap.data?.speech_locales?.includes(me.language)&&
     <button type="button" disabled={task.busy||recorder.recording||recorder.pending} onClick={()=>void task.run(listen)}><Volume2 size={18}/>{t('Listen','सुनें','వినండి')}</button>}
   </div>}
   {reply?.cards.map((card,i)=><WishuCard key={reply.client_turn_id+i} card={card} busy={busy}

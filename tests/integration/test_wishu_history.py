@@ -359,3 +359,64 @@ def test_bounded_context_is_target_specific(monkeypatch):
         assert seen[-1].target.kind=="NONE" and seen[-1].recent_statuses==[]
         ask("my offers",ui_context={"kind":"OFFER","id":str(uuid4()),"version":1})
         assert seen[-1].target.kind=="OFFER" and seen[-1].recent_statuses==[]
+
+
+def test_duplicate_turn_fields_never_select_the_last_instruction():
+    with client() as owner:
+        register(owner)
+        key = str(uuid4())
+        reply = owner.post("/api/v1/wishu/turn", content=(
+            '{"client_turn_id":"'+key+'","modality":"TEXT","text":"no","text":"my earnings"}'
+        ),headers={"Content-Type":"application/json"})
+        assert reply.status_code == 422
+        reply = owner.post("/api/v1/wishu/turn", data={"client_turn_id":key,"modality":["TEXT","AUDIO"]},
+                           files={"audio":("a.wav",b"test","audio/wav")})
+        assert reply.status_code == 422
+        assert owner.get("/api/v1/wishu/turns/"+key).status_code == 404
+
+
+def test_speech_failure_retry_and_cleared_history(monkeypatch):
+    from intelligence.contracts import ProviderError
+
+    class Speak:
+        voices = {"en":"fixture"}
+        mode = "fail"
+        async def synthesize(self, text, locale, deadline):
+            assert text.text == reply["text"]
+            if self.mode == "fail":
+                raise ProviderError("TIMEOUT")
+            if self.mode == "replace":
+                from asyncio import to_thread
+                self.mode = "ok"
+                newer = await to_thread(owner.post, path+"/speech")
+                assert newer.content == b"synthetic audio"
+                raise ProviderError("TIMEOUT")
+            if self.mode == "clear":
+                from asyncio import to_thread
+                items = await to_thread(owner.get, "/api/v1/wishu/history")
+                entry = items.json()["items"][0]
+                deletion = await to_thread(owner.delete, "/api/v1/wishu/history/"+entry["id"])
+                assert deletion.status_code == 204
+            return b"synthetic audio"
+
+    speaker = Speak()
+    monkeypatch.setattr(wishu_http.gateway,"speaker",speaker)
+    with client() as owner:
+        register(owner)
+        key = str(uuid4())
+        path = "/api/v1/wishu/turns/"+key
+        reply = owner.post("/api/v1/wishu/turn",json={
+            "client_turn_id":key,"text":"my earnings","modality":"TEXT"}).json()
+        assert reply["speech_status"] == "AVAILABLE"
+        assert owner.post(path+"/speech").status_code == 503
+        assert owner.get(path).json() == dict(reply,speech_status="FAILED")
+        speaker.mode = "ok"
+        assert owner.post(path+"/speech").content == b"synthetic audio"
+        assert owner.get(path).json() == reply
+        speaker.mode = "replace"
+        assert owner.post(path+"/speech").status_code == 409
+        assert owner.get(path).json() == reply
+        speaker.mode = "clear"
+        late = owner.post(path+"/speech")
+        assert late.status_code == 410 and b"synthetic audio" not in late.content
+        assert owner.get(path).status_code == 410
