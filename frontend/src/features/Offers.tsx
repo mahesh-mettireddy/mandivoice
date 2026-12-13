@@ -40,7 +40,7 @@ export function Offers({epoch,review,speak}:{epoch:number;review:(r:Review)=>voi
    <div className="spread"><h3>{row.commodity}</h3><small>{row.state}</small></div>
    <p>{row.seller} · {row.buyer}</p>
    <p>{kg(row.terms.qty_kg)} × {money(row.terms.rate_paise_per_kg)} / kg · <strong>{money(row.terms.total_paise)}</strong></p>
-   <small>Collect {date(row.terms.pickup)} · Terms {row.terms.terms_version}</small>
+   <small>{t('Collect','माल उठाना','సేకరణ')} {date(row.terms.pickup)} · {t('Terms','शर्तें','నిబంధనలు')} {row.terms.terms_version}</small>
    <p>{t('Buyer','खरीदार','కొనుగోలుదారు')} · {row.buyer_approved?t('approved','स्वीकृत','ఆమోదించారు'):t('not approved','स्वीकृति नहीं','ఆమోదం లేదు')} · {t('Seller','विक्रेता','రైతు')} · {row.seller_approved?t('approved','स्वीकृत','ఆమోదించారు'):t('not approved','स्वीकृति नहीं','ఆమోదం లేదు')}</p>
    <div className="row">
     <button onClick={()=>speak({kind:'OFFER',id:row.id,version:row.version,label:row.commodity})}>{t('Ask Wishu','Wishu से पूछें','Wishu ను అడగండి')}</button>
@@ -62,16 +62,16 @@ export function Offers({epoch,review,speak}:{epoch:number;review:(r:Review)=>voi
 export function SupplySearch({epoch,review,speak}:{epoch:number;review:(r:Review)=>void;speak:(s:Selection)=>void}){
  const t=useT(),rows=useOptions<Data>('/marketplace/listings?limit=100',epoch),task=useAction()
  const [chosen,setChosen]=useState<Data>()
- return <section className="stack"><h2>Available produce</h2><ErrorBox error={rows.error} retry={rows.refresh}/>
-  {rows.data?.items.length===0&&<p>No produce is currently published.</p>}
+ return <section className="stack"><h2>{t('Available produce','उपलब्ध उपज','అందుబాటులో ఉన్న పంట')}</h2><ErrorBox error={rows.error} retry={rows.refresh}/>
+  {rows.data?.items.length===0&&<p>{t('No produce is currently published.','अभी कोई उपज प्रकाशित नहीं है।','ప్రస్తుతం ఏ పంట ప్రచురించబడలేదు.')}</p>}
   {rows.data?.items.map(row=><article className="card" data-testid={'listing-'+row.id} key={row.id}><h3>{row.commodity}</h3><p>{row.seller_name} · {row.office_name}, {row.district}</p>
    <p>{kg(row.remaining_qty_kg)} · {money(row.ask_rate_paise_per_kg)} / kg</p>
    <button onClick={()=>speak({kind:'LISTING',id:row.id,version:row.version,label:row.commodity})}>{t('Ask Wishu','Wishu से पूछें','Wishu ను అడగండి')}</button>
-   <small>Ready {date(row.ready_on)} · available until {date(row.available_until)}</small>
-   <button onClick={()=>setChosen(row)}>Prepare independent offer</button></article>)}
-  {chosen&&<Dialog title={'Offer for '+chosen.commodity} close={()=>setChosen(undefined)}>
-   <p>This purchase is independent of any procurement goal.</p><ErrorBox error={task.error}/>
-   <TermsForm label="Review offer" initial={{...chosen,qty_kg:chosen.remaining_qty_kg,rate_paise_per_kg:chosen.ask_rate_paise_per_kg,pickup:chosen.earliest_pickup}}
+   <small>{t('Ready','तैयार','సిద్ధం')} {date(row.ready_on)} · {t('available until','तक उपलब्ध','వరకు అందుబాటు')} {date(row.available_until)}</small>
+   <button onClick={()=>setChosen(row)}>{t('Prepare independent offer','स्वतंत्र प्रस्ताव तैयार करें','స్వతంత్ర ఆఫర్ సిద్ధం చేయండి')}</button></article>)}
+  {chosen&&<Dialog title={t('Offer for ','के लिए प्रस्ताव: ','కోసం ఆఫర్: ')+chosen.commodity} close={()=>setChosen(undefined)}>
+   <p>{t('This purchase is independent of any procurement goal.','यह खरीद किसी भी खरीद लक्ष्य से स्वतंत्र है।','ఈ కొనుగోలు ఏ కొనుగోలు లక్ష్యానికి సంబంధం లేనిది.')}</p><ErrorBox error={task.error}/>
+   <TermsForm label={t('Review offer','प्रस्ताव जाँचें','ఆఫర్ చూడండి')} initial={{...chosen,qty_kg:chosen.remaining_qty_kg,rate_paise_per_kg:chosen.ask_rate_paise_per_kg,pickup:chosen.earliest_pickup}}
     busy={task.busy} submit={body=>void task.run(async()=>{
      const r=await request<Review>('/offers/standalone-review',{...body,listing_id:chosen.id,independent:true})
      setChosen(undefined);review(r)

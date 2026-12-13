@@ -228,18 +228,23 @@ function Listing({row,edit,review}:{row:Data;edit:()=>void;review:ReviewProps['r
 
 export function Produce({me,epoch,review}:ReviewProps&{me:Me}){
  const t=useT(), [editing,setEditing]=useState<Data>()
- const drafts=useQuery<Page<Data>>('/seller/drafts',epoch)
- const rows=useQuery<Page<Data>>('/seller/listings',epoch)
+ const [draftCursor,setDraftCursor]=useState(''),[listingCursor,setListingCursor]=useState('')
+ const drafts=useQuery<Page<Data>>('/seller/drafts'+(draftCursor?'?cursor='+draftCursor:''),epoch)
+ const rows=useQuery<Page<Data>>('/seller/listings'+(listingCursor?'?cursor='+listingCursor:''),epoch)
  function edit(row:Data){setEditing(row);window.scrollTo(0,0)}
  return <section className="stack">
   <div className="spread"><h2>{t('Your produce','आपकी उपज','మీ పంటలు')}</h2><button className="primary" onClick={()=>setEditing(editing?undefined:{})}>{editing?t('Cancel','रद्द','రద్దు'):t('Add produce','उपज जोड़ें','పంట జోడించండి')}</button></div>
-  {editing&&<ProduceForm key={editing.id??'new'} me={me} editing={editing} review={review} done={()=>{setEditing(undefined);drafts.refresh()}}/>}
+  {editing&&<ProduceForm key={editing.id??'new'} me={me} editing={editing} review={review} done={()=>{setEditing(undefined);setDraftCursor('');drafts.refresh()}}/>}
   <ErrorBox error={drafts.error||rows.error}/>
   {(drafts.loading||rows.loading)&&<Loading/>}
   {!!drafts.data?.items.length&&<div className="stack"><h3>{t('Private drafts','निजी मसौदे','ప్రైవేట్ ముసాయిదాలు')}</h3>
-   <div className="record-grid">{drafts.data.items.map(row=><DraftSummary key={row.id} row={row} review={review} edit={()=>edit(row)}/>)}</div></div>}
+   <div className="record-grid">{drafts.data.items.map(row=><DraftSummary key={row.id} row={row} review={review} edit={()=>edit(row)}/>)}</div>
+   <div className="row">{draftCursor&&<button onClick={()=>setDraftCursor('')}>{t('Latest','नवीनतम','తాజావి')}</button>}
+    {drafts.data?.next_cursor&&<button onClick={()=>setDraftCursor(drafts.data!.next_cursor!)}>{t('Next','आगे','తదుపరి')}</button>}</div></div>}
   <h3>{t('Listings','सूचियाँ','నమోదులు')}</h3>
   {rows.data?.items.length===0&&<p>{t('You have no published listings yet.','अभी कोई उपज प्रकाशित नहीं हुई है।','ఇంకా ప్రచురించిన పంటలు లేవు.')}</p>}
   <div className="record-grid">{rows.data?.items.map(row=><Listing key={row.id} row={row} review={review} edit={()=>edit(row)}/>)}</div>
+  <div className="row">{listingCursor&&<button onClick={()=>setListingCursor('')}>{t('Latest','नवीनतम','తాజావి')}</button>}
+   {rows.data?.next_cursor&&<button onClick={()=>setListingCursor(rows.data!.next_cursor!)}>{t('Next','आगे','తదుపరి')}</button>}</div>
  </section>
 }
