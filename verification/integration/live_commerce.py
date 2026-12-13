@@ -35,13 +35,15 @@ def successful(res: ApiResponse) -> Row:
     return res.json_data
 
 
-def register(client: UserSessionClient, role: str) -> ApiResponse:
+def register(client: UserSessionClient, role: str, *, login=None) -> ApiResponse:
     return client.request(
         "POST",
         "/api/v1/auth/register",
         json_body={
-            "username": "mvcase_" + uuid4().hex,
-            "password": token_urlsafe(24),
+            **(
+                login
+                or {"username": "mvcase_" + uuid4().hex, "password": token_urlsafe(24)}
+            ),
             "role": role,
             "display_name": "Acceptance fixture",
             "language": "en",
@@ -57,7 +59,7 @@ def register(client: UserSessionClient, role: str) -> ApiResponse:
 
 
 class Trade:
-    def __init__(self, driver: C1CommercialDriver):
+    def __init__(self, driver: C1CommercialDriver, *, seller_login=None):
         self.driver = driver
         config = driver.config
         config.require_mutation_allowed()
@@ -72,7 +74,7 @@ class Trade:
         self.codes: list[int] = []
         self.seller = UserSessionClient(config)
         self.buyer = UserSessionClient(config)
-        self.s = successful(register(self.seller, "SELLER"))
+        self.s = successful(register(self.seller, "SELLER", login=seller_login))
         self.b = successful(register(self.buyer, "BUYER"))
         # Prove that this exact API and database share both fresh identities.
         expect(
@@ -952,7 +954,8 @@ def lifecycle(driver):
     return t.result("sold_remaining", 0, sold["kg"], sold=sold, late=late.status)
 
 
-def restart(driver):
+def isolated_server(probe):
+    driver = probe.driver
     import os
     import socket
     import subprocess
@@ -972,7 +975,6 @@ def restart(driver):
         raise BlockedExternalDependency(
             "CHECKOUT_MISMATCH", "Restart requires the exact application checkout"
         )
-    probe = Trade(driver)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -1018,6 +1020,11 @@ def restart(driver):
                 proc.kill()
                 proc.wait()
 
+    return local, start, stop
+
+
+def restart(driver):
+    local, start, stop = isolated_server(Trade(driver))
     proc = start()
     try:
         t = Trade(local)

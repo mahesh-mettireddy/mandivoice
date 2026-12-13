@@ -384,7 +384,7 @@ def assert_h04_history_retention_and_canonical_integrity(
     _req(post_restore_agreements_and_idempotency_intact, "H04 backup/restore failed commercial/idempotency integrity")
 
 
-def run_history_voice_suite(config: TargetConfig) -> tuple[dict[str, Any], int]:
+def run_history_voice_suite(config: TargetConfig, *, driver=None) -> tuple[dict[str, Any], int]:
     """Fail-closed orchestrator for live H01-H04 + V01-V07 C1 execution."""
     recorder = SuiteRunRecorder(
         suite_name="c1_history_and_voice_auth",
@@ -403,10 +403,16 @@ def run_history_voice_suite(config: TargetConfig) -> tuple[dict[str, Any], int]:
             recorder.record_case(cid, "NOT_RUN", error=f"{exc.dependency}: {exc.reason}")
         return recorder.summarize()
 
+    if driver is not None:
+        from . import live_history
+        if driver.config != config:
+            raise ValueError("History suite target mismatch")
+        return live_history.run(driver, recorder, HISTORY_VOICE_CASE_IDS)
+
     for cid in HISTORY_VOICE_CASE_IDS:
         recorder.record_case(
             cid,
             "NOT_RUN",
-            error="Awaiting confirmed C1 OpenAPI bindings for /wishu/history, /proposals/{id}/voice-challenge, and /voice-decision.",
+            error="Requires the matching candidate and disposable database driver.",
         )
     return recorder.summarize()

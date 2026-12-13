@@ -278,7 +278,18 @@ def outage(t):
         }
 
 
-def restore(t, availability):
+def commercial_fingerprint(conn):
+    # Compare exact immutable ledger and replay records without exporting their contents.
+    return tuple(
+        conn.execute(query).fetchone()
+        for query in (
+            "SELECT count(*), md5(string_agg(to_jsonb(a)::text,',' ORDER BY id)) FROM agreements a",
+            "SELECT count(*), md5(string_agg(to_jsonb(i)::text,',' ORDER BY actor_id,key)) FROM idempotency i",
+        )
+    )
+
+
+def restore(t, availability=None):
     import psycopg
     from psycopg import sql
     from psycopg.conninfo import make_conninfo
@@ -312,6 +323,8 @@ def restore(t, availability):
     ledger = "SELECT count(*) AS n,coalesce(sum(total_paise),0)::bigint AS paise FROM agreements"
     before = t.one(ledger)
     expect(before["n"] > 0, "Empty backup fixture")
+    with psycopg.connect(t.dsn) as source_conn:
+        source_fingerprint = commercial_fingerprint(source_conn)
     dump = subprocess.run(
         base
         + [
@@ -368,24 +381,33 @@ def restore(t, availability):
             )
             with psycopg.connect(make_conninfo(t.dsn, dbname=target)) as other:
                 n, paise = other.execute(ledger).fetchone()
+                restored_fingerprint = commercial_fingerprint(other)
                 expect(
                     other.execute("select version_num from alembic_version").fetchall()
                     == [("007",)],
                     "Wrong restored schema",
                 )
-            check.assert_backup_restore_and_readiness(
-                agreements_before=before["n"],
-                agreements_after_restore=n,
-                ledger_sum_before_paise=before["paise"],
-                ledger_sum_after_restore_paise=paise,
-                repeat_upgrade_head_exit_code=result.returncode,
-                ready_status_when_db_down=availability["db_down"],
-                ready_status_when_optional_ai_down=availability["ai_disabled"],
+            intact = (
+                source_fingerprint == restored_fingerprint
+                and result.returncode == 0
+                and source_fingerprint[1][0] > 0
             )
+            expect(intact, "Restored agreement or replay rows differ")
+            if availability is not None:
+                check.assert_backup_restore_and_readiness(
+                    agreements_before=before["n"],
+                    agreements_after_restore=n,
+                    ledger_sum_before_paise=before["paise"],
+                    ledger_sum_after_restore_paise=paise,
+                    repeat_upgrade_head_exit_code=result.returncode,
+                    ready_status_when_db_down=availability["db_down"],
+                    ready_status_when_optional_ai_down=availability["ai_disabled"],
+                )
             return {
                 "agreements": n,
                 "ledger_paise": paise,
                 "restored_head": "007",
+                "commercial_rows_intact": intact,
                 "upgrade_exit": result.returncode,
             }
         finally:
