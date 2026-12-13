@@ -212,6 +212,19 @@ def verified_fields(model: ModelInterpretation, fields: Row, seller: bool, alias
             if key == "budget_paise":
                 resolved["budget_mode"] = "CAPPED"
             continue
+        if key == "available_until" and seller:
+            expiry_day = extract(quote, today).day
+            if (
+                expiry_day is None
+                or "available_until" not in fields
+                or fields["available_until"].date() != expiry_day
+                or not isinstance(value, str)
+                or not value.strip()
+                or normalize(value).casefold() not in {quote, expiry_day.isoformat()}
+            ):
+                raise Clarify("ambiguous")
+            resolved["available_until"] = fields["available_until"]
+            continue
         match = fields_for(quote, seller, profile, today)
         columns = {
             "grade": "grade_policy", "locality": "locality_id" if seller else "locality_scope",

@@ -100,6 +100,36 @@ def test_exact_roles_after_iso_calendar_span() -> None:
     ]
 
 
+def test_verified_fields_corroborates_seller_available_until_iso_quote() -> None:
+    from datetime import date
+    from uuid import uuid4
+    from intelligence.contracts import FieldPatch
+    from intelligence.tools import fields_for, verified_fields
+
+    today = date(2026, 12, 13)
+    cid = uuid4()
+    lid = uuid4()
+    profile = {"locality_id": lid}
+    text = "i want to sell 300 kg tomato at 24 rupees per kg ready 2026-12-12 available through 2026-12-18"
+    fields = fields_for(text, True, profile, today)
+    fields["commodity_id"] = cid
+    interp = ModelInterpretation(
+        intent="CREATE_DRAFT",
+        target=Target(kind="NONE"),
+        requested_tool="seller_draft_patch",
+        ambiguity=None,
+        patches=[
+            FieldPatch(field="commodity", op="SET", source_quote="tomato", target=Target(kind="NONE"), proposed_value="tomato"),
+            FieldPatch(field="qty_kg", op="SET", source_quote="300", target=Target(kind="NONE"), proposed_value=300),
+            FieldPatch(field="rate_paise_per_kg", op="SET", source_quote="24", target=Target(kind="NONE"), proposed_value=2400),
+            FieldPatch(field="ready_on", op="SET", source_quote="2026-12-12", target=Target(kind="NONE"), proposed_value="2026-12-12"),
+            FieldPatch(field="available_until", op="SET", source_quote="2026-12-18", target=Target(kind="NONE"), proposed_value="2026-12-18"),
+        ],
+    )
+    resolved = verified_fields(interp, fields, True, [("tomato", cid)], profile, today)
+    assert resolved["available_until"] == fields["available_until"]
+
+
 @pytest.mark.parametrize("text", ["₹21.000 per kg", "budget ₹21.001", "budget ₹0.000",
                                   "खर्च ₹२५.०००", "ధర ₹౧.౦౦౦ per kg"])
 def test_excess_rupee_precision_requires_clarification(text: str) -> None:
