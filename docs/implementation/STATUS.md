@@ -311,3 +311,5 @@ A14 · F07/F08/F10. Before fixes, two delayed voice operations revived after hid
 ### PR #3 reconciliation
 
 041d667 combines 25c3c9e and db0017d. Both sets of conversation regressions retained. Python 235 passed on disposable PG16/007. Initial C1 Chromium run 24/25, including matching receipts. The consent request could start before the parent dialog reflected its lock. Moving lock propagation to a layout effect passed three repetitions each of delayed consent and readback. Build and scoped mypy/Ruff passed. Self-review covered authorization, generation and selection guards. Live endpoint supplied by owner. Physical device, independent security checks, exact deployed revision and release sign-off remain pending.
+
+Full Chromium C1 rerun at afbb29f passed 25/25 on isolated PostgreSQL 16. Both original PR #5 context controls and PR #6 safeguards are included. Hands-free follow-up remains separate for AntiGravity.
