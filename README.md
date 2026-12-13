@@ -243,7 +243,7 @@ backend/.venv/bin/python -m bootstrap.serve --host 127.0.0.1 --port 8010
 
 Open `http://127.0.0.1:8010`. `GET /api/v1/health/live` is public. `GET /api/v1/health/ready` needs a signed-in session. Register one Farmer and one Buyer in two separate browser profiles to try a two-party flow.
 
-**Behind HTTPS:** unset `APP_ENV` and `COOKIE_SECURE`, then set `PUBLIC_BASE_URL=https://<host>`. The front end must present that exact `Host` to the app, because the app does not trust `X-Forwarded-*`.
+**Behind HTTPS:** unset `APP_ENV` and `COOKIE_SECURE`, then set `PUBLIC_BASE_URL=https://<host>`. The front end must present that exact `Host` to the app, because `Host` and `Origin` checks never trust `X-Forwarded-Host` or arbitrary forwarding headers; behind a known reverse proxy, optionally set `TRUSTED_PROXY_IPS` so rate-limit bucketing uses the right-most untrusted `X-Forwarded-For` hop only when the TCP peer is trusted.
 
 **Tests:** `PYTHONPATH=backend:. backend/.venv/bin/pytest -q tests/unit tests/integration`, on a dedicated disposable database. Run rate-limited suites on a fresh database (see the runbook).
 
@@ -254,7 +254,7 @@ Open `http://127.0.0.1:8010`. `GET /api/v1/health/live` is public. `GET /api/v1/
 Taken from the implementation ledger ([`docs/implementation/STATUS.md`](docs/implementation/STATUS.md)) without re-scoring:
 
 - **Latest clean acceptance run** (clone `5405323`, PG16.16/007): 50 application/manual obligations PASS, 18 NOT_RUN, 1 FAIL. The failure was OPS_01, caused by Docker VFS exhausting the disk, and it later passed in isolation on the same SHA. Toolkit: 66 checks, 35/35 mutants.
-- **Activation & regression runs (2026-12-13):** Live Google APIs (`gemini-3.5-flash-lite`, STT v2 `chirp_2`, TTS v1 `Standard-A`), synthetic Chrome audio round-trip, `13/13` EN/HI/TE structured Gemini turns, two-profile live signature demo, `204/204` backend pytest checks (split across Windows + WSL Linux due to POSIX-only file/evidence guards and IP registration buckets), `23/23` Playwright C1 specs, and scoped Ruff (`F,E9`) + `mypy --platform linux` passed.
+- **Activation & regression runs (2026-12-13):** Live Google APIs (`gemini-3.5-flash-lite`, STT v2 `chirp_2`, TTS v1 `Standard-A`), synthetic Chrome audio round-trip, `13/13` EN/HI/TE structured Gemini turns, and two-profile live signature demo passed on `69dd26c`. Subsequent F1–F6 reconciliation passed single-pass combined `pytest` (`206/206` on disposable WSL Linux PostgreSQL 16), `23/23` Playwright C1 specs, `npm --prefix frontend run build`, and scoped Ruff (`F,E9`) + `mypy --platform linux`.
 - **Still NOT_RUN / pending:** physical human microphone verification in `en`/`hi`/`te`, native-speaker review (`hi`/`te`), live Agmarknet upstream refresh (`A06`), production HTTPS Cloud Run + Cloud SQL deployment (separate GCP workflow), and independent final release sign-off.
 - **Defect register:** 20 clusters (A01–A20). See [`docs/implementation/DEFECT_REGISTER.md`](docs/implementation/DEFECT_REGISTER.md) and [`docs/implementation/STATUS.md`](docs/implementation/STATUS.md).
 - **Independent check** (Emergent, 2026-12-13): see [`docs/reviews/EMERGENT_COMPATIBILITY.md`](docs/reviews/EMERGENT_COMPATIBILITY.md) and [`docs/reviews/EMERGENT_BROWSER_QA.md`](docs/reviews/EMERGENT_BROWSER_QA.md); judge walkthrough: [`docs/reviews/JUDGE_DEMO.md`](docs/reviews/JUDGE_DEMO.md). These do not re-score the acceptance obligations above.
