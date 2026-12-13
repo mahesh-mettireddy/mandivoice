@@ -265,3 +265,5 @@ Parent 8d2efb2. A20. Node Playwright journey passed and independent plan and rec
 ## Reconcile browser evidence register and remove unused import
 
 Parent 656a738. Scoped Ruff passed after removing a stale import. Browser tests use Node Playwright, not the unavailable Python package. Remaining gates remain open.
+
+M12 demo checkpoint. Ordinary interpreted speech can play the actor-owned canonical response. Synthetic PostgreSQL checks passed (3), frontend built. Singapore chirp_2 configuration checked offline. Hardware and live provider gates remain open.

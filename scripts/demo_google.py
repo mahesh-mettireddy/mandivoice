@@ -33,6 +33,10 @@ def configure(path: Path) -> None:
             if (name := pick("TTS_VOICE_"+lang.upper(), "TTS_"+lang.upper()+"_VOICE"))})
     os.environ.update(TTS_PROVIDER="google", TTS_VOICE=voices)
     verified = pick("STT_VERIFIED_LOCALES")
+    # Singapore is the owner-tested speech endpoint, independent of the app region.
+    if verified:
+        values.setdefault("STT_LOCATION","asia-southeast1")
+        values.setdefault("STT_MODEL","chirp_2")
     locales = [tag.strip().removesuffix("-IN") for tag in verified.split(",")]
     if pick("STT_LOCATION") and pick("STT_MODEL") and set(locales) <= {"en","hi","te"}:
         os.environ.update(STT_PROVIDER="google", STT_LOCATION=values["STT_LOCATION"],

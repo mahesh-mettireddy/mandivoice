@@ -317,7 +317,7 @@ def _speech_source(p: Principal, id: UUID, attempt: UUID) -> tuple[CanonicalSpee
     with engine.begin() as conn:
         u = Sql(conn)
         saved = store.status(u, p, id)
-        require(saved.speech_status in {"AVAILABLE", "FAILED"} and not saved.transcript, "SPEECH_UNAVAILABLE", 503)
+        require(saved.speech_status in {"AVAILABLE", "FAILED"}, "SPEECH_UNAVAILABLE", 503)
         u.run("""UPDATE turns SET context_ref=coalesce(context_ref,'{}'::jsonb)
                  || jsonb_build_object('speech_attempt',CAST(:attempt AS text))
                  WHERE actor_id=:owner AND client_turn_id=:key""", owner=p.user_id, key=id, attempt=str(attempt))

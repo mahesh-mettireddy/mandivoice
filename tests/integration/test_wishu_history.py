@@ -544,3 +544,26 @@ def test_late_speech_cannot_write(monkeypatch,late):
                           files={"audio":("fixture.wav",b"fixture","audio/wav")})
         assert result.json()["outcome"]==("CANCELLED" if late=="cancel" else "FAILED")
         assert not owner.get("/api/v1/wishu/tasks").json()["items"]
+
+
+def test_ordinary_speech_plays_only_canonical_answer(monkeypatch):
+    class Speech:
+        async def transcribe(self,audio,locale,deadline):
+            return TranscriptResult(text="Sell Tomato 37 kg",provider="TEST_ONLY",mode="RECOGNIZED",locale="en-IN",confidence=.98)
+        async def synthesize(self,speech,locale,deadline):
+            assert speech.text==reply["text"] and speech.text!=reply["transcript"]
+            return b"synthetic response"
+
+    monkeypatch.setattr(wishu_http.gateway,"listeners",(Speech(),))
+    monkeypatch.setattr(wishu_http.gateway,"speaker",Speech())
+    with client() as owner, client() as stranger:
+        register(owner)
+        register(stranger)
+        key=str(uuid4())
+        reply=owner.post("/api/v1/wishu/turn",data=dict(modality="AUDIO",client_turn_id=key),
+                         files={"audio":("fixture.wav",b"fixture","audio/wav")}).json()
+        assert reply["outcome"]=="DRAFT" and reply["speech_status"]=="AVAILABLE"
+        route="/api/v1/wishu/turns/"+key+"/speech"
+        assert stranger.post(route).status_code==404
+        assert owner.post(route).content==b"synthetic response"
+        assert len(owner.get("/api/v1/wishu/tasks").json()["items"])==1

@@ -322,7 +322,7 @@ def save(
         generation=t.generation,
         request_id=t.request.request_id,
         speech_status="AVAILABLE"
-        if can_speak and not answer.transcript and answer.outcome != "FAILED"
+        if can_speak and answer.outcome != "FAILED" and len(answer.text)<=2000
         else "NOT_REQUESTED",
     )
     if answer.task_ref:

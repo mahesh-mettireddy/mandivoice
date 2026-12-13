@@ -79,6 +79,11 @@ export function Voice({me,close,docked,review,epoch,changed,selection,select}:Vo
     setReply(value)
     setInput(value.outcome==='CLARIFICATION'?(value.transcript??''):'')
     if(value.outcome==='DRAFT')changed()
+    if(value.transcript&&value.speech_status==='AVAILABLE'&&cap.data?.speech_locales?.includes(me.language)&&!document.hidden){
+     void listen(value).catch(()=>{
+      if(active.current)setWarning(t('Audio unavailable. Read the reply or tap Listen again.','आवाज़ उपलब्ध नहीं है। जवाब पढ़ें या फिर सुनें।','ఆడియో అందుబాటులో లేదు. సమాధానం చదవండి లేదా మళ్లీ వినండి.'))
+     })
+    }
    }
   }finally{
    if(inFlight.current?.id===id)inFlight.current=undefined
@@ -140,11 +145,11 @@ export function Voice({me,close,docked,review,epoch,changed,selection,select}:Vo
   void task.run(()=>send(id,{client_turn_id:id,modality:'TEXT',locale_hint:me.language,text,...(reply?.transcript&&reply.outcome==='CLARIFICATION'?{correction_of:reply.client_turn_id}:{})}))
  }
 
- async function listen(){
-  if(!reply||recorder.recording||recorder.pending)return
+ async function listen(answer=reply){
+  if(!answer||recorder.recording||recorder.pending)return
   stopSpeech()
   const generation=playbackGeneration.current
-  const audio=await request<Blob>('/wishu/turns/'+reply.client_turn_id+'/speech',{}, {blob:true})
+  const audio=await request<Blob>('/wishu/turns/'+answer.client_turn_id+'/speech',{}, {blob:true})
   if(!active.current||generation!==playbackGeneration.current)return
   const url=URL.createObjectURL(audio)
   const node=new Audio(url)
@@ -206,8 +211,8 @@ export function Voice({me,close,docked,review,epoch,changed,selection,select}:Vo
    {reply.transcript&&<p>{t('You said','आपने कहा','మీరు చెప్పింది')} · {reply.transcript}</p>}
    {reply.transcript&&reply.outcome==='DRAFT'&&<small>{t('Draft saved. Type only the change below.','मसौदा सहेजा गया। नीचे सिर्फ़ बदलाव लिखें।','ముసాయిదా సేవ్ అయింది. మార్పు మాత్రమే రాయండి.')}</small>}
    {playing?<button type="button" onClick={stopSpeech}>{t('Stop playback','चलाना रोकें','ప్లేబ్యాక్ ఆపండి')}</button>:
-    ['AVAILABLE','FAILED'].includes(reply.speech_status)&&!reply.transcript&&cap.data?.speech_locales?.includes(me.language)&&
-    <button type="button" disabled={task.busy||recorder.recording||recorder.pending} onClick={()=>void task.run(listen)}><Volume2 size={18}/>{t('Listen','सुनें','వినండి')}</button>}
+    ['AVAILABLE','FAILED'].includes(reply.speech_status)&&cap.data?.speech_locales?.includes(me.language)&&
+    <button type="button" disabled={task.busy||recorder.recording||recorder.pending} onClick={()=>void task.run(()=>listen())}><Volume2 size={18}/>{t('Listen','सुनें','వినండి')}</button>}
   </div>}
   {reply?.cards.map((card,i)=><WishuCard key={reply.client_turn_id+i} card={card} busy={busy}
    review={card.kind==='REVIEW'&&card.data.id===reply.proposal_id?()=>void task.run(()=>openReview(card.data)):undefined}
