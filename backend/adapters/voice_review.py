@@ -316,9 +316,18 @@ def finalize(p: Principal, id: UUID, attempt: UUID, key: str, recognized: Transc
     return reconcile(p, recorded, False)
 
 
+def recording_result(response: Response, result: review.Row) -> review.Row:
+    """Replay the same conflict without losing the durable attempt or current state."""
+    outcome = result["recorded_action_outcome"]["status"]
+    if outcome in {"VOICE_DUPLICATE_AUDIO", "STALE", "EXPIRED", "VOICE_CHALLENGE_INACTIVE"}:
+        response.status_code = 409
+        return {**result, "code": outcome}
+    return result
+
+
 @router.post("/proposals/{id}/voice/recording")
 async def recording(
-    id: UUID, req: Request, key: Annotated[str, Header(alias="Idempotency-Key", pattern=r"^[A-Za-z0-9_-]{16,128}$")],
+    id: UUID, req: Request, response: Response, key: Annotated[str, Header(alias="Idempotency-Key", pattern=r"^[A-Za-z0-9_-]{16,128}$")],
     nonce: Annotated[str, Header(alias="X-Voice-Challenge", pattern=r"^[A-Za-z0-9_-]{43}$")],
     p: Principal = Depends(principal),
 ) -> review.Row:
@@ -329,7 +338,7 @@ async def recording(
     audio = AudioInput(data=bytes(chunks), mime=req.headers.get("content-type", "").split(";", 1)[0])
     replay = await run_in_threadpool(check_recording, p, id, key, nonce, audio)
     if replay is not None:
-        return await run_in_threadpool(reconcile, p, replay, True)
+        return recording_result(response, await run_in_threadpool(reconcile, p, replay, True))
     deadline = monotonic() + 15
     try:
         wav = await recognition_wav(audio, deadline, confirmation=True)
@@ -337,7 +346,8 @@ async def recording(
         raise Fault("INVALID_CONFIRMATION_AUDIO", 422) from problem
     attempt, new, prior, locale = await run_in_threadpool(capture, p, id, key, nonce, audio)
     if not new:
-        return await run_in_threadpool(reconcile, p, prior or {"status": "VOICE_CAPTURE_PENDING"}, True)
+        existing = await run_in_threadpool(reconcile, p, prior or {"status": "VOICE_CAPTURE_PENDING"}, True)
+        return recording_result(response, existing)
     result = None
     reason = "VOICE_DUPLICATE_AUDIO" if prior else None
     if not reason:
@@ -349,7 +359,8 @@ async def recording(
                 reason = "VOICE_UNCLEAR"
         except ProviderError:
             reason = "VOICE_TRANSCRIPTION_UNAVAILABLE"
-    return await run_in_threadpool(finalize, p, id, attempt, key, result, reason)
+    final = await run_in_threadpool(finalize, p, id, attempt, key, result, reason)
+    return recording_result(response, final)
 
 
 def verified_evidence(id: UUID, p: Principal) -> tuple[bytes, str, review.Row]:

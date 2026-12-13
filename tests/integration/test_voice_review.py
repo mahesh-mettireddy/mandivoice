@@ -430,3 +430,19 @@ def test_verified_profile_language_binds_readback_and_decision(monkeypatch,langu
     evidence=seller.get("history/timeline?category=DECISION").json()["items"]
     item=next(entry["details"]["evidence_id"] for entry in evidence if "evidence_id" in entry["details"])
     assert seller.get("voice/evidence/"+item+"/details").json()["locale"]==language
+
+
+@pytest.mark.parametrize("outcome", ["VOICE_DUPLICATE_AUDIO","STALE","EXPIRED","VOICE_CHALLENGE_INACTIVE"])
+@pytest.mark.parametrize("replayed", [True, False])
+def test_recorded_conflict_keeps_original_outcome(outcome, replayed):
+    from fastapi import Response
+
+    prior = {"status":outcome}
+    response = Response()
+    result = voice_review.recording_result(response, {
+        "recorded_action_outcome":prior, "replayed":replayed, "current_state_status":"UNKNOWN",
+    })
+    assert response.status_code == 409
+    assert result["code"] == outcome
+    assert result["recorded_action_outcome"] == prior
+    assert result["current_state_status"] == "UNKNOWN" and result["replayed"] is replayed

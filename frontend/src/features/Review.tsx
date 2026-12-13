@@ -85,7 +85,7 @@ export function ReviewDialog({initial,close,done}:{initial:Review;close:()=>void
   <ErrorBox error={task.error}/>
   {pending&&<button disabled={task.busy} onClick={()=>void task.run(checkVoice)}>{t('Check recording status','रिकॉर्डिंग की स्थिति देखें','రికార్డింగ్ స్థితి చూడండి')}</button>}
   {uncertain&&<button disabled={task.busy} onClick={()=>void task.run(reconcile)}>{t('Check recorded outcome','दर्ज परिणाम देखें','నమోదైన ఫలితం చూడండి')}</button>}
-  {view?.state==='PENDING'&&!expired&&!pending&&!uncertain&&<RecordedReview onBusy={setVoiceBusy} key={view.hash} view={view} done={done} manualBusy={task.busy}/>}
+  {view?.state==='PENDING'&&!expired&&!pending&&!uncertain&&<RecordedReview refresh={query.refresh} onBusy={setVoiceBusy} key={view.hash} view={view} done={done} manualBusy={task.busy}/>}
   {view?.state==='PENDING'&&!expired&&<div className="row"><button className="primary" disabled={task.busy||voiceBusy||pending||attempt.current?.decision==='REJECT'} onClick={()=>decide('APPROVE')}>{partial?t('Allow independent offer','स्वतंत्र प्रस्ताव की अनुमति दें','వేరే ఆఫర్‌కు అనుమతించు'):t('Approve reviewed terms','जाँची गई शर्तें स्वीकार करें','పరిశీలించిన షరతులు ఆమోదించండి')}</button>
    <button disabled={task.busy||voiceBusy||pending||attempt.current?.decision==='APPROVE'} onClick={()=>decide('REJECT')}>{partial?t('Decline — keep plan','अस्वीकार करें, योजना रखें','తిరస్కరించి ప్రణాళిక ఉంచండి'):t('Reject','अस्वीकार करें','తిరస్కరించు')}</button></div>}
  </Dialog>

@@ -8,7 +8,7 @@ import type {Data,Review} from './Review'
 type Challenge = {nonce:string;expires_at:string;phrases:[string,string]}
 type Readback = {url:string;node:HTMLAudioElement}
 
-export function RecordedReview({view,done,manualBusy,onBusy}:{onBusy:(busy:boolean)=>void;view:Review;done:(result:Data)=>void;manualBusy:boolean}){
+export function RecordedReview({view,done,manualBusy,onBusy,refresh}:{refresh:()=>void;onBusy:(busy:boolean)=>void;view:Review;done:(result:Data)=>void;manualBusy:boolean}){
  const t=useT()
  const path='/proposals/'+view.id+'/voice'
  const capability=useQuery<{available:boolean}>(path)
@@ -80,7 +80,22 @@ export function RecordedReview({view,done,manualBusy,onBusy}:{onBusy:(busy:boole
   void task.run(async()=>{
    const result=await request<Data>(path+'/recording',attempt.blob,{
     id:attempt.id,voiceChallenge:attempt.challenge.nonce,signal:active.current?.signal,
+   }).catch(error=>{
+    if(!(error instanceof Failure)||error.status!==409)throw error
+    if(error.code==='VOICE_DUPLICATE_AUDIO'){
+     previous.current=null;setCanRetry(false)
+     setMessage(t('This recording was already used. Record a new response or decide manually.',
+      'यह रिकॉर्डिंग पहले इस्तेमाल हुई थी। नया जवाब रिकॉर्ड करें या बटन इस्तेमाल करें।',
+      'ఈ రికార్డింగ్ ఇప్పటికే వాడారు. కొత్త సమాధానాన్ని రికార్డ్ చేయండి లేదా బటన్లను వాడండి.'))
+     return null
+    }
+    if(error.code==='STALE'||error.code==='EXPIRED'){
+     previous.current=null;setCanRetry(false);refresh()
+     return null
+    }
+    throw error
    })
+   if(!result)return
    const status=String(result.recorded_action_outcome?.status||'')
    if(status==='VOICE_CAPTURE_PENDING'){
     setMessage(t('Recording received. Check the recorded outcome again.','रिकॉर्डिंग मिली। परिणाम दोबारा जाँचें।','రికార్డింగ్ అందింది. ఫలితం మళ్లీ చూడండి.'));return

@@ -81,3 +81,64 @@ test('unconfigured Google voice leaves a working typed Wishu route', async ({pag
  await page.getByRole('dialog',{name:'Clear this entry?'}).getByRole('button',{name:'Clear entry',exact:true}).click()
  await expect(history.getByText('No conversations found.')).toBeVisible()
 })
+
+test('duplicate recording conflict releases the manual controls without publication',async({page,baseURL})=>{
+ const origin=new URL(baseURL!).origin
+ const signup=await page.request.post('/api/v1/auth/register',{headers:{Origin:origin},
+  data:{username:'guard_'+randomUUID().replaceAll('-',''),password:randomUUID(),display_name:'Review fixture',
+   role:'SELLER',language:'en',declared_locality:{pin:'999999',office_name:'Review ward',
+    district:'Example',state:'Synthetic',confirmed:true}}})
+ expect(signup.status()).toBe(200)
+ const me=await signup.json()
+ const catalog=await (await page.request.get('/api/v1/commodities?query=tomato')).json()
+ const draft=await page.request.post('/api/v1/seller/drafts',{
+  headers:{Origin:origin,'X-CSRF-Token':me.csrf,'Idempotency-Key':randomUUID()},
+  data:{commodity_id:catalog.items[0].id,locality_id:me.locality_id,qty_kg:93,divisible:true,
+    ask_rate_paise_per_kg:2089,pickup_mode:'BUYER_PICKUP',ready_on:new Date(Date.now()+86400000).toISOString().slice(0,10),
+    available_until:new Date(Date.now()+3*86400000).toISOString()}})
+ expect(draft.status()).toBe(200)
+ // The browser's real MediaRecorder receives a local oscillator. No microphone or cloud speech service.
+ await page.addInitScript(()=>{
+  const tracks:MediaStreamTrack[]=[]
+  Reflect.set(window,'fixtureTracks',tracks)
+  Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{
+   const ctx=new AudioContext()
+   await ctx.resume()
+   const tone=ctx.createOscillator(),dest=ctx.createMediaStreamDestination()
+   tone.connect(dest);tone.start()
+   tracks.push(...dest.stream.getTracks())
+   return dest.stream
+  }})
+ })
+ await page.route('**/proposals/*/voice',r=>r.fulfill({json:{available:true}}))
+ // Valid 250 ms PCM clip exercises browser playback completion before capture.
+ const clip=Buffer.alloc(8044)
+ clip.write('RIFF',0);clip.writeUInt32LE(8036,4);clip.write('WAVEfmt ',8);clip.writeUInt32LE(16,16)
+ clip.writeUInt16LE(1,20);clip.writeUInt16LE(1,22);clip.writeUInt32LE(16000,24);clip.writeUInt32LE(32000,28)
+ clip.writeUInt16LE(2,32);clip.writeUInt16LE(16,34);clip.write('data',36);clip.writeUInt32LE(8000,40)
+ await page.route('**/proposals/*/voice/readback',r=>r.fulfill({contentType:'audio/wav',body:clip}))
+ await page.route('**/proposals/*/voice/challenge',r=>r.fulfill({json:{
+  nonce:randomUUID(),expires_at:new Date(Date.now()+60000).toISOString(),phrases:['Yes I approve','No I reject']}}))
+ let captures=0
+ await page.route('**/proposals/*/voice/recording',r=>{
+  expect(r.request().postDataBuffer()!.length).toBeGreaterThan(0)
+  captures++
+  return r.fulfill({status:409,json:{code:'VOICE_DUPLICATE_AUDIO'}})
+ })
+ await page.goto('/')
+ await page.getByRole('navigation').getByRole('button',{name:'Produce',exact:true}).click()
+ await page.getByRole('button',{name:'Review publication'}).click()
+ const dialog=page.getByRole('dialog')
+ await dialog.getByRole('button',{name:'Read terms aloud'}).click()
+ await dialog.getByRole('button',{name:'Consent to recording'}).click()
+ await dialog.getByRole('button',{name:'Start decision recording'}).click()
+ await expect(dialog.getByRole('button',{name:'Approve reviewed terms'})).toBeDisabled()
+ await page.waitForFunction(()=>Reflect.get(window,'fixtureTracks')[0]?.readyState==='live')
+ await dialog.getByRole('button',{name:'Finish recording'}).click()
+ await expect(dialog.getByText(/recording was already used/)).toBeVisible()
+ await expect(dialog.getByRole('button',{name:'Approve reviewed terms'})).toBeEnabled()
+ expect(captures).toBe(1)
+ expect(await page.evaluate(()=>Reflect.get(window,'fixtureTracks').map((t:MediaStreamTrack)=>t.readyState))).toEqual(['ended'])
+ const listings=await page.request.get('/api/v1/marketplace/listings?seller_id='+me.user_id)
+ expect((await listings.json()).items).toEqual([])
+})

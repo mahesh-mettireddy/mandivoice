@@ -1,5 +1,9 @@
 # V1 candidate · recovered implementation baseline
 
+## S8 · A14 recorded decision conflict responses
+
+Parent de55b39. D44–46/50 R04/21–23/27. V03/V06 diagnostics found 200 for previously used audio on a fresh challenge and for a late decision after a counter. No forbidden writes observed. Return 409 with the stored outcome on initial capture and replay, refresh stale terms and release manual controls on duplicate. Elephant/Goldfish self-review traced all three response paths and client retries. Dirty targeted pytest 13 passed including synthetic speech on disposable PG, scoped typing and Ruff, frontend build and typecheck passed. Chromium regression passed against de55b39 with updated static build and intercepted speech endpoints using real MediaRecorder with synthetic tone. First test fixture had invalid playback bytes, replaced with valid PCM. Verify V03/05/06 separately against committed app.
+
 ## S8 · A16/A20 history binding
 
 Parent ab9e375. H01–04 probes passed as uncommitted harness diagnostics on the exact app with PG16.16/007. Seventeen verification controls passed. Confirmed pagination, cancellation CAS, logout and actual server restart with four retained entries including synthetic STT, separate correction and response. Synthetic model observer checked bounded recent status context, confirmed style and stale resume. Used synthetic WAV and speech adapters for an encrypted, consented agreement fixture. H02 initially expected 404 for an administrator, the role guard returns 403 WISHU_ROLE before object lookup. Assert that precise denial and private actor/cursor checks. H04 cleared ordinary audio history while authenticated evidence remained readable and commercial records matched after a separate pg_dump/restore and upgrade. Self-review verified that only owned disposable rows and a new temporary restore database were touched. Private key transient, synthetic speech only. V01–07 remain separate.
