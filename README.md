@@ -1,7 +1,7 @@
 <h1 align="center">MandiVoice</h1>
 
 <p align="center"><b>Your produce. Your price. Your voice.</b><br>
-A multilingual market workspace for Indian farmers and buyers, with Wishu, a guarded conversational assistant.</p>
+A voice-first agricultural commerce workspace for Indian farmers and buyers.<br>Speak naturally. Plan intelligently. Approve every agreement.</p>
 
 <p align="center">
   <a href="LICENSE"><img alt="Licence: Apache-2.0" src="https://img.shields.io/badge/licence-Apache--2.0-1E7A4C"></a>
@@ -12,7 +12,8 @@ A multilingual market workspace for Indian farmers and buyers, with Wishu, a gua
 
 <p align="center">
   <a href="#live-demo">Live Demo</a> ·
-  <a href="#status-at-a-glance">Status</a> ·
+  <a href="#why-voice">Why voice</a> ·
+  <a href="#product-tour">Product tour</a> ·
   <a href="#what-v1-does">What V1 does</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#the-twelve-modules">Modules</a> ·
@@ -21,21 +22,42 @@ A multilingual market workspace for Indian farmers and buyers, with Wishu, a gua
   <a href="#acceptance-status">Acceptance</a>
 </p>
 
-<p align="center"><img src="docs/img/v1/ui/02-farmer-home-desk.png" alt="MandiVoice voice-first Home: single dominant Wishu microphone stage with My Workspace access and en/hi/te language switch" width="860"></p>
+<p align="center"><a href="https://mandivoice-app-u2ortcizsa-el.a.run.app"><b>Open the live demo ↗</b></a> · <a href="#product-tour">Explore the product</a></p>
+
+<p align="center"><img src="docs/img/v1/ui/09-procurement-allocation-desk.png" alt="Actual MandiVoice buyer workspace: 600 kg potato goal, 500 kg allocated across two suppliers for ₹11,400, ₹3,600 unused budget and an explicit 100 kg supply shortfall" width="820"></p>
+<p align="center"><sub>Actual browser capture from the V1 QA workspace: a constrained procurement plan with an explicit supply gap. Screenshots use demo accounts and may predate the current source revision.</sub></p>
 
 ## Live Demo
 
 [Open MandiVoice on Google Cloud Run](https://mandivoice-app-u2ortcizsa-el.a.run.app)
 
-The owner supplied this endpoint for service `mandivoice-app` in project `mandivoice`, region `asia-south1`. The hosted revision may differ from the candidate in [PR #3](https://github.com/mahesh-mettireddy/mandivoice/pull/3). Confirm the deployed commit before using the demo as release evidence.
+Cloud Run service `mandivoice-app` · project `mandivoice` · region `asia-south1`. [PR #3](https://github.com/mahesh-mettireddy/mandivoice/pull/3) has merged into `main`, including the hands-free session implementation. The hosted revision may still be older; the final redeployment and physical-device acceptance are pending.
 
-Choose a farmer or buyer account and ask Wishu about a crop. Try “Sell tomato 37 kg”, then “24 rupees per kg” to complete a missing rate. Check the saved draft before requesting publication. Use **Type instead** if microphone access is unavailable.
+Choose a farmer or buyer account and ask Wishu about a crop. Try “I have 500 kg of tomatoes to sell,” then “24 rupees per kg” when asked for the price. Continue supplying missing terms, review the saved draft and explicitly authorize publication. Use **Type instead** if microphone access is unavailable.
 
-The candidate combines the voice-first workspace, [record selection and context](https://github.com/mahesh-mettireddy/mandivoice/pull/5), conversational follow-ups and [commercial input safeguards](https://github.com/mahesh-mettireddy/mandivoice/pull/6). Release approval remains pending.
+The integrated source combines the voice-first workspace, [record selection and context](https://github.com/mahesh-mettireddy/mandivoice/pull/5), conversational follow-ups, [commercial input safeguards](https://github.com/mahesh-mettireddy/mandivoice/pull/6) and a bounded hands-free voice session. Release approval remains pending.
+
+## Why voice
+
+**Voice is the interface. Commerce intelligence is the product.** Wishu converts ordinary speech into structured work, not just a transcript. Farmers and buyers can state their intent, supply multiple details in one utterance and answer targeted follow-up questions. The backend performs repeatable calculations and validates commercial state; people retain control of consequential decisions.
+
+| Manual activity | What MandiVoice does |
+|---|---|
+| Navigate forms and enter crop, quantity, rate and dates separately | Extract known terms, retain task context and collect missing fields |
+| Search and compare eligible suppliers | Retrieve compatible lots and apply stock, locality and collection constraints |
+| Calculate quantities, spend and remaining budget | Compute bounded multi-supplier allocations and exact totals |
+| Reconcile changed negotiation terms | Maintain current terms versions, review and consent state |
+| Reconcile inventory and record agreement | Commit stock and agreement atomically after both approvals |
+
+These are examples of work delegated to the software, not a measured click-count or time-saving percentage. Human review is intentionally retained.
+
+### Procurement example
+
+For a 500 kg tomato requirement capped at ₹13,000, a verified demo seed scenario allocated 300 kg at ₹24/kg and 200 kg at ₹26/kg: **₹12,400 total, ₹600 unused budget**. This is a separate scenario from the potato screenshot above. Plans do not reserve inventory or create agreements; each binding trade requires current bilateral approval.
 
 ## Status at a glance
 
-| Area | State on `integration/v1-candidate` |
+| Area | State of integrated V1 source |
 |---|---|
 | Local same-origin runtime (FastAPI serving the built React UI, PostgreSQL 16) | Runs on `http://127.0.0.1:8010`. Independently started on Debian/PG16.16 (`EMERGENT_COMPATIBILITY.md`) and activated on Windows + WSL PG16.16 |
 | Database schema | 7 Alembic revisions (`001_identity` … `007_action_lookup`), applied to an empty PostgreSQL 16.16 database |
@@ -52,7 +74,7 @@ The candidate combines the voice-first workspace, [record selection and context]
 
 MandiVoice is a voice-first, two-role marketplace workspace for farmers (sellers) and buyers in English (`en`), Hindi (`hi`), and Telugu (`te`).
 
-- **Wishu voice and text.** Tap the microphone and finish the recording to submit a turn. When configured, Wishu plays the canonical response automatically and offers manual replay if the browser blocks sound. Each new turn uses refreshed task context. Continuous hands-free listening requires separate verification.
+- **Wishu voice and text.** Start a bounded voice session: automatic end-of-speech submission, response playback and playback-gated resumption of listening are implemented in `main`. Manual finish/stop and typed fallback remain available. Five consecutive hands-free turns passed controlled browser tests; live physical-device and Google end-to-end latency verification remain pending.
 - **Discuss a record.** Select a listing or offer from a card, check the selected record and version, or clear the selection. Wishu asks for missing terms and checks named crops before preparing a review.
 - **Commercial input checks.** ₹2,500 per 100 kg means ₹25/kg. The denominator never sets the purchase quantity. A ₹10k budget means ₹10,000. Conflicting units require clarification. In fallback mode, a counteroffer without a selected offer cannot silently edit an active draft.
 - **Farmers (`My Workspace`):** Check historical wholesale mandi references for their crop and locality, prepare and publish produce drafts, inspect incoming offers and counter-offers, browse public buyer demand, and track earnings.
@@ -61,34 +83,30 @@ MandiVoice is a voice-first, two-role marketplace workspace for farmers (sellers
 
 **Drafts are not commitments.** Saving a produce draft, a purchase goal, a partial-purchase consent, or sending an offer or counteroffer persists a record, but none of them binds anyone or moves stock. Only when buyer and seller each approve the *same terms version* is an agreement created. A counteroffer replaces the terms and voids earlier approvals and consent.
 
-**Planned Ecosystem (non-operational):** The `MandiVoice Ecosystem` overview card displays planned future capabilities — Logistics & transport, Tax & compliance, Payments & settlement, Quality assurance, Financial services, Insurance, Storage & warehousing, and Advanced market intelligence — all explicitly marked *"None of these services is active: nothing here moves money, goods, documents or claims."*
+**Planned Ecosystem (non-operational):** The `MandiVoice Ecosystem` overview card displays planned future capabilities — Logistics & transport, Tax & compliance, Payments & settlement, Quality assurance, Financial services, Insurance, Storage & warehousing, Advanced market intelligence, Fulfilment & delivery coordination, and Documentation & invoicing — all explicitly marked *"None of these services is active: nothing here moves money, goods, documents or claims."*
 
-### Voice-first UI & Commercial Flows
+## Product tour
+
+The following genuine application captures show the commercial workflows and earlier voice-first UI. They are not generated mockups or proof of the currently hosted revision.
 
 <table>
 <tr>
-<td><img src="docs/img/v1/ui/01-landing-desk.png" alt="MandiVoice landing and sign-in screen in English, Hindi, and Telugu" width="420"></td>
-<td><img src="docs/img/v1/ui/02-farmer-home-desk.png" alt="Voice-first Farmer Home with dominant Wishu microphone button and My Workspace toggle" width="420"></td>
+<td width="50%"><b>Farmer workspace</b><br><img src="docs/img/v1/ui/14-workspace-farmer-desk.png" alt="Farmer workspace showing incoming offer, draft, activity, recorded produce and dated market references" width="420"><br><sub>Offers, inventory, decisions and market references in one role-scoped workspace.</sub></td>
+<td width="50%"><b>Market guidance with Wishu</b><br><img src="docs/img/v1/live/wishu_voice_market.png" alt="Earlier live deployment showing Wishu transcript and a historical Hyderabad tomato reference of ₹18 per kg" width="420"><br><sub>Earlier hosted capture: spoken query and sourced historical reference, not a live offer.</sub></td>
 </tr>
 <tr>
-<td><img src="docs/img/v1/ui/04-listening-mob.png" alt="Mobile active listening screen with genuine live waveform meter and Finish/Discard controls" width="420"></td>
-<td><img src="docs/img/v1/ui/16-home-te-mob.png" alt="Telugu mobile voice-first Home stage" width="420"></td>
+<td><b>Recorded commercial agreement</b><br><img src="docs/img/v1/ui/13-agreement-receipt-farmer-desk.png" alt="Recorded potato agreement receipt: 300 kg at ₹23 per kg, ₹6,900 total, terms version v2" width="420"><br><sub>Exact terms and a durable reference; not proof of payment or delivery.</sub></td>
+<td><b>Beyond the agreement</b><br><img src="docs/img/v1/ui/23-beyond-agreement-desk.png" alt="Agreement receipt displaying all ten clearly labelled planned ecosystem extensions" width="420"><br><sub>Future logistics, settlement, quality, financing and fulfilment integrations. None is active.</sub></td>
 </tr>
 <tr>
-<td><img src="docs/img/v1/ui/09-procurement-allocation-desk.png" alt="Buyer multi-supplier procurement allocation within a private budget cap" width="420"></td>
-<td><img src="docs/img/v1/ui/12-human-authorization-mob.png" alt="Mobile canonical ReviewDialog requiring explicit human approval" width="420"></td>
-</tr>
-<tr>
-<td><img src="docs/img/v1/ui/13-agreement-receipt-farmer-desk.png" alt="Committed bilateral agreement receipt showing exact quantity, rate, and total paise" width="420"></td>
-<td><img src="docs/img/v1/ui/14-workspace-farmer-desk.png" alt="Role Workspace Overview with pending decisions, market snapshot, and non-operational Ecosystem teaser" width="420"></td>
-</tr>
-<tr>
-<td><img src="docs/img/v1/ui/21-discussing-context-desk.png" alt="Wishu showing the selected record before a follow-up" width="420"></td>
-<td><img src="docs/img/v1/ui/22-which-one-picker-desk.png" alt="Choose a specific listing or offer for Wishu" width="420"></td>
+<td><b>Mobile voice interface (earlier recording UI)</b><br><img src="docs/img/v1/ui/04-listening-mob.png" alt="Earlier mobile Wishu listening state with waveform and manual finish controls" width="220"><br><sub>Actual mobile capture before automatic turn-taking integration.</sub></td>
+<td><b>Telugu mobile interface</b><br><img src="docs/img/v1/ui/16-home-te-mob.png" alt="Telugu mobile Wishu interface in a test environment with voice unconfigured and typed fallback enabled" width="220"><br><sub>Localized text fallback in an isolated QA environment.</sub></td>
 </tr>
 </table>
 
-<sub>Workspace examples from PR #4 and record-selection examples from PR #5 use isolated test accounts. They illustrate the UI and do not establish which build is deployed. [Screenshot gallery](docs/img/v1/ui/)</sub>
+**Artifacts, not just chat:** private produce drafts, procurement plans, negotiation proposals, commercial reviews, immutable agreement receipts and transaction history. Future specialized providers could use approved commercial terms as inputs for transport, settlement or invoicing without asking users to enter those details again.
+
+[Full V1 screenshot gallery](docs/img/v1/ui/) · [Earlier hosted captures](docs/img/v1/live/) · [Independent browser QA](docs/reviews/EMERGENT_BROWSER_QA.md)
 
 ## Architecture
 
@@ -264,9 +282,10 @@ Open `http://127.0.0.1:8010`. `GET /api/v1/health/live` is public. `GET /api/v1/
 The [implementation ledger](docs/implementation/STATUS.md) separates local regression checks, earlier provider tests and release gates.
 
 - **Reconciliation checks** on `041d667` combined the `25c3c9e` conversation changes and PR #6. All 235 Python tests passed on a disposable PostgreSQL 16 database. The first browser run passed 24 of 25 checks. After moving the review lock before paint, all six repeated readback and consent checks passed. The complete Chromium rerun passed 25/25 at `afbb29f`. These tests use synthetic audio and isolated accounts.
+- **Hands-free session regression** at `b5b0afd`: 10/10 targeted Chromium tests, including five consecutive turns after one start, playback-gated restart and cancellation. Median end-of-input to first response audio was 1.30 s with simulated audio and fixture transcripts/responses. This is not live Google latency or a physical microphone measurement. See the [handoff](https://github.com/mahesh-mettireddy/mandivoice/pull/3#issuecomment-7668886908).
 - **Earlier acceptance evidence** at `fe0f1cb` recorded 54 of 69 application/manual obligations passed, 15 unrun and zero failures. The toolkit passed 66 checks and detected 35/35 mutations. These counts apply only to that revision.
 - **Activation & regression runs (2026-12-13):** Live Google APIs (`gemini-3.5-flash-lite`, STT v2 `chirp_2`, TTS v1 `Standard-A`), Chrome synthetic-audio round-trips in `en`/`hi`/`te` on the voice-first PR #4 UI (`143,232` / `141,120` / `165,120` MP3 bytes automatic playback, zero console/page errors), `13/13` EN/HI/TE structured Gemini turns, two-profile live signature demo, single-pass combined `pytest` (`206/206` on disposable WSL Linux PostgreSQL 16), `23/23` Playwright C1 specs (on PR #4 `702eb2c`), `npm --prefix frontend run build`, and scoped Ruff (`F,E9`) + `mypy --platform linux` passed.
-- **Still NOT_RUN / pending:** physical human microphone verification in `en`/`hi`/`te`, native-speaker review (`hi`/`te`), live Agmarknet upstream refresh (`A06`), verification of the final Cloud Run revision and database configuration, and independent final release sign-off.
+- **Still NOT_RUN / pending:** final credential classification for three reported generic-password findings, physical human microphone verification in `en`/`hi`/`te`, native-speaker review (`hi`/`te`), live Agmarknet upstream refresh (`A06`), verification of the final Cloud Run revision and database configuration, and independent final release sign-off.
 - **Defect register:** 20 clusters (A01–A20). See [`docs/implementation/DEFECT_REGISTER.md`](docs/implementation/DEFECT_REGISTER.md) and [`docs/implementation/STATUS.md`](docs/implementation/STATUS.md).
 - **Independent check** (Emergent, 2026-12-13): see [`docs/reviews/EMERGENT_COMPATIBILITY.md`](docs/reviews/EMERGENT_COMPATIBILITY.md) and [`docs/reviews/EMERGENT_BROWSER_QA.md`](docs/reviews/EMERGENT_BROWSER_QA.md); judge walkthrough: [`docs/reviews/JUDGE_DEMO.md`](docs/reviews/JUDGE_DEMO.md). These do not re-score the acceptance obligations above.
 - **Independent retest of `69dd26c`** (Emergent, isolated DB, no providers configured): one combined `pytest tests/unit tests/integration` run → **201 passed, 3 failed** (`429` at registration, finding F2; AntiGravity's 204/204 was split across runs). Live Gemini/STT/TTS results above are **AntiGravity-reported and not reproduced by Emergent**. Commercial regression, Produce pagination, hi/te Offers strings and the `font-src` fix were verified independently. See the QA report, section 7.
