@@ -62,6 +62,7 @@ export default function Shell({me,onSession,logout}:ShellProps){
  const initials=me.display_name.slice(0,2).toUpperCase()
  const today=date(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date()))
  const avatar=<button className="avatar" aria-label={t('Profile','प्रोफ़ाइल','ప్రొఫైల్')} onClick={()=>go('profile')} data-testid="profile-avatar-button">{initials}</button>
+ const explained=outcome&&!(outcome.recorded_action_outcome.status==='CONSENT_GRANTED'&&selection?.kind==='LISTING')&&outcomeText(t,outcome)
  const notice=outcome&&<div role="status" data-testid="action-outcome" className={'notice '+(outcome.current_state_status==='UNKNOWN'?'': ['COMMITTED','PUBLISHED','RENEWED','CONSENT_GRANTED','CLOSED'].includes(outcome.recorded_action_outcome.status)?'success':['FAILED','EXPIRED','STALE'].includes(outcome.recorded_action_outcome.status)?'danger':'')}>
     {outcome.recorded_action_outcome.status==='CONSENT_GRANTED'&&selection?.kind==='LISTING'?
      <button onClick={()=>speak()}>{t('Consent recorded. Ask Wishu to prepare the offer separately.','सहमति दर्ज हुई। Wishu से अलग से प्रस्ताव तैयार कराएँ।','సమ్మతి నమోదైంది. ఆఫర్ విడిగా సిద్ధం చేయమని Wishuని అడగండి.')}</button>:
@@ -82,7 +83,7 @@ export default function Shell({me,onSession,logout}:ShellProps){
     <Languages lang={me.language} set={language}/>
     <button className="workspace-link" onClick={()=>go('workspace')} data-testid="open-workspace-button"><LayoutGrid size={18} aria-hidden="true"/><span>{t('My Workspace','मेरा कार्यक्षेत्र','నా వర్క్‌స్పేస్')}</span></button>
     <nav aria-label="Account">{avatar}</nav></div></header>
-   <main className="home-main"><ErrorBox error={task.error}/>{notice}
+   <main className="home-main"><ErrorBox error={task.error}/>{notice}{explained&&<p className="outcome-explained" data-testid="action-outcome-explained">{explained}</p>}
     <Voice key={[me.user_id,'home',me.language].join('/')} me={me} mode="home" epoch={epoch} changed={()=>refresh(n=>n+1)} review={show}
      selection={selection} select={select} close={()=>undefined} greeting={greeting} hints={hints}/>
    </main>
@@ -104,7 +105,7 @@ export default function Shell({me,onSession,logout}:ShellProps){
      {!admin&&<button className="primary wishu-desktop" onClick={()=>speak()} data-testid="workspace-ask-wishu-button"><Mic size={18} aria-hidden="true"/>{t('Speak to Wishu','Wishu से बोलें','Wishu తో మాట్లాడండి')}</button>}
      <nav aria-label="Account">{avatar}</nav></div></header>
    <main className="page stack">
-    <ErrorBox error={task.error}/>{notice}
+    <ErrorBox error={task.error}/>{notice}{explained&&<p className="outcome-explained" data-testid="action-outcome-explained">{explained}</p>}
     {screen==='workspace'&&(admin?<Admin/>:<Overview me={me} epoch={epoch} go={go} review={show} talk={()=>go('home')}/>)}
     {screen==='produce'&&<Produce me={me} epoch={epoch} review={show}/>}
     {screen==='market'&&<Market me={me}/>}
@@ -128,4 +129,25 @@ export default function Shell({me,onSession,logout}:ShellProps){
     close={()=>setVoice(false)}/>}
   {reviewDialog}
  </div>
+}
+
+/* Plain-language meaning of the server's recorded outcome codes. Wording only; the codes stay authoritative. */
+function outcomeText(t:ReturnType<typeof useT>,o:Record<string,any>):string{
+ if(o.current_state_status==='UNKNOWN')return t('Outcome unknown. Check My Offers before acting again.','परिणाम अज्ञात है। दोबारा कुछ करने से पहले मेरे प्रस्ताव देखें।','ఫలితం తెలియదు. మళ్ళీ చర్య తీసుకునే ముందు నా ఆఫర్లు చూడండి.')
+ const m:Record<string,string>={
+  COMMITTED:t('Agreement committed. Both parties approved the same terms. The receipt is in Orders.','समझौता पक्का हुआ। दोनों पक्षों ने समान शर्तें मंज़ूर कीं। रसीद ऑर्डर में है।','ఒప్పందం ఖరారైంది. ఇరువురూ ఒకే నిబంధనలు ఆమోదించారు. రసీదు ఆర్డర్లలో ఉంది.'),
+  PENDING_OTHER_PARTY:t('Your approval is recorded. Waiting for the other party. This is not an agreement yet.','आपकी मंज़ूरी दर्ज हुई। दूसरे पक्ष की प्रतीक्षा है। यह अभी समझौता नहीं है।','మీ ఆమోదం నమోదైంది. అవతలి పక్షం కోసం వేచి ఉంది. ఇది ఇంకా ఒప్పందం కాదు.'),
+  CONSENT_GRANTED:t('Consent recorded. No offer has been sent yet.','सहमति दर्ज हुई। अभी कोई प्रस्ताव नहीं भेजा गया।','సమ్మతి నమోదైంది. ఇంకా ఆఫర్ పంపలేదు.'),
+  SUBMITTED:t('Offer submitted. Waiting for the other party. This is not an agreement yet.','प्रस्ताव भेजा गया। दूसरे पक्ष की प्रतीक्षा है। यह अभी समझौता नहीं है।','ఆఫర్ పంపబడింది. అవతలి పక్షం కోసం వేచి ఉంది. ఇది ఇంకా ఒప్పందం కాదు.'),
+  COUNTERED:t('Counteroffer sent. Terms changed, so earlier approvals no longer apply.','जवाबी प्रस्ताव भेजा गया। शर्तें बदलीं, इसलिए पुरानी मंज़ूरियाँ लागू नहीं हैं।','కౌంటర్ ఆఫర్ పంపబడింది. నిబంధనలు మారాయి, కాబట్టి పాత ఆమోదాలు వర్తించవు.'),
+  REJECTED:t('Offer rejected. No agreement was made.','प्रस्ताव अस्वीकार हुआ। कोई समझौता नहीं हुआ।','ఆఫర్ తిరస్కరించబడింది. ఒప్పందం జరగలేదు.'),
+  WITHDRAWN:t('Offer withdrawn. No agreement was made.','प्रस्ताव वापस लिया गया। कोई समझौता नहीं हुआ।','ఆఫర్ ఉపసంహరించబడింది. ఒప్పందం జరగలేదు.'),
+  PUBLISHED:t('Listing published. Buyers can now see it.','बिक्री प्रकाशित हुई। खरीदार अब इसे देख सकते हैं।','ప్రకటన ప్రచురించబడింది. కొనుగోలుదారులు ఇప్పుడు చూడగలరు.'),
+  RENEWED:t('Listing availability extended.','बिक्री की अवधि बढ़ाई गई।','ప్రకటన గడువు పొడిగించబడింది.'),
+  CLOSED:t('Closed. No new offers can be made on it.','बंद हुआ। इस पर नए प्रस्ताव नहीं आ सकते।','మూసివేయబడింది. దీనిపై కొత్త ఆఫర్లు రావు.'),
+  REPLACED:t('Listing replaced with the reviewed details.','बिक्री जाँचे गए विवरण से बदली गई।','ప్రకటన పరిశీలించిన వివరాలతో మార్చబడింది.'),
+  STALE:t('The record changed before your decision. Nothing was recorded. Review the latest version.','आपके निर्णय से पहले रिकॉर्ड बदल गया। कुछ दर्ज नहीं हुआ। नया संस्करण देखें।','మీ నిర్ణయానికి ముందే రికార్డు మారింది. ఏదీ నమోదు కాలేదు. తాజా వెర్షన్ చూడండి.'),
+  EXPIRED:t('This review expired. Nothing was recorded.','यह समीक्षा समाप्त हो गई। कुछ दर्ज नहीं हुआ।','ఈ సమీక్ష గడువు ముగిసింది. ఏదీ నమోదు కాలేదు.'),
+  FAILED:t('The action did not complete. Nothing was changed.','कार्रवाई पूरी नहीं हुई। कुछ नहीं बदला।','చర్య పూర్తి కాలేదు. ఏదీ మారలేదు.')}
+ return m[String(o.recorded_action_outcome?.status)]??''
 }

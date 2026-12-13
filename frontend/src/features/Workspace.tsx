@@ -8,6 +8,7 @@ import {Fields,type Data} from './Review'
 import {Market,ProduceSummary} from './Market'
 import type {OpenReview} from './Goals'
 import type {Me} from '../auth/types'
+import {BeyondAgreement} from './Ecosystem'
 
 type Navigate=(screen:string)=>void
 type Translate=ReturnType<typeof useT>
@@ -72,7 +73,7 @@ export function Activity({go,epoch,orders=false}:{go:Navigate;epoch:number;order
     </div></li>
   })}</ol>
   <div className="row">{cursor&&<button onClick={()=>setCursor('')}>{t('Latest','नवीनतम','తాజావి')}</button>}{q.data?.next_cursor&&<button onClick={()=>setCursor(q.data!.next_cursor!)}>{t('Next','आगे','తదుపరి')}</button>}</div>
-  {receipt&&<Dialog title={t('Agreement receipt','समझौता रसीद','ఒప్పంద రసీదు')} close={()=>view(undefined)}><Receipt data={receipt}/></Dialog>}
+  {receipt&&<Dialog title={t('Agreement receipt','समझौता रसीद','ఒప్పంద రసీదు')} close={()=>view(undefined)}><Receipt data={receipt}/><BeyondAgreement note={false}/></Dialog>}
  </section>
 }
 

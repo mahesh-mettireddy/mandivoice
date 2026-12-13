@@ -1,19 +1,20 @@
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react'
-import {Mic,Square,Trash2,Volume2,X,Keyboard,ChevronDown} from 'lucide-react'
+import {Mic,Square,Trash2,Volume2,X,Keyboard,ChevronDown,MessageCircle} from 'lucide-react'
 import {request,useAction,useQuery} from '../api'
 import {useRecorder} from '../audio'
 import {Dialog,ErrorBox,money} from '../components/ui'
 import {Waveform} from '../components/Waveform'
 import {Badge} from '../components/commerce'
 import {useT} from '../i18n'
-import {WishuCard,type Card,type Selection,type TaskRef} from './WishuCard'
+import {WishuCard,TalkButton,selectionLabel,type Card,type Selection,type TaskRef} from './WishuCard'
+import type {Data} from './Review'
 import type {OpenReview} from './Goals'
 import type {Review} from './Review'
 import type {Me} from '../auth/types'
 
 type VoiceCapabilities = {recognition_locales:string[];speech_locales:string[];history_retention_days:number}
 type Context={active_task:TaskRef|null;active_card?:Card;items:TaskRef[];conversation_id:string|null;generation:number;next_cursor:string|null}
-type Turn = {cards:Card[];proposal_id?:string;generation:number;client_turn_id:string;outcome:string;text:string;transcript?:string|null;speech_status:string}
+type Turn = {error_code?:string|null;cards:Card[];proposal_id?:string;generation:number;client_turn_id:string;outcome:string;text:string;transcript?:string|null;speech_status:string}
 type Phase='loading'|'idle'|'unavailable'|'permission'|'recording'|'processing'|'speaking'|'clarify'|'review'|'result'|'failed'
 
 /* One Wishu controller. mode="home" renders the voice-first stage in the page; mode="sheet" renders the same
@@ -144,6 +145,13 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
   }
  },[recorder.discard])
 
+ /* Suggested commands are ordinary typed turns: the server interprets them and any consequential step still opens a review. */
+ function ask(text:string){
+  if(busy||recorder.recording||recorder.pending)return
+  stopSpeech()
+  const id=crypto.randomUUID()
+  void task.run(()=>send(id,{client_turn_id:id,modality:'TEXT',locale_hint:me.language,text}))
+ }
  function type(event:FormEvent){
   event.preventDefault()
   const text=input.trim()
@@ -209,9 +217,14 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
  const content=<div className={'stage wishu-workspace '+(home?'home':'compact')} data-phase={phase} data-testid="wishu-stage">
   <ErrorBox error={context.error} retry={context.refresh}/>
   {home&&greeting}
-  {selection&&<div className="context-chip" data-testid="wishu-selection"><span>{t('Talking about','इस बारे में','దీని గురించి')} · <strong>{selection.label}</strong> · v{selection.version}</span>
-   <button className="plain" aria-label={t('Clear selection','चयन हटाएँ','ఎంపిక తొలగించు')} disabled={busy} onClick={()=>{reset();select()}}><X size={18}/></button></div>}
-
+  {selection&&<div className="context-panel rise" data-testid="wishu-selection">
+   <div className="context-chip"><MessageCircle size={16} aria-hidden="true"/><span><small>{t('Discussing','चर्चा में','చర్చలో ఉంది')} · {selection.kind==='OFFER'?t('Offer','प्रस्ताव','ఆఫర్'):t('Listing','बिक्री','ప్రకటన')} · v{selection.version}</small><strong data-testid="wishu-selection-label">{selection.label}</strong></span>
+    <button className="plain" aria-label={t('Clear selection','चयन हटाएँ','ఎంపిక తొలగించు')} disabled={busy} onClick={()=>{reset();select()}} data-testid="wishu-selection-clear"><X size={18}/></button></div>
+   <div className="suggestions" role="group" aria-label={t('Suggested requests','सुझाए गए अनुरोध','సూచించిన అభ్యర్థనలు')}>
+    {suggestions(t,selection.kind,me.role==='SELLER').map(text=><button key={text} type="button" className="suggestion" disabled={busy||recorder.recording} onClick={()=>ask(text)} data-testid="wishu-suggestion">{text}</button>)}
+   </div>
+   <small className="muted">{t('Suggestions only prepare a review. Nothing is sent until you approve.','सुझाव केवल समीक्षा तैयार करते हैं। आपकी मंज़ूरी तक कुछ नहीं भेजा जाता।','సూచనలు సమీక్షను మాత్రమే సిద్ధం చేస్తాయి. మీరు ఆమోదించే వరకు ఏదీ పంపబడదు.')}</small>
+  </div>}
   <div className={'mic-zone '+phase} ref={zone}>
    <button type="button" className={'mic '+phase+(cap.data&&!available?' unavailable':'')} aria-label={micLabel} aria-pressed={recorder.recording} disabled={phase==='loading'||processing}
     onClick={tapMic} data-testid="wishu-mic-button">
@@ -255,7 +268,8 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
    </div></div>
    {reply.cards.map((card,i)=><WishuCard key={reply.client_turn_id+i} card={card} busy={busy}
     review={card.kind==='REVIEW'&&card.data.id===reply.proposal_id?()=>void task.run(()=>openReview(card.data)):undefined}
-    select={s=>{reset();select(s);openTyping()}} edit={openTyping}/>)}
+    select={s=>{reset();select(s);openTyping()}} edit={openTyping} current={selection?.id}/>)}
+   {reply.error_code==='TARGET'&&<TargetPicker seller={me.role==='SELLER'} busy={busy} current={selection?.id} select={s=>{reset();select(s);openTyping()}}/>}
   </section>}
   {showComposer&&<form className="composer rise" onSubmit={type} data-testid="wishu-composer">
    <label>{reply?.outcome==='CLARIFICATION'&&reply.transcript?t('Correct what Wishu heard','Wishu ने जो सुना उसे सुधारें','Wishu విన్నదాన్ని సరిచేయండి'):t('Type to Wishu or edit the transcript','Wishu को लिखें या ट्रांसक्रिप्ट संपादित करें','Wishu కి టైప్ చేయండి లేదా లిప్యంతరీకరణను సవరించండి')}
@@ -287,4 +301,33 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
  </div>
  return home?<section className="wishu-home" aria-label="Wishu">{content}</section>
   :<Dialog title={t('Wishu · your agent','Wishu · आपका सहायक','Wishu · మీ సహాయకుడు')} close={close}>{content}</Dialog>
+}
+
+/* Wording uses the server's own action vocabulary; the server still decides and every consequential step is a review. */
+function suggestions(t:ReturnType<typeof useT>,kind:Selection['kind'],seller:boolean):string[]{
+ if(kind==='OFFER')return [t('Explain these terms','ये शर्तें समझाएँ','ఈ నిబంధనలు వివరించండి'),t('Approve these terms','ये शर्तें मंजूर करें','ఈ నిబంధనలు ఆమోదించు'),t('Make a counteroffer','जवाबी प्रस्ताव दें','కౌంటర్ ఆఫర్ ఇవ్వండి'),t('Reject this offer','यह प्रस्ताव अस्वीकार करें','ఈ ఆఫర్ తిరస్కరించు')]
+ if(seller)return [t('Show my stock','मेरा स्टॉक दिखाएँ','నా స్టాక్ చూపించు'),t('Renew this listing','इस बिक्री की अवधि बढ़ाएँ','ఈ ప్రకటన గడువు పొడిగించండి'),t('Close this listing','यह बिक्री बंद करें','ఈ ప్రకటన మూసివేయి')]
+ return [t('Give consent for this lot','इस लॉट के लिए सहमति दें','ఈ లాట్‌కు సమ్మతి ఇవ్వండి'),t('Make an offer for this lot','इस लॉट के लिए प्रस्ताव दें','ఈ లాట్‌కు ఆఫర్ ఇవ్వండి')]
+}
+
+/* Shown only when the server answers with error_code TARGET. Candidates come from existing authorized list endpoints;
+   no client-side entity resolution. */
+function TargetPicker({seller,busy,current,select}:{seller:boolean;busy:boolean;current?:string;select:(s:Selection)=>void}){
+ const t=useT()
+ const offers=useQuery<{items:Data[]}>('/offers')
+ const listings=useQuery<{items:Data[]}>(seller?'/seller/listings':null)
+ const rows:{kind:Selection['kind'];row:Data}[]=[
+  ...(listings.data?.items??[]).filter(l=>l.status==='PUBLISHED').map(row=>({kind:'LISTING' as const,row})),
+  ...(offers.data?.items??[]).filter(o=>o.state==='OPEN').map(row=>({kind:'OFFER' as const,row}))].slice(0,6)
+ const loading=!offers.data&&!offers.error
+ return <article className="card stack wishu-result rise target-picker" aria-label={t('Choose what to discuss','किस पर बात करनी है चुनें','దేని గురించి మాట్లాడాలో ఎంచుకోండి')} data-testid="wishu-target-picker">
+  <div className="card-head"><h3>{t('Which one do you mean?','आप किसकी बात कर रहे हैं?','మీరు దేని గురించి అంటున్నారు?')}</h3></div>
+  {loading&&<p className="muted">{t('Loading your records…','आपके रिकॉर्ड लोड हो रहे हैं…','మీ రికార్డులు లోడ్ అవుతున్నాయి…')}</p>}
+  {!loading&&!rows.length&&<p className="muted" data-testid="wishu-target-empty">{t('No open listings or offers to choose from. Open My Workspace for drafts, goals and history.','चुनने के लिए कोई खुली बिक्री या प्रस्ताव नहीं है। मसौदे, लक्ष्य और इतिहास के लिए मेरा कार्यक्षेत्र खोलें।','ఎంచుకోవడానికి తెరిచిన ప్రకటనలు లేదా ఆఫర్లు లేవు. ముసాయిదాలు, లక్ష్యాలు, చరిత్ర కోసం నా వర్క్‌స్పేస్ తెరవండి.')}</p>}
+  <ul className="target-list">{rows.map(({kind,row})=>{const label=selectionLabel(t,kind,row);return <li key={kind+row.id} className="target-row" data-testid="wishu-target-row">
+   <span className={'kind-tag '+kind.toLowerCase()}>{kind==='OFFER'?t('Offer','प्रस्ताव','ఆఫర్'):t('Listing','बिक्री','ప్రకటన')}</span>
+   <span className="target-label">{label}</span>
+   <TalkButton busy={busy} active={current===row.id} name={label} onClick={()=>select({kind,id:row.id,version:row.version,label})}/></li>})}</ul>
+  <small className="muted">{t('Offers shown are the latest page only.','केवल नवीनतम पेज के प्रस्ताव दिखाए गए हैं।','తాజా పేజీలోని ఆఫర్లు మాత్రమే చూపబడ్డాయి.')}</small>
+ </article>
 }

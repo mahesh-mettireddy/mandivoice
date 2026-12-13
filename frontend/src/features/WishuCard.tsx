@@ -1,5 +1,6 @@
-import {History,CircleCheck,Clock3} from 'lucide-react'
+import {History,CircleCheck,Clock3,MessageCircle} from 'lucide-react'
 import {Amounts} from './Earnings'
+import {BeyondAgreement} from './Ecosystem'
 import {useT} from '../i18n'
 import {Fields,actionLabel,fieldLabel,isShown,type Data,type Review} from './Review'
 import {Allocation,Badge,Figures,PriceRange,Private,termFigures} from '../components/commerce'
@@ -9,7 +10,22 @@ export type Selection={kind:'LISTING'|'OFFER';id:string;version:number;label:str
 export type TaskRef={kind:'PRODUCE_DRAFT'|'GOAL'|'QUOTE_BATCH';id:string;revision:number}
 type Info='MARKET'|'STOCK'|'DEMAND'|'SUPPLY'|'PLAN'|'OFFER'|'RECEIPT'|'PROFILE'|'ACTIVITY'|'HISTORY'|'COMPARISON'
 export type Card={kind:'REVIEW';data:Review}|{kind:TaskRef['kind']|Info;data:Data}
-type Props={card:Card;busy:boolean;review?:()=>void;select?:(row:Selection)=>void;edit:()=>void}
+type Props={card:Card;busy:boolean;review?:()=>void;select?:(row:Selection)=>void;edit:()=>void;current?:string}
+type T=ReturnType<typeof useT>
+/** Human-readable, server-valued label for a selectable record. No client arithmetic. */
+export function selectionLabel(t:T,kind:Selection['kind'],row:Data):string{
+ if(kind==='OFFER'){
+  const terms=row.terms??row,who=row.seller??row.buyer??row.seller_name
+  return [row.commodity,t('offer','प्रस्ताव','ఆఫర్'),terms.rate_paise_per_kg!=null?money(Number(terms.rate_paise_per_kg))+'/kg':'',terms.qty_kg!=null?kg(Number(terms.qty_kg)):'',typeof who==='string'?who:''].filter(Boolean).join(' · ')
+ }
+ const qty=row.remaining_qty_kg??row.qty_kg
+ return [row.commodity,t('listing','बिक्री','ప్రకటన'),qty!=null?kg(Number(qty)):'',row.ask_rate_paise_per_kg!=null?money(Number(row.ask_rate_paise_per_kg))+'/kg':'',typeof row.seller_name==='string'?row.seller_name:''].filter(Boolean).join(' · ')
+}
+export function TalkButton({busy,active,onClick,name}:{busy:boolean;active:boolean;onClick:()=>void;name:string}){
+ const t=useT()
+ return <button type="button" className={'talk-btn'+(active?' active':'')} aria-pressed={active} disabled={busy} onClick={onClick} data-testid="wishu-talk-about-button">
+  <MessageCircle size={16} aria-hidden="true"/>{active?t('Discussing','चर्चा में','చర్చలో ఉంది'):t('Talk about this','इस पर बात करें','దీని గురించి మాట్లాడండి')}<span className="sr-only"> · {name}</span></button>
+}
 
 export function visible(data:Data):Data{
  return Object.fromEntries(Object.entries(data).filter(([key])=>!/(^id$|_ids?$|hash|cursor|token|_key$)/.test(key))
@@ -80,7 +96,7 @@ function GoalCard({data,busy,edit}:{data:Data;busy:boolean;edit:()=>void}){
  </article>
 }
 
-function PlanCard({data,busy,select}:{data:Data;busy:boolean;select?:(row:Selection)=>void}){
+function PlanCard({data,busy,select,current}:{data:Data;busy:boolean;select?:(row:Selection)=>void;current?:string}){
  const t=useT(),lots:Data[]=data.selected??[]
  const tones=['seg-0','seg-1','seg-2','seg-3']
  return <article className="card wishu-result rise" aria-label={t('Purchase plan','खरीद योजना','కొనుగోలు ప్రణాళిక')} data-testid="plan-card">
@@ -100,12 +116,13 @@ function PlanCard({data,busy,select}:{data:Data;busy:boolean;select?:(row:Select
    <i className={'swatch '+tones[i%4]} aria-hidden="true"/>
    <div><strong>{l.seller_name}</strong><small>{kg(l.qty_kg)} × {money(l.rate_paise_per_kg)} / kg</small></div>
    <div className="stack compact end"><strong>{money(l.total_paise)}</strong>
-    {select&&l.listing_id&&l.version&&<button disabled={busy} onClick={()=>select({kind:'LISTING',id:l.listing_id,version:l.version,label:l.seller_name})}>{t('Select lot','लॉट चुनें','లాట్ ఎంచుకోండి')}</button>}</div>
+    {select&&l.listing_id&&l.version&&<TalkButton busy={busy} active={current===l.listing_id} name={l.seller_name}
+     onClick={()=>select({kind:'LISTING',id:l.listing_id,version:l.version,label:selectionLabel(t,'LISTING',{...l,commodity:l.commodity??data.commodity,remaining_qty_kg:undefined})})}/>}</div>
   </div>)}</div>
  </article>
 }
 
-export function WishuCard({card,busy,review,select,edit}:Props){
+export function WishuCard({card,busy,review,select,edit,current}:Props){
  const t=useT()
  const labels={
   PRODUCE_DRAFT:t('Produce draft','उपज का मसौदा','పంట ముసాయిదా'),GOAL:t('Purchase goal','खरीद लक्ष्य','కొనుగోలు లక్ష్యం'),
@@ -119,7 +136,7 @@ export function WishuCard({card,busy,review,select,edit}:Props){
  if(card.kind==='MARKET'&&Array.isArray(card.data.prices))return <MarketCard data={card.data}/>
  if(card.kind==='PRODUCE_DRAFT'&&card.data.fields)return <DraftCard data={card.data} busy={busy} edit={edit}/>
  if(card.kind==='GOAL'&&card.data.progress)return <GoalCard data={card.data} busy={busy} edit={edit}/>
- if(card.kind==='PLAN'&&card.data.inventory_kind==='LISTING'&&Array.isArray(card.data.selected))return <PlanCard data={card.data} busy={busy} select={select}/>
+ if(card.kind==='PLAN'&&card.data.inventory_kind==='LISTING'&&Array.isArray(card.data.selected))return <PlanCard data={card.data} busy={busy} select={select} current={current}/>
  if(card.kind==='REVIEW'){
   const d=card.data.canonical_display
   return <article className="card wishu-result review-card rise" aria-label={labels.REVIEW} data-testid="wishu-review-card">
@@ -140,18 +157,17 @@ export function WishuCard({card,busy,review,select,edit}:Props){
   <div className="card-head"><h3>{labels[card.kind]}</h3>{card.kind==='RECEIPT'&&<Badge tone="brand"><CircleCheck size={14} aria-hidden="true"/>{t('Recorded agreement','दर्ज समझौता','నమోదైన ఒప్పందం')}</Badge>}</div>
   <Figures items={termFigures(t,summary)}/>
   <Fields data={visible({...summary,...fields})}/>
+  {card.kind==='RECEIPT'&&<BeyondAgreement/>}
   {plan&&selected?.map((lot:Data)=> <div className="stack" key={lot.listing_id}>
    <Fields data={visible(lot)}/>
-   {select&&lot.listing_id&&lot.version&&<button disabled={busy} onClick={()=>select({kind:'LISTING',id:lot.listing_id,version:lot.version,label:lot.seller_name})}>
-    {t('Select lot','लॉट चुनें','లాట్ ఎంచుకోండి')} · {lot.seller_name}
-   </button>}
+   {select&&lot.listing_id&&lot.version&&<TalkButton busy={busy} active={current===lot.listing_id} name={lot.seller_name}
+    onClick={()=>select({kind:'LISTING',id:lot.listing_id,version:lot.version,label:selectionLabel(t,'LISTING',{...lot,commodity:lot.commodity??summary.commodity})})}/>}
   </div>)}
   {rows.map((row,i)=><div key={row.id??i} className="stack row-block">
    <Fields data={visible(row)}/>
    {select&&['STOCK','SUPPLY','OFFER'].includes(card.kind)&&row.version&&row.id&&
-     <button disabled={busy} onClick={()=>select({kind:card.kind==='OFFER'?'OFFER':'LISTING',id:row.id,version:row.version,label:row.commodity})}>
-      {t('Select','चुनें','ఎంచుకోండి')} · {row.commodity}
-     </button>}
+     <TalkButton busy={busy} active={current===row.id} name={String(row.commodity)}
+      onClick={()=>{const kind=card.kind==='OFFER'?'OFFER':'LISTING';select({kind,id:row.id,version:row.version,label:selectionLabel(t,kind,row)})}}/>}
   </div>)}
   {task&&<button disabled={busy} onClick={edit}>{t('Continue editing','संपादन जारी रखें','సవరించడం కొనసాగించండి')}</button>}
   {review&&<button disabled={busy} className="primary" onClick={review}>{t('Review details','विवरण जाँचें','వివరాలు పరిశీలించండి')}</button>}
