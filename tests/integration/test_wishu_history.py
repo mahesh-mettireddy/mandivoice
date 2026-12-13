@@ -567,3 +567,103 @@ def test_ordinary_speech_plays_only_canonical_answer(monkeypatch):
         assert stranger.post(route).status_code==404
         assert owner.post(route).content==b"synthetic response"
         assert len(owner.get("/api/v1/wishu/tasks").json()["items"])==1
+
+
+@pytest.mark.parametrize("expired_before", [True, False])
+def test_residual_deadline_rolls_back(monkeypatch, expired_before):
+    with client() as owner:
+        register(owner)
+        calls = []
+        real = wishu_http.execute
+        clock = [0.0]
+        monkeypatch.setattr(wishu_http, "monotonic", lambda: clock[0])
+        if expired_before:
+            monkeypatch.setattr(wishu_http.gateway, "turn_seconds", 0)
+
+        def slow(*args):
+            calls.append(True)
+            result = real(*args)
+            assert result.outcome == "DRAFT"
+            clock[0] = 100
+            return result
+
+        monkeypatch.setattr(wishu_http, "execute", slow)
+        body = dict(client_turn_id=str(uuid4()), modality="TEXT", text="Sell Tomato 37 kg")
+        for _ in range(2):
+            res = owner.post("/api/v1/wishu/turn", json=body)
+            assert res.status_code == 200 and res.json()["outcome"] == "FAILED"
+        assert len(calls) == int(not expired_before)
+        assert not owner.get("/api/v1/wishu/tasks").json()["items"]
+
+
+@pytest.mark.parametrize("mime,declared", [("application/json",True), ("application/json",False),
+                                           ("multipart/form-data; boundary=x",False)])
+def test_residual_bounded_ingest(mime, declared):
+    import asyncio
+    from shared.core import Fault
+    from starlette.requests import Request
+    headers = [(b"content-type", mime.encode())]
+    if declared:
+        headers.append((b"content-length", b"99999999"))
+    async def receive():
+        assert not declared and not getattr(receive, "sent", False)
+        receive.sent = True
+        return {"type":"http.request","body":b"x"*(wishu_http.MAX_BYTES+200000),"more_body":True}
+    with pytest.raises(Fault) as caught:
+        asyncio.run(wishu_http._parse(Request({"type":"http","headers":headers}, receive)))
+    assert caught.value.status == 413
+
+
+@pytest.mark.parametrize("role,text,tool,kind", [
+    ("SELLER","profile sell tomato","seller_draft_patch",None),
+    ("BUYER","inbox buy tomato","goal_patch",None),
+    ("SELLER","history publish","history",None),
+    ("BUYER","plan","quote_plan","GOAL"),
+    ("BUYER","plan","plan","QUOTE_BATCH"),
+    ("SELLER","stock","search_supply",None),
+    ("BUYER","stock","own_stock",None),
+    ("SELLER","profile and inbox","profile_read",None),
+    ("SELLER","history and reject","prepare_reject","OFFER"),
+    ("SELLER","reject and publish","prepare_reject","OFFER"),
+    ("SELLER","profile and counter","profile_read","OFFER"),
+    ("SELLER","sell tomato and publish","prepare_publish","PRODUCE_DRAFT"),
+    ("SELLER","profile and market price","market_reference",None),
+])
+def test_residual_dispatch(role, text, tool, kind):
+    from intelligence.contracts import Clarify, ModelInterpretation, Target, Task, Selection
+    from shared.core import Principal
+    key = uuid4()
+    task = Task(kind=kind,id=key,revision=1) if kind in {"GOAL","QUOTE_BATCH","PRODUCE_DRAFT"} else None
+    selection = Selection(kind="OFFER",id=key,version=1) if kind=="OFFER" else None
+    req = TurnRequest(client_turn_id=uuid4(),modality="TEXT",text=text,ui_context=selection)
+    model = ModelInterpretation(intent="INFORMATION",requested_tool=tool, patches=[],ambiguity=None,
+                                target=Target(kind=kind,id=key) if kind else Target(kind="NONE"))
+    with pytest.raises(Clarify):
+        wishu_http.execute(None,Principal(uuid4(),role,uuid4()),req,task,"en",{"district":"x","state":"y"},model)
+
+
+def test_residual_locale_and_expired_replay(monkeypatch):
+    class Hindi:
+        voices = {"hi":"fixture"}
+    monkeypatch.setattr(wishu_http.gateway,"speaker",Hindi())
+    with client() as owner:
+        register(owner)
+        key = uuid4()
+        body = dict(client_turn_id=str(key),modality="TEXT",text="Sell Tomato 37 kg")
+        first = owner.post("/api/v1/wishu/turn",json=body).json()
+        assert first["outcome"]=="DRAFT"
+        with engine.begin() as conn:
+            Sql(conn).run("UPDATE turns SET expires_at=clock_timestamp() WHERE client_turn_id=:key",key=key)
+        replay = owner.post("/api/v1/wishu/turn",json=body).json()
+        assert (first["speech_status"], replay["outcome"],replay["error_code"]) == ("NOT_REQUESTED","DRAFT","REPLAY_EXPIRED")
+        assert len(owner.get("/api/v1/wishu/tasks").json()["items"]) == 1
+
+
+def test_residual_oversized_multipart_file():
+    with client() as owner:
+        register(owner)
+        key = str(uuid4())
+        response = owner.post("/api/v1/wishu/turn",data={"modality":"AUDIO","client_turn_id":key},
+                              files={"audio":("a.wav",bytes(wishu_http.MAX_BYTES+1),"audio/wav")})
+        assert response.status_code == 413
+        assert owner.get("/api/v1/wishu/turns/"+key).status_code == 404

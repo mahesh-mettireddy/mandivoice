@@ -168,6 +168,15 @@ def result(turn: Row) -> AgentTurnResult:
     if turn["safe_result"]:
         return AgentTurnResult.model_validate(turn["safe_result"]["result"])
     status = turn["status"]
+    if status == "COMPLETED":
+        snapshot = (turn.get("context_ref") or {}).get("snapshot") or {}
+        return AgentTurnResult(
+            client_turn_id=turn["client_turn_id"], generation=turn["generation"], request_id=turn["id"],
+            outcome=snapshot.get("outcome") or "INFORMATION", error_code="REPLAY_EXPIRED",
+            text={"hi": "पूरा हुआ। विवरण के लिए इतिहास देखें।",
+                  "te": "పూర్తయింది. వివరాల కోసం చరిత్ర చూడండి."}.get(
+                      turn.get("locale") or "en", "Completed. Replay expired. Check history for details."),
+        )
     outcome: Literal["CANCELLED","EXECUTION_STATUS","FAILED"] = (
         "CANCELLED" if status == "CANCELLED" else "EXECUTION_STATUS" if status == "RUNNING" else "FAILED"
     )

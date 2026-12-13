@@ -41,7 +41,7 @@ from commerce import procurement, quotes, supply
 from intelligence.gateway import Gateway
 from intelligence.history import history_days, safe_visible
 from intelligence.numbers import mentions, normalize, validate_interpretation
-from intelligence.tools import execute, market_question, market_result
+from intelligence.tools import execute, market_question, market_result, check_dispatch
 from market import reference
 from shared.core import Fault, Principal, Uow, require
 
@@ -127,6 +127,8 @@ def _finish(
                 prior = store.generation_check(u, p, t)
                 if prior:
                     return prior
+                if monotonic() >= deadline:
+                    raise Fault("EXPIRED_TURN", 409)
                 if answer is None:
                     try:
                         with u.savepoint():
@@ -139,13 +141,15 @@ def _finish(
                             )
                             if not profile:
                                 raise Fault("SESSION_EXPIRED", 401)
+                            if monotonic() >= deadline:
+                                raise Fault("EXPIRED_TURN", 409)
                             result = execute(u, p, t.request, t.task, t.locale, profile, interpretation)
                     except Clarify as exc:
                         result = clarification(t.locale, str(exc))
                     except ValidationError:
                         result = clarification(t.locale, "ambiguous")
                     except Fault as exc:
-                        if exc.status == 401:
+                        if exc.status == 401 or exc.code == "EXPIRED_TURN":
                             raise
                         result = Answer(
                             outcome="CLARIFICATION",
@@ -154,12 +158,28 @@ def _finish(
                         )
                 else:
                     result = answer
-                if monotonic() > deadline and result.outcome != "FAILED":
+                if monotonic() >= deadline:
                     raise Fault("EXPIRED_TURN", 409)
                 if spoken:
                     result = result.model_copy(update=dict(transcript=safe_visible(spoken.text),
                         transcript_mode=spoken.mode,transcript_provider=spoken.provider))
-                return store.save(u, p, t, result, bool(gateway.speaker), provider_transcript)
+                speaker = gateway.speaker
+                available = speaker is not None and t.locale in getattr(speaker, "voices", LOCALES)
+                saved = store.save(u, p, t, result, available, provider_transcript)
+                if monotonic() >= deadline:
+                    raise Fault("EXPIRED_TURN", 409)
+                return saved
+        except Fault as exc:
+            if exc.code != "EXPIRED_TURN":
+                raise
+            # The domain transaction has rolled back. Never retry its executor.
+            with engine.begin() as conn:
+                u = Sql(conn)
+                prior = store.generation_check(u, p, t)
+                if prior:
+                    return prior
+                failed = Answer(outcome="FAILED", text=tr(t.locale, "unavailable"), error_code="EXPIRED_TURN")
+                return store.save(u, p, t, failed, False, provider_transcript)
         except DBAPIError as exc:
             if attempt == 2 or getattr(exc.orig, "sqlstate", None) not in {"40001", "40P01"}:
                 raise
@@ -240,6 +260,11 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
             answer = Answer(outcome="FAILED", text=tr(claim.locale, "unavailable"), error_code=exc.code)
     text = normalize(r.text or "").casefold().strip()
     tool = interpretation.requested_tool if interpretation else None
+    if answer is None and interpretation:
+        try:
+            check_dispatch(text, p, claim.task, r, interpretation)
+        except Clarify as exc:
+            answer = clarification(claim.locale, str(exc))
     if answer is None and not r.ui_context and (tool == "market_reference" or (tool is None and market_question(text))):
         try:
             async with asyncio.timeout_at(asyncio.get_running_loop().time() + max(0, deadline - monotonic())):
@@ -260,7 +285,21 @@ def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 async def _parse(request: Request) -> tuple[TurnRequest, AudioInput | None]:
     try:
-        if request.headers.get("content-type", "").startswith("multipart/form-data"):
+        multipart = request.headers.get("content-type", "").lower().startswith("multipart/form-data")
+        limit = MAX_BYTES + 9 * 16384 if multipart else 32768
+        lengths = request.headers.getlist("content-length")
+        if lengths:
+            require(len(lengths) == 1 and lengths[0].isascii() and lengths[0].isdigit(), "INVALID_TURN")
+            require(int(lengths[0]) <= limit, "AUDIO_SIZE" if multipart else "INVALID_TURN", 413)
+        body = bytearray()
+        async for chunk in request.stream():
+            require(len(body) + len(chunk) <= limit, "AUDIO_SIZE" if multipart else "INVALID_TURN", 413)
+            body.extend(chunk)
+        if multipart:
+            async def bounded_receive() -> dict[str, Any]:
+                return {"type": "http.request", "body": bytes(body), "more_body": False}
+
+            request = Request(request.scope, bounded_receive)
             async with request.form(max_files=1, max_fields=8, max_part_size=16384) as form:
                 fields = _unique_fields(form.multi_items())
                 part = fields.pop("audio", None)
@@ -280,8 +319,6 @@ async def _parse(request: Request) -> tuple[TurnRequest, AudioInput | None]:
                             raise Fault("INVALID_TURN")
                         fields[key] = json.loads(value, object_pairs_hook=_unique_fields)
                 return TurnRequest.model_validate(fields), AudioInput(data=data, mime=mime)
-        body = await request.body()
-        require(len(body) <= 32768, "INVALID_TURN", 413)
         return TurnRequest.model_validate(json.loads(body, object_pairs_hook=_unique_fields)), None
     except (ValueError, RecursionError) as exc:
         raise Fault("INVALID_TURN") from exc

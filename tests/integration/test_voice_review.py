@@ -446,3 +446,19 @@ def test_recorded_conflict_keeps_original_outcome(outcome, replayed):
     assert result["code"] == outcome
     assert result["recorded_action_outcome"] == prior
     assert result["current_state_status"] == "UNKNOWN" and result["replayed"] is replayed
+
+
+@pytest.mark.parametrize("code,status", [("NOT_FOUND",404),("FORBIDDEN",403)])
+def test_durable_decision_survives_inaccessible_projection(monkeypatch,code,status):
+    from adapters import review_http
+    from shared.core import Fault, Principal
+
+    def denied(*args):
+        raise Fault(code,status)
+
+    monkeypatch.setattr(review_http,"offer_state",denied)
+    outcome = {"offer_id":str(uuid4()),"status":"COMMITTED"}
+    view = review_http.reconcile(Principal(uuid4(),"SELLER",uuid4()),outcome,True)
+    assert view["recorded_action_outcome"] == outcome
+    assert view["current_state_status"] == "UNAVAILABLE"
+    assert view["current_offer_state"] is None and view["agreement_id"] is None

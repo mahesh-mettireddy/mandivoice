@@ -29,6 +29,11 @@ def reconcile(p:Principal,result:review.Row,replay:bool) -> review.Row:
                 conn.exec_driver_sql("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
                 state = offer_state(Sql(conn),p,UUID(str(oid)))
             envelope.update(current_offer_state=state,current_state_status="AVAILABLE",agreement_id=state.get("agreement_id"))
+        except Fault as problem:
+            if problem.status not in (403, 404, 409, 410):
+                raise
+            # Preserve only the already actor-scoped decision, never projection details.
+            envelope["current_state_status"] = "UNAVAILABLE"
         except SQLAlchemyError:
             envelope["current_state_status"] = "UNKNOWN"
     return envelope

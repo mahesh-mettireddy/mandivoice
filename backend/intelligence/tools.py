@@ -310,6 +310,56 @@ def prepare_demand(u: Uow,p: Principal,s: str,locale: Locale,profile: Row,model:
     return review(locale,demand.publish(u,p,data))
 
 
+def check_dispatch(s: str, p: Principal, task: Task | None, req: TurnRequest, model: ModelInterpretation) -> None:
+    tool = model.requested_tool
+    if tool not in REGISTRY.get(p.role, set()):
+        raise Clarify("target")
+    if tool in {"plan", "quote_plan"} and (
+        req.ui_context or not task or task.kind != ("GOAL" if tool == "plan" else "QUOTE_BATCH")
+    ):
+        raise Clarify("target")
+    seller = p.role == "SELLER"
+    actions = {
+        "prepare_publish": "publish|प्रकाशित|ప్రచురించు",
+        "prepare_close": "close|बंद|మూసివేయి",
+        "prepare_counter": "counter|counteroffer|जवाबी|కౌంటర్",
+        "prepare_reject": "reject|अस्वीकार|తిరస్కరించు",
+        "prepare_withdraw": "withdraw|वापस|ఉపసంహరించు",
+        "prepare_agreement_review": "approve|accept|मंजूर|स्वीकार|ఆమోదించు",
+        "prepare_partial_consent": "consent|सहमति|సమ్మతి",
+        "clone_goal": "clone|repeat|दोहराना|మళ్ళీ",
+        "prepare_renew": "renew|extend availability|अवधि बढ़ाएँ|గడువు పొడిగించండి",
+        "prepare_replace": "replace listing|बिक्री बदलें|ప్రకటన మార్చండి",
+        "quote_batch_prepare": "private quote|निजी भाव|వ్యక్తిగత ధర",
+        "prepare_demand": "public demand|सार्वजनिक माँग|బహిరంగ డిమాండ్",
+    }
+    if any(tool != name and words(s, pattern) for name, pattern in actions.items()):
+        raise Clarify("ambiguous")
+    if tool == "prepare_publish" and words(s, "sell|new draft|बेचना|అమ్మాలి"):
+        raise Clarify("ambiguous")
+    reads = {
+        "profile_read": "profile|my area|प्रोफ़ाइल|ప్రొఫైల్",
+        "inbox": "inbox|activity|सूचनाएं|गतिविधि|నోటిఫికేషన్లు",
+        "history": "history|receipts?|इतिहास|చరిత్ర",
+        "offer_read": "my offers|show offers|मेरे प्रस्ताव|నా ఆఫర్లు",
+        "earnings": "earnings|कमाई|आय|ఆదాయం",
+        "goal_progress": "goal progress|योजना की प्रगति|ప్రణాళిక పురోగతి",
+        "own_stock" if seller else "search_supply": "stock|listings|supply|suppliers|available sellers|स्टॉक|आपूर्ति|నిల్వ|సరఫరా",
+    }
+    if seller:
+        reads["discover_demand"] = "opportunities|demand|मांग|డిమాండ్"
+    if any(tool != name and words(s, pattern) for name, pattern in reads.items()):
+        raise Clarify("ambiguous")
+    if words(s, "plan|योजना|ప్రణాళిక") and tool not in {"plan","quote_plan","goal_progress","preview_recovery"}:
+        raise Clarify("ambiguous")
+    if market_question(s) and tool != "market_reference":
+        raise Clarify("ambiguous")
+    if tool in {*reads, "market_reference", "plan", "quote_plan"} and words(
+        s, "sell|buy|purchase|submit|confirm|new draft|बेचना|खरीदना|అమ్మాలి|కొనాలి"
+    ):
+        raise Clarify("ambiguous")
+
+
 def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
             profile: Row,model:ModelInterpretation|None=None)->Answer:
     """Execute inside the final generation-checked transaction, never across network IO."""
@@ -317,8 +367,8 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
     s=normalize(req.text or "").casefold().strip()
     ctx=req.ui_context
     model_tool = model.requested_tool if model else None
-    if model and model_tool not in REGISTRY.get(p.role, set()):
-        raise Clarify("target")
+    if model:
+        check_dispatch(s, p, task, req, model)
     if model and model.patches and model_tool not in {"seller_draft_patch","goal_patch","preview_recovery","prepare_counter","prepare_partial_consent","prepare_offer","prepare_demand","quote_batch_prepare","prepare_replace","prepare_renew"}:
         raise Clarify("ambiguous")
     if words(s,"buy|purchase|खरीदना|కొనాలి") and words(s,"sell|बेचना|అమ్మాలి"):
