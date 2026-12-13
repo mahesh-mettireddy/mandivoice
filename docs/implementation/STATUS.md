@@ -1,5 +1,9 @@
 # V1 candidate · recovered implementation baseline
 
+## S8 · A09–12/A20 commercial and market reference checks
+
+Parent 72c43a5. C08, D28–40 R05/31/32/34–38. Five COMM probes passed in groups against the exact app on local PG16.16/007. Golden A–D used authenticated actors, supplier scope and actual HTTP plans. 1,200 seeded eligible-lot cases exercised the production domain allocator against the independent comparator. Undecided split is evaluated conservatively as single-lot in that isolated arithmetic test. A one-paise mutation failed comparison. Four utility controls passed. Elephant/Goldfish challenged independent previews, physical vs budget deficit, CAS, zero vs absent costs, negative net, unconfirmed quote selection, attempted quote execution, public demand duplication, fresh clone and unavailable market publication. 21 real historical apple observations compared to frozen snapshot. Timeout and empty provider returns injected locally, stale window and sparse samples checked directly. No live AGMARKNET request. Next run all attached probes on an empty database, then attach history, voice and UI evidence.
+
 ## S8 · A09/A11 advisory authority
 
 Parent 267a767. R05/R36, C08 COMM-03/04. Two new assertions failed before the change because recovery and private quote outputs lacked explicit authority indicators. Return read_only for previews, whether a capped goal can be met by a budget change, and executable=false on private quotes. Checked direct HTTP and shared Wishu callers, non-approval paths and quote-vs-listing separation. Two targeted PostgreSQL tests passed after correction. Scoped mypy and Ruff F/E9 passed. Physical deficit and mutation controls next.

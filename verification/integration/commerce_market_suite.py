@@ -260,7 +260,7 @@ def assert_market_application_contract(
                 )
 
 
-def run_commerce_market_suite(config: TargetConfig) -> tuple[dict[str, Any], int]:
+def run_commerce_market_suite(config: TargetConfig, *, driver=None) -> tuple[dict[str, Any], int]:
     case_ids = ("OBL_COMM_01", "OBL_COMM_02", "OBL_COMM_03", "OBL_COMM_04", "OBL_COMM_05")
     recorder = SuiteRunRecorder(
         suite_name="c1_commerce_and_market",
@@ -279,10 +279,16 @@ def run_commerce_market_suite(config: TargetConfig) -> tuple[dict[str, Any], int
             recorder.record_case(cid, "NOT_RUN", error=f"{exc.dependency}: {exc.reason}")
         return recorder.summarize()
 
+    if driver is not None:
+        from . import live_utility
+        if driver.config != config:
+            raise ValueError("Utility suite target mismatch")
+        return live_utility.run(driver,recorder,case_ids)
+
     for cid in case_ids:
         recorder.record_case(
             cid,
             "NOT_RUN",
-            error="Awaiting confirmed C1 OpenAPI payload binding for automated end-to-end commercial contract execution.",
+            error="Supply the exact local candidate driver for commerce probes.",
         )
     return recorder.summarize()

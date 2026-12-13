@@ -55,7 +55,7 @@ def run_full_acceptance(
     ext_suites: dict[str, tuple[dict[str, Any], int]] = {
         "c1_concurrency_pg16": pg_driver.run_live_suite(COMMERCIAL_CASES),
         "c1_auth_privacy_api": run_auth_privacy_suite(cfg, driver=pg_driver),
-        "c1_commerce_and_market": run_commerce_market_suite(cfg),
+        "c1_commerce_and_market": run_commerce_market_suite(cfg, driver=pg_driver),
         "c1_wishu_providers": run_wishu_provider_suite(cfg),
         "c1_history_and_voice_auth": run_history_voice_suite(cfg),
         "c1_browser_e2e": run_two_role_browser_suite(cfg),
