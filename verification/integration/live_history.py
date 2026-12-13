@@ -524,8 +524,10 @@ def run(driver, recorder, case_ids):
     else:
         for cid, probe in probes.items():
             record(cid, lambda probe=probe: probe(result))
+    from .live_media import media
+    record("V04", lambda: media(t))
     for cid in case_ids:
-        if cid.startswith("V") and cid not in probes:
+        if cid.startswith("V") and cid not in probes and cid != "V04":
             recorder.record_case(
                 cid,
                 "NOT_RUN",
