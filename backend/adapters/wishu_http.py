@@ -41,7 +41,7 @@ from intelligence.dialogue import clarification, crops, spoken_summary, tr, word
 from commerce import procurement, quotes, supply
 from intelligence.gateway import Gateway
 from intelligence.history import history_days, safe_visible
-from intelligence.numbers import mentions, normalize, validate_interpretation
+from intelligence.numbers import grounded_mentions, normalize, validate_interpretation
 from intelligence.tools import draft_rate_reply, execute, market_question, market_result, check_dispatch
 from market import reference
 from shared.core import Fault, Principal, Uow, require
@@ -292,9 +292,7 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
             interpretation = await gateway.call(
                 gateway.models, lambda model: model.interpret(model_req, until), until
             )
-            # Read-only comparisons parse each scenario independently inside execute.
-            comparing = interpretation.requested_tool in {"compare_offer","compare_expenses"}
-            validate_interpretation(model_req, interpretation, [] if comparing else mentions(draft_rate_reply(r.text or "", relevant_task)))
+            validate_interpretation(model_req, interpretation, grounded_mentions(draft_rate_reply(r.text or "", relevant_task), interpretation))
     except Clarify as exc:
         answer = clarification(claim.locale, str(exc))
     except ProviderError as exc:

@@ -280,6 +280,13 @@ def mentions(text: str, *, comparison: bool = False) -> list[Mention]:
     return found
 
 
+def grounded_mentions(text: str, interpretation: ModelInterpretation) -> list[Mention]:
+    """Read-only queries have no patches and must not reject prose words like 'about'."""
+    if interpretation.intent == "INFORMATION" or interpretation.requested_tool in {"compare_offer", "compare_expenses"}:
+        return []
+    return mentions(text)
+
+
 def validate_interpretation(request:ModelRequest,model:ModelInterpretation,nums:list[Mention]) -> None:
     if model.ambiguity or model.intent in {"CLARIFY","UNSUPPORTED"} or model.requested_tool not in request.allowed_tools:
         raise Clarify("ambiguous")

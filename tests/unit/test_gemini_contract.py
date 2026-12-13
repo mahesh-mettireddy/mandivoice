@@ -196,3 +196,38 @@ def test_greeting_sell_utterance_and_active_draft_rate_followup() -> None:
         ],
     )
     validate_interpretation(followup_req, followup_interp, mentions(followup_text))
+
+
+def test_read_only_information_queries_allow_conversational_about_and_compare() -> None:
+    from intelligence.contracts import DiscussionTopic, TurnExchange
+    from intelligence.numbers import grounded_mentions
+
+    district_req = ModelRequest(
+        role="BUYER",
+        allowed_tools=["market_reference", "compare_expenses"],
+        locale="en",
+        transcript="What about in my district?",
+        target=Target(kind="NONE"),
+        recent_topic=DiscussionTopic(outcome="INFORMATION", intent="market_reference", commodity="Tomato"),
+        recent_exchanges=[
+            TurnExchange(
+                locale="en",
+                outcome="INFORMATION",
+                user_said="What is the tomato market price?",
+                assistant_said="Reported wholesale price: Tomato ₹18/kg.",
+                commodity="Tomato",
+            )
+        ],
+    )
+    district_interp = ModelInterpretation(
+        intent="INFORMATION", target=Target(kind="NONE"), requested_tool="market_reference", patches=[], ambiguity=None
+    )
+    validate_interpretation(
+        district_req, district_interp, grounded_mentions(district_req.transcript, district_interp)
+    )
+
+    worth_req = district_req.model_copy(update={"transcript": "How much would 300 kg be worth?"})
+    worth_interp = district_interp.model_copy(update={"requested_tool": "compare_expenses"})
+    validate_interpretation(
+        worth_req, worth_interp, grounded_mentions(worth_req.transcript, worth_interp)
+    )
