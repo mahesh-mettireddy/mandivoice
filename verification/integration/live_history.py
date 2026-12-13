@@ -18,11 +18,11 @@ from .live_commerce import Trade, expect, isolated_server, local_app, successful
 from .live_identity import credentials, observation
 
 
-def audio_bytes():
+def audio_bytes(amplitude=42):
     data = io.BytesIO()
     with wave.open(data, "wb") as wav:
         wav.setparams((1, 2, 16000, 0, "NONE", "uncompressed"))
-        wav.writeframes(b"\x2a\0\0\0" * 4000)
+        wav.writeframes((amplitude.to_bytes(2, "little") + b"\0\0") * 4000)
     return data.getvalue()
 
 
@@ -513,8 +513,19 @@ def run(driver, recorder, case_ids):
             recorder.record_case(
                 cid, "NOT_RUN", error="Missing prerequisite history fixture"
             )
+    from . import live_voice
+
+    probes = {"V03": live_voice.authorization, "V05": live_voice.failure, "V06": live_voice.concurrency}
+    try:
+        result = live_voice.observed(t, login)
+    except Exception as exc:
+        for cid in probes:
+            failed(cid, exc)
+    else:
+        for cid, probe in probes.items():
+            record(cid, lambda probe=probe: probe(result))
     for cid in case_ids:
-        if cid.startswith("V"):
+        if cid.startswith("V") and cid not in probes:
             recorder.record_case(
                 cid,
                 "NOT_RUN",

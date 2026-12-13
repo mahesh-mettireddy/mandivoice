@@ -1,5 +1,9 @@
 # V1 candidate · recovered implementation baseline
 
+## S8 · A14/A20 bind recorded decision probes
+
+Parent f777a06. Seven H/V cases passed together on that app with dirty verification harness against disposable PG16.16/007. Five harness controls and scoped Ruff passed. V03/05/06 measured 90 s challenge, duplicate and changed terms 409 including replay, logout 401, stale stock delta zero. Paused synthetic STT after durable capture and competed via independent manual HTTP action. One 300 kg agreement, zero remaining. Forced evidence insert failure returned 503 with no attempt, approval, agreement or inventory change, manual fallback 200. A table lock produced UNKNOWN, same-key read recovered actual state. Self-review checked transaction boundaries, key reuse, fresh challenges, provider call count and rollback. Local synthetic speech only, V01/02/04/07 still open.
+
 ## S8 · A14 recorded decision conflict responses
 
 Parent de55b39. D44–46/50 R04/21–23/27. V03/V06 diagnostics found 200 for previously used audio on a fresh challenge and for a late decision after a counter. No forbidden writes observed. Return 409 with the stored outcome on initial capture and replay, refresh stale terms and release manual controls on duplicate. Elephant/Goldfish self-review traced all three response paths and client retries. Dirty targeted pytest 13 passed including synthetic speech on disposable PG, scoped typing and Ruff, frontend build and typecheck passed. Chromium regression passed against de55b39 with updated static build and intercepted speech endpoints using real MediaRecorder with synthetic tone. First test fixture had invalid playback bytes, replaced with valid PCM. Verify V03/05/06 separately against committed app.
