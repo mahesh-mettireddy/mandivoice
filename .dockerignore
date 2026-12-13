@@ -15,7 +15,11 @@ docs
 **/.ruff_cache
 **/.env
 **/.env.*
-!/.env.example
+.env
+deployment.env
+**/deployment.env
+*.pem
+*.key
 frontend/playwright-report
 frontend/test-results
 **/*.pem

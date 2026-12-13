@@ -25,6 +25,7 @@ frontend/playwright-report/
 # Environment files and credentials (keep .env.example tracked)
 .env.*
 !.env.example
+deployment.env
 *service-account*.json
 *credentials*.json
 .secrets/

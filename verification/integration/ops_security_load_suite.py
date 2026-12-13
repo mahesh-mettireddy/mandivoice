@@ -6,7 +6,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Sequence
 
 from verification.integration.config import BlockedExternalDependency, HarnessConfigError, TargetConfig
 from verification.integration.evidence import SuiteRunRecorder
@@ -279,42 +279,66 @@ def run_ops_security_load_suite(config: TargetConfig, *, repo_root: Path | None 
         target_revision=config.expected_revision,
         expected_case_ids=expected_ids,
     )
-    if repo_root is not None:
-        audit = audit_deployment_and_docker_contracts(repo_root)
-        if audit["status"] == "PASS":
+    from . import live_ops
+    from .c1_commercial_driver import C1CommercialDriver
+    from .live_commerce import Trade
+    from .pg_harness import Postgres16Harness
+
+    driver = C1CommercialDriver(config, Postgres16Harness(config))
+    try:
+        identity = driver.verify_prerequisites()["c1_identity"]
+        recorder.application_service = identity.get("service") or identity["app"]
+        live_ops.checkout(repo_root, config.expected_revision)
+    except BlockedExternalDependency as exc:
+        for cid in expected_ids:
+            recorder.record_case(cid, "NOT_RUN", error=exc.dependency)
+        return recorder.summarize()
+
+    def record(cid, run, key, expected):
+        try:
+            detail = run()
+            observed = detail[key]
+            _req(observed == expected, "Operational observation mismatch")
             recorder.record_case(
-                "OBL_OPS_01",
+                cid,
                 "PASS",
-                assertions=[
-                    ".dockerignore excludes .env, deployment.env, *.pem, *.key without negations",
-                    "docker-compose.yml specifies postgres:16 and dedicated migration step",
-                    "Dockerfile runs as non-root final USER and .env.example has no unsafe cloud defaults",
-                ],
                 observed_assertions=[
                     {
-                        "assertion_id": "docker_compose_audit_issues",
-                        "expected": 0,
-                        "observed": len(audit.get("issues", [])),
+                        "assertion_id": key,
+                        "expected": expected,
+                        "observed": observed,
                         "passed": True,
                     }
                 ],
-                detail=audit,
+                detail=detail,
             )
-        elif audit["status"] == "BLOCKED":
-            recorder.record_case("OBL_OPS_01", "NOT_RUN", error=audit["reason"])
-        else:
-            recorder.record_case("OBL_OPS_01", "FAIL", detail=audit, error="; ".join(audit["issues"]))
-    else:
-        recorder.record_case("OBL_OPS_01", "NOT_RUN", error="No C1 candidate checkout supplied for Compose/Docker audit.")
+            return detail
+        except BlockedExternalDependency as exc:
+            recorder.record_case(cid, "NOT_RUN", error=exc.dependency)
+        except Exception as exc:
+            recorder.record_case(cid, "FAIL", error=type(exc).__name__)
+        return None
 
+    record("OBL_OPS_01", lambda: live_ops.compose(repo_root, config), "compose_exit", 0)
+    record("P01", lambda: live_ops.runtime_scan(repo_root), "google_only", True)
     try:
-        config.require_mutation_allowed()
-        recorder.record_case("OBL_OPS_02", "NOT_RUN", error="Awaiting disposable PG16 + C1 Alembic restore target.")
-        recorder.record_case("OBL_OPS_03", "NOT_RUN", error="Awaiting running disposable C1 API target for bounded local load.")
-        recorder.record_case("P01", "NOT_RUN", error="Awaiting C1 checkout for Google-only dependency/adapter scan.")
-        recorder.record_case("P03", "NOT_RUN", error="Awaiting AI/network outage fault-injection seam on disposable C1.")
-    except BlockedExternalDependency as exc:
-        for cid in ("OBL_OPS_02", "OBL_OPS_03", "P01", "P03"):
-            recorder.record_case(cid, "NOT_RUN", error=f"{exc.dependency}: {exc.reason}")
-
+        trade = Trade(driver)
+    except (BlockedExternalDependency, AssertionError) as exc:
+        for cid in ("OBL_OPS_02", "OBL_OPS_03", "P03"):
+            recorder.record_case(
+                cid,
+                "NOT_RUN" if isinstance(exc, BlockedExternalDependency) else "FAIL",
+                error=type(exc).__name__,
+            )
+        return recorder.summarize()
+    record("OBL_OPS_03", lambda: live_ops.load(trade), "error_count", 0)
+    statuses = record("P03", lambda: live_ops.outage(trade), "db_write", 503)
+    if statuses is None:
+        recorder.record_case(
+            "OBL_OPS_02", "NOT_RUN", error="Missing observed readiness under DB outage"
+        )
+    else:
+        record(
+            "OBL_OPS_02", lambda: live_ops.restore(trade, statuses), "upgrade_exit", 0
+        )
     return recorder.summarize()
