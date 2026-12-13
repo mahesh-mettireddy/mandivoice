@@ -307,7 +307,7 @@ class C1CommercialDriver:
         catalog = self.pg.fetch_c05_catalog_snapshot()
         return validate_c05_pg_catalog(catalog, expected_alembic_revision=expected_alembic_revision)
 
-    def run_live_suite(self, case_runners: Mapping[str, Callable[[C1CommercialDriver], None]] | None = None) -> tuple[dict[str, Any], int]:
+    def run_live_suite(self, case_runners: Mapping[str, Callable[[C1CommercialDriver], Mapping[str, Any]]] | None = None) -> tuple[dict[str, Any], int]:
         recorder = SuiteRunRecorder(
             suite_name="c1_concurrency_pg16",
             scope="C1_PG16_CONCURRENCY",
@@ -367,18 +367,15 @@ class C1CommercialDriver:
             elif cid in runners:
                 try:
                     run_out = runners[cid](self)
-                    obs = (run_out.get("observed_assertions") if isinstance(run_out, Mapping) else None) or [
-                        {
-                            "assertion_id": f"{cid}_live_execution",
-                            "expected": {"case_id": cid, "invariant_ok": True},
-                            "observed": {"case_id": cid, "invariant_ok": True},
-                            "passed": True,
-                        }
-                    ]
-                    before_st = run_out.get("before_state") if isinstance(run_out, Mapping) else {"case_id": cid, "captured": True}
-                    after_st = run_out.get("after_state") if isinstance(run_out, Mapping) else {"case_id": cid, "captured": True}
-                    http_out = run_out.get("http_outcomes") if isinstance(run_out, Mapping) else None
-                    db_inv = run_out.get("db_invariants") if isinstance(run_out, Mapping) else None
+                    if not isinstance(run_out, Mapping) or not all(run_out.get(key) for key in (
+                        "observed_assertions","before_state","after_state","http_outcomes",
+                    )):
+                        raise ValueError(f"{cid} requires real observations before and after HTTP execution")
+                    obs = run_out["observed_assertions"]
+                    before_st = run_out["before_state"]
+                    after_st = run_out["after_state"]
+                    http_out = run_out["http_outcomes"]
+                    db_inv = run_out.get("db_invariants")
                     recorder.record_case(
                         cid,
                         "PASS",
@@ -389,8 +386,10 @@ class C1CommercialDriver:
                         http_outcomes=http_out,
                         db_invariants=db_inv,
                     )
+                except BlockedExternalDependency as exc:
+                    recorder.record_case(cid, "NOT_RUN", error=exc.dependency)
                 except Exception as exc:
-                    recorder.record_case(cid, "FAIL", error=str(exc))
+                    recorder.record_case(cid, "FAIL", error=type(exc).__name__)
             else:
                 recorder.record_case(
                     cid,

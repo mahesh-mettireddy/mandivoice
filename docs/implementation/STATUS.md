@@ -1,5 +1,9 @@
 # V1 candidate · recovered implementation baseline
 
+## S8 · A20 commercial acceptance producers
+
+Parent 4b7ae85. D74/R08. Bound COMP-01 through COMP-20 to authenticated HTTP and disposable PostgreSQL 16.16 observations. Diagnostics on 87cbc3f and 4b7ae85 passed in groups after the response-boundary correction and narrowing a test lock which had also blocked closure. COMP-15 restarts a separate process. COMP-16 pauses between actual claim and completion. COMP-17 injects synthetic SQLSTATE signals into real local transactions and checks bounded rollback, lock order and single commit. COMP-13 covers HTTP denials and manual authority, no live audio claim. Six assertion controls passed. Elephant/Goldfish review caught missing evidence defaults, isolated fixtures before registration, and corrected the before/after listing identity on multiple-lot cases. Run full clean candidate next. No production DB, Google or device evidence.
+
 ## S8 · A20 live transaction boundary counterexample
 
 Parent 87cbc3f. The first seven new independent commercial scenarios ran as uncommitted verification work against the clean 87cbc3f app and disposable PG16.16/007. COMP-04 failed on HTTP 404 creating the review immediately after its draft. The other six and schema passed on that diagnostic run. FastAPI request-scoped yield dependencies can acknowledge a write before transaction commit. A forced commit error reproduced “response already started”. Moved database and snapshot dependencies in all seven route modules to function scope. Regression tests now observe a sanitized 503 and no draft. Four PG HTTP checks passed and scoped mypy/Ruff passed. Elephant/Goldfish review covered adjacent write-then-read paths and rollback. Verification bindings remain local pending retest against this correction.

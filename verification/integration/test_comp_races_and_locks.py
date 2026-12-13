@@ -35,6 +35,23 @@ from verification.integration.pg_harness import Postgres16Harness
 
 
 class CommercialConcurrencyAssertionTests(unittest.TestCase):
+    def test_all_cases_bound_and_missing_observations_fail(self) -> None:
+        from unittest.mock import patch
+        from verification.integration.live_commerce import COMMERCIAL_CASES
+        from verification.integration.evidence import EXIT_FAIL
+
+        self.assertEqual(set(COMMERCIAL_CASES), set(COMP_CASE_IDS) - {"DB-SCHEMA"})
+        cfg = TargetConfig()
+        driver = C1CommercialDriver(config=cfg, pg=Postgres16Harness(cfg))
+        with patch.object(C1CommercialDriver, "verify_prerequisites", return_value={"c1_identity": {"service":"mandivoice"}}), patch.object(
+            C1CommercialDriver, "check_c05_schema_constraints", return_value={"valid":False}
+        ):
+            summary, code = driver.run_live_suite({"COMP-01": lambda _: {}})
+        self.assertEqual(code, EXIT_FAIL)
+        case = next(c for c in summary["cases"] if c["case_id"]=="COMP-01")
+        self.assertEqual(case["status"],"FAIL")
+        self.assertEqual(case["error"],"ValueError")
+
     def test_live_driver_fails_closed_when_c1_or_pg16_absent(self) -> None:
         from unittest.mock import patch
         from verification.integration.c1_commercial_driver import REQUIRED_C05_TABLES

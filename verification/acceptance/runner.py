@@ -19,6 +19,7 @@ from verification.acceptance.matrix import (
 )
 from verification.integration.auth_api_suite import run_auth_privacy_suite
 from verification.integration.c1_commercial_driver import C1CommercialDriver
+from verification.integration.live_commerce import COMMERCIAL_CASES
 from verification.integration.commerce_market_suite import run_commerce_market_suite
 from verification.integration.config import TargetConfig, load_target_config_from_env
 from verification.integration.evidence import EXIT_BLOCKED, EXIT_FAIL, EXIT_PASS
@@ -52,7 +53,7 @@ def run_full_acceptance(
 
     pg_driver = C1CommercialDriver(config=cfg, pg=Postgres16Harness(cfg))
     ext_suites: dict[str, tuple[dict[str, Any], int]] = {
-        "c1_concurrency_pg16": pg_driver.run_live_suite(),
+        "c1_concurrency_pg16": pg_driver.run_live_suite(COMMERCIAL_CASES),
         "c1_auth_privacy_api": run_auth_privacy_suite(cfg),
         "c1_commerce_and_market": run_commerce_market_suite(cfg),
         "c1_wishu_providers": run_wishu_provider_suite(cfg),
