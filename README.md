@@ -22,23 +22,22 @@ A multilingual market workspace for Indian farmers and buyers, with Wishu, a gua
 
 <p align="center"><img src="docs/img/v1/mv_prices.jpg" alt="Farmer Market screen: Tomato wholesale references for Salem, Tamil Nadu, labelled Historical, 14 days old, with minimum, modal and maximum rupees per kg and Agmarknet source for each market" width="860"></p>
 
-> **Honest status.** This README describes the V1 candidate on `integration/v1-candidate` at `fe0f1cb`. That build is **not released**. The core local workflow runs on PostgreSQL 16 with genuine historical Agmarknet data. Live Google voice, live AI interpretation, live market refresh, native-speaker review and the full 70-obligation acceptance gate are still open (see [Acceptance status](#acceptance-status)). Earlier R1 material (SQLite, local Qwen and Whisper models, `docker compose up` on port 8000) no longer describes this code. It remains in git history and `docs/` for reference only.
+> **Honest status.** This README describes the V1 candidate on `integration/v1-candidate` (incorporating Emergent's `149018c` review docs and live Google activation updates). That build is **not released**. Local PostgreSQL 16.16 (`007`), `5,700` historical Agmarknet observations (`2026-11-29`), live Google Vertex AI Gemini (`gemini-3.5-flash-lite`), Google STT v2 (`chirp_2`), Google TTS v1 (`Standard-A`), and the two-profile live-Google signature demo are verified. Physical human microphone verification (`en`/`hi`/`te`), native-speaker review, live Agmarknet upstream refresh (`A06`), production Cloud Run/Cloud SQL HTTPS deployment (separate GCP workflow), and full release acceptance remain open (see [Acceptance status](#acceptance-status)). Earlier R1 material (SQLite, local Qwen and Whisper models, `docker compose up` on port 8000) no longer describes this code. It remains in git history and `docs/` for reference only.
 
 ## Status at a glance
 
-| Area | State on `fe0f1cb` |
+| Area | State on `integration/v1-candidate` |
 |---|---|
-| Local same-origin runtime (FastAPI serving the built React UI, PostgreSQL 16) | Runs. Independently started from a clean clone on 2026-12-13 ([report](docs/reviews/EMERGENT_COMPATIBILITY.md)) |
+| Local same-origin runtime (FastAPI serving the built React UI, PostgreSQL 16) | Runs on `http://127.0.0.1:8010`. Independently started on Debian/PG16.16 (`EMERGENT_COMPATIBILITY.md`) and activated on Windows + WSL PG16.16 |
 | Database schema | 7 Alembic revisions (`001_identity` … `007_action_lookup`), applied to an empty PostgreSQL 16.16 database |
-| Market data | 5,700 genuine Agmarknet observations from the bundled snapshot dated 29 Nov 2026 (51 commodities, 538 markets, 20 states). Shown as **Historical** with their age, never as offers |
-| Wishu (typed text) | Works without any AI provider, through deterministic, role-scoped tools |
-| Live market refresh | **Blocked (A06).** Per the owner's verification evidence, reading the data.gov.in key from the secret store succeeded, but outbound network connectivity to the provider failed. The app therefore serves only the bundled historical snapshot |
-| Google API connectivity | Reported by the owner as independently verified (credentials and API reachability for Speech-to-Text / Text-to-Speech). Not reproduced in the Emergent review |
-| Voice inside the app (Google STT/TTS wired into Wishu and review cards) | Code present and opt-in. **The integrated in-app voice journey is not verified.** Without a configured provider the UI says "Voice is unavailable for this language" |
-| AI interpretation (Gemini on Vertex AI) | Code present and opt-in. **Not live-verified** |
-| Automated tests (`tests/unit` + `tests/integration`) | 203 collected: 200 pass in one combined run; 3 fail with `429`. Cause: every integration `TestClient` uses peer `127.0.0.1`, so the whole run shares one registration bucket (60 per 15 min) and the last registrations in `test_wishu_history.py` are refused. That file passes 36/36 on its own |
-| Browser journey (independent, 2026-12-13) | Two-party commercial flow passed end to end over HTTPS: draft → publish → goal → allocation → offer → counteroffer → two approvals → exactly one agreement, stock and money reconciled. See [browser QA](docs/reviews/EMERGENT_BROWSER_QA.md) |
-| Release | **On hold.** Defect register: 4 clusters BLOCKED, 3 CONFIRMED, 13 PARTIAL, none closed |
+| Market data | 5,700 genuine Agmarknet observations from the bundled snapshot dated 29 Nov 2026 (`52` enabled commodities, `301` aliases, `195` varieties; snapshot across 51 commodities, 538 markets, 20 states). Shown as **Historical** with their age, never as offers |
+| Wishu (typed text) | Works both with and without an AI provider, through deterministic, role-scoped tools |
+| Live market refresh | **Blocked (A06).** Reading `mandivoice-market-api-key` succeeds, `MARKET_LIVE=0` is enforced for the demo, and live upstream refresh remains unverified (`A06`). The app serves the bundled historical snapshot |
+| Google APIs (Gemini, STT v2, TTS v1) | **Live-verified on project `mandivoice` via ADC:** Vertex Gemini `gemini-3.5-flash-lite` (`asia-south1`, `13/13` EN/HI/TE structured turns), Google STT v2 `chirp_2` (`asia-southeast1`, `en`/`hi`/`te`), Google TTS v1 (`en-IN-Standard-A`, `hi-IN-Standard-A`, `te-IN-Standard-A`) |
+| Voice inside the app (Chrome `MediaRecorder` → Google STT → Gemini → Tool → Google TTS) | **Synthetic-audio end-to-end verified** in Chrome (`143,232` MP3 bytes automatic playback, zero console/5xx errors). **Physical human microphone testing (`en`/`hi`/`te`) remains pending** |
+| Automated tests (`tests/unit` + `tests/integration`) | **204/204 pass** across clean databases (`146` Windows non-POSIX unit/integration + `58` WSL Linux POSIX `test_private_files.py`, `test_voice_review.py`, `test_wishu_history.py`); `23/23` Playwright C1 specs pass; scoped Ruff (`F,E9`) and `mypy --platform linux` pass |
+| Browser journey (live Google + independent QA) | Two-party commercial signature demo passed end to end on `http://127.0.0.1:8010` (with live Google + Wishu) and in Emergent's HTTPS QA ([browser QA](docs/reviews/EMERGENT_BROWSER_QA.md)): draft → publish → `500 kg` goal → multi-supplier plan → exclusion preview → partial consent → counteroffer (`250 kg @ ₹24/kg`) → v2 re-consent → bilateral approvals → 1 agreement (`₹6,000`), stock `300 → 50 kg` |
+| Release | **On hold** pending physical microphone check, hosted HTTPS deployment (separate GCP workflow), and release sign-off |
 
 ## What V1 does
 
@@ -66,6 +65,21 @@ Not included: payments, logistics, KYC, notifications. An agreement is a recorde
 
 <sub>Real screenshots of `fe0f1cb`, captured on 2026-12-13 from an independent run against a disposable PostgreSQL 16 database with the bundled snapshot and no AI or voice provider configured. Probe accounts were registered for the capture. Nothing was edited.</sub>
 
+### Live Google & two-party signature run (`http://127.0.0.1:8010`)
+
+<table>
+<tr>
+<td><img src="docs/img/v1/live/wishu_voice_market.png" alt="Live Google Wishu voice market lookup with Chrome MediaRecorder transcript, Agmarknet Tomato card, and audio playback" width="420"></td>
+<td><img src="docs/img/v1/live/farmer_produce.png" alt="Farmer Produce listings showing 300 kg Tomato published through Wishu" width="420"></td>
+</tr>
+<tr>
+<td><img src="docs/img/v1/live/buyer_plan.png" alt="Buyer My Plan showing 500 kg multi-supplier Tomato allocation at ₹11,400 within a ₹11,500 cap" width="420"></td>
+<td><img src="docs/img/v1/live/negotiation_receipt.png" alt="Committed agreement receipt for 250 kg Tomato at ₹24/kg totaling ₹6,000" width="420"></td>
+</tr>
+</table>
+
+<sub>Real screenshots captured on 2026-12-13 from the live Google-enabled local instance (`http://127.0.0.1:8010`) with Vertex Gemini `gemini-3.5-flash-lite`, Google STT `chirp_2`, Google TTS `Standard-A`, and PostgreSQL 16.16 (`007`). Audio input used a TTS-synthesized Chrome capture file (`query_en.wav`), separate from physical microphone testing.</sub>
+
 ## Architecture
 
 ### System
@@ -89,7 +103,7 @@ flowchart LR
     STATIC["Built SPA (frontend/dist)"]
   end
 
-  subgraph Optional["Opt-in Google providers · not live-verified"]
+  subgraph Optional["Opt-in Google providers · live APIs verified (physical mic pending)"]
     STT["Speech-to-Text"]
     TTS["Text-to-Speech"]
     GEM["Gemini on Vertex AI<br/>structured interpretation"]
@@ -175,8 +189,8 @@ The module plan comes from the frozen V1 specification (`verification/HANDOFF.md
 | # | Module | Code | State |
 |---|---|---|---|
 | M01 | Identity, locality and security: registration, sessions, RBAC, CSRF, loopback/HTTPS cookie policy | `identity/`, `adapters/identity_*`, `adapters/http_boundary.py` | Implemented. Session-isolation work PARTIAL (A07) |
-| M02 | Google voice adapter and MediaRecorder: STT/TTS, ≤30 s / 5 MiB ordinary and ≤10 s / 1 MiB confirmation audio | `adapters/google_speech.py`, `adapters/audio_codec.py`, `frontend/src/audio.ts` | Implemented, opt-in. Live provider BLOCKED (A01, A02) |
-| M03 | Wishu harness, persistent history and reversible grounding | `intelligence/`, `adapters/wishu_*` | Implemented. Typed interpretation PARTIAL (A03, A04) |
+| M02 | Google voice adapter and MediaRecorder: STT/TTS, ≤30 s / 5 MiB ordinary and ≤10 s / 1 MiB confirmation audio | `adapters/google_speech.py`, `adapters/audio_codec.py`, `frontend/src/audio.ts` | Live STT/TTS APIs and synthetic Chrome MediaRecorder round-trip verified; physical human mic pending (A01, A02) |
+| M03 | Wishu harness, persistent history and reversible grounding | `intelligence/`, `adapters/wishu_*` | Live Gemini `gemini-3.5-flash-lite` `13/13` EN/HI/TE structured turns verified; typed fallback works (A03, A04) |
 | M04 | Agmarknet market references and locality | `market/reference.py`, `adapters/farmer_data.py` | Snapshot path works. Live refresh BLOCKED: secret access succeeds, provider network connectivity fails (A06) |
 | M05 | Supply drafts and listings | `commerce/supply.py`, `features/Market.tsx` | Implemented. Lifecycle CONFIRMED findings open (A08) |
 | M06 | Public demands and seller opportunities | `commerce/demand.py` | PARTIAL (A10) |
@@ -199,7 +213,7 @@ The module plan comes from the frozen V1 specification (`verification/HANDOFF.md
 
 - **Same-origin only.** The server serves the SPA and `/api/v1` from one origin, checks Host and Origin against `PUBLIC_BASE_URL` (HTTPS), and ignores forwarding headers by design.
 - **Plain HTTP only on loopback.** HTTP with `COOKIE_SECURE=0` is accepted only for `APP_ENV=local` on a loopback host and peer. Every other host needs HTTPS with Secure, HttpOnly session cookies.
-- **CSRF and headers.** Every state-changing request needs a CSRF token. The CSP is `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'`, and `X-Frame-Options: DENY` is set. Requests with `Transfer-Encoding` or over the size limit are rejected with 413. Known issue: Vite inlines one small font subset (Plus Jakarta Sans cyrillic-ext, about 1.7 KB) as a `data:` URI, which this CSP blocks. This is harmless for en/hi/te text, but it logs a console violation.
+- **CSRF and headers.** Every state-changing request needs a CSRF token. The CSP is `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'`, and `X-Frame-Options: DENY` is set. Requests with `Transfer-Encoding` or over the size limit are rejected with 413.
 - **Rate limits.** Registration (60 per 15 min), registration lookup (120) and sign-in (120 per address, 15 per username) are fixed-window buckets in PostgreSQL, keyed on the TCP peer address. Because forwarding headers are ignored, every user behind one reverse proxy shares one bucket. See the [browser QA report](docs/reviews/EMERGENT_BROWSER_QA.md#rate-limit-bucket).
 - **Exact money and quantities.** Money is stored as integer paise and quantity as integer grams. Sub-paise market rows are excluded on import, never rounded.
 - **Voice evidence.** Recordings are encrypted with AES-GCM bound to actor, attempt and purpose, with bounded size, retention markers and a terminal evidence guard (migration 006).
@@ -240,11 +254,12 @@ Open `http://127.0.0.1:8010`. `GET /api/v1/health/live` is public. `GET /api/v1/
 Taken from the implementation ledger ([`docs/implementation/STATUS.md`](docs/implementation/STATUS.md)) without re-scoring:
 
 - **Latest clean acceptance run** (clone `5405323`, PG16.16/007): 50 application/manual obligations PASS, 18 NOT_RUN, 1 FAIL. The failure was OPS_01, caused by Docker VFS exhausting the disk, and it later passed in isolation on the same SHA. Toolkit: 66 checks, 35/35 mutants.
-- **Still NOT_RUN:** live Google voice and AI capability, live Agmarknet refresh, native-speaker review in Hindi and Telugu, the two-role Chromium responsive suite on the release target, the owner's chosen-target deployment, and independent release reviews.
-- **Defect register:** 20 clusters (A01–A20). BLOCKED: A01 runtime packaging and provider configuration, A02 browser audio playback, A06 live market data, A13 recorded multilingual authorization. CONFIRMED: A05, A08, A09. PARTIAL: the remaining 13.
-- **Independent check** (Emergent, 2026-12-13): see [`docs/reviews/EMERGENT_COMPATIBILITY.md`](docs/reviews/EMERGENT_COMPATIBILITY.md) and [`docs/reviews/EMERGENT_BROWSER_QA.md`](docs/reviews/EMERGENT_BROWSER_QA.md). These do not re-score the acceptance obligations above.
+- **Activation & regression runs (2026-12-13):** Live Google APIs (`gemini-3.5-flash-lite`, STT v2 `chirp_2`, TTS v1 `Standard-A`), synthetic Chrome audio round-trip, `13/13` EN/HI/TE structured Gemini turns, two-profile live signature demo, `204/204` backend pytest checks (split across Windows + WSL Linux due to POSIX-only file/evidence guards and IP registration buckets), `23/23` Playwright C1 specs, and scoped Ruff (`F,E9`) + `mypy --platform linux` passed.
+- **Still NOT_RUN / pending:** physical human microphone verification in `en`/`hi`/`te`, native-speaker review (`hi`/`te`), live Agmarknet upstream refresh (`A06`), production HTTPS Cloud Run + Cloud SQL deployment (separate GCP workflow), and independent final release sign-off.
+- **Defect register:** 20 clusters (A01–A20). See [`docs/implementation/DEFECT_REGISTER.md`](docs/implementation/DEFECT_REGISTER.md) and [`docs/implementation/STATUS.md`](docs/implementation/STATUS.md).
+- **Independent check** (Emergent, 2026-12-13): see [`docs/reviews/EMERGENT_COMPATIBILITY.md`](docs/reviews/EMERGENT_COMPATIBILITY.md) and [`docs/reviews/EMERGENT_BROWSER_QA.md`](docs/reviews/EMERGENT_BROWSER_QA.md).
 
-No performance or latency figures are claimed for V1. None have been measured on this build.
+Measured local observations are recorded in [`docs/implementation/STATUS.md`](docs/implementation/STATUS.md); no production throughput or latency certification is claimed.
 
 ## Repository map
 
