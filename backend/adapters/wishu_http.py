@@ -130,7 +130,7 @@ def _finish(
                             if t.task:
                                 require(store.owned(u, p, t.task) == t.task, "STALE_TASK", 409)
                             profile = u.one(
-                                """SELECT p.language,p.locality_id,l.district,l.state,l.office_name
+                                """SELECT p.language,p.locality_id,p.preferences,l.district,l.state,l.office_name
                                   FROM profiles p JOIN localities l ON l.id=p.locality_id WHERE p.user_id=:actor""",
                                 actor=p.user_id,
                             )

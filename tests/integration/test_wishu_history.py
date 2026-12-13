@@ -420,3 +420,59 @@ def test_speech_failure_retry_and_cleared_history(monkeypatch):
         late = owner.post(path+"/speech")
         assert late.status_code == 410 and b"synthetic audio" not in late.content
         assert owner.get(path).status_code == 410
+
+
+def test_confirmed_produce_defaults_are_scoped_and_reviewed():
+    from authorization.readback import speech_text
+
+    with client() as owner, client() as buyer:
+        _, me = register(owner)
+        _, other = register(buyer,"BUYER")
+        url = "/api/v1/me/preferences"
+        defaults = dict(produce_at_registered_locality=True,produce_pickup_mode="BUYER_PICKUP")
+        assert buyer.patch(url,json=dict(expected_version=other["version"],patch=defaults)).status_code == 403
+
+        def new(text=""):
+            result = owner.post("/api/v1/wishu/turn",json=dict(client_turn_id=str(uuid4()),modality="TEXT",
+                text="new draft Sell Tomato 37 kg at ₹24 per kg ready 2032-12-17 available through 2032-12-20 divisible "+text))
+            assert result.status_code == 200 and result.json()["outcome"]=="DRAFT"
+            return result.json()["cards"][0]["data"]
+
+        before = new()
+        assert before["fields"]["locality_id"] is None and before["fields"]["pickup_mode"] is None
+        updated = owner.patch(url,json=dict(expected_version=me["version"],patch=defaults)).json()
+        assert updated["preferences"] == defaults
+        first = new()
+        assert first["fields"]["locality_id"] == me["locality_id"]
+        assert first["fields"]["pickup_mode"] == "BUYER_PICKUP"
+        explicit = new("seller delivery my locality")
+        assert explicit["fields"]["pickup_mode"] == "SELLER_DELIVERY" and "origins" not in explicit
+
+        def change(patch):
+            return owner.patch(url,json=dict(expected_version=updated["version"],patch=patch))
+
+        area = dict(declared_locality=dict(pin="999998",office_name="New",district="New",
+                                           state="Example State",confirmed=True))
+        assert change(dict(area,**defaults)).status_code == 422
+        assert "produce_at_registered_locality" not in change(area).json()["preferences"]
+        assert new()["fields"]["locality_id"] is None
+
+        path = "/api/v1/seller/drafts/"+first["id"]
+        def post(endpoint,body):
+            return owner.post(endpoint,json=body,headers={"Idempotency-Key":uuid4().hex}).json()
+
+        review = post(path+"/publication-review",dict(expected_revision=1))
+        payload = review["canonical_display"]
+        assert payload["pickup_origin"] == payload["locality_origin"] == "CONFIRMED_PROFILE"
+        for lang,phrase in [("en","Confirmed profile preference"),("hi","प्रोफ़ाइल में पुष्टि"),("te","ప్రొఫైల్‌లో నిర్ధారించిన")]:
+            spoken = speech_text(dict(action_kind="PUBLISH_LISTING",canonical_payload=payload),lang)
+            assert spoken.count(phrase) == 2
+        changed = owner.patch(path,json=dict(expected_revision=1,pickup_mode="SELLER_DELIVERY"),
+                              headers={"Idempotency-Key":uuid4().hex})
+        assert changed.status_code == 200
+        review = post(path+"/publication-review",dict(expected_revision=2))
+        payload = review["canonical_display"]
+        assert "pickup_origin" not in payload and payload["locality_origin"] == "CONFIRMED_PROFILE"
+        result = post("/api/v1/proposals/"+review["id"]+"/decision",dict(expected_hash=review["hash"],decision="APPROVE"))
+        assert result["recorded_action_outcome"]["listing_id"]
+        assert "CONFIRMED_PROFILE" not in buyer.get("/api/v1/marketplace/listings?seller_id="+me["user_id"]).text

@@ -4,7 +4,7 @@ import unicodedata
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import AfterValidator, Field, SecretStr, StringConstraints, field_validator, model_validator
+from pydantic import AfterValidator, Field, SecretStr, StrictBool, StringConstraints, field_validator, model_validator
 
 from shared.core import Body
 
@@ -104,6 +104,8 @@ class Registration(Credentials):
 
 
 class Preferences(Body):
+    produce_at_registered_locality: StrictBool | None = None
+    produce_pickup_mode: Literal["BUYER_PICKUP","SELLER_DELIVERY","BOTH"] | None = None
     business_name: PlaceName | None = None
     commodities: list[Commodity] | None = Field(default=None, max_length=25)
     communication_style: Style | None = None

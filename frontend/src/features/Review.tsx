@@ -27,7 +27,7 @@ function rendered(t:Translate,key:string,value:unknown):string {
  if(Array.isArray(value))return value.map(item=>rendered(t,key,item)).join(' · ')
  if(typeof value==='object')return Object.entries(value).filter(([k])=>shown(k)).map(([k,v])=>label(t,k)+' · '+rendered(t,k,v)).join(' · ')
  if(typeof value==='string'&&/^\d{4}-\d\d-\d\d/.test(value))return date(value)
- if(typeof value==='string'&&['pickup_mode','mode'].includes(key)&&Object.hasOwn(words.values,value))return localized(t,words.values,value)
+ if(typeof value==='string'&&['pickup_mode','mode','pickup_origin','locality_origin'].includes(key)&&Object.hasOwn(words.values,value))return localized(t,words.values,value)
  return String(value)
 }
 export function Fields({data}:{data:Data}){

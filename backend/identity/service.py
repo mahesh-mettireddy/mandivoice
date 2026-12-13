@@ -104,8 +104,11 @@ class Identity:
 
     def update_preferences(self, principal: Principal, data: Update, token: str) -> Me:
         patch = data.patch
+        if {"produce_at_registered_locality", "produce_pickup_mode"} & patch.model_fields_set:
+            require(principal.role == "SELLER", "SELLER_ONLY", 403)
         place = None
         if patch.locality_id or patch.declared_locality:
+            require(not patch.produce_at_registered_locality, "CONFIRM_AFTER_LOCALITY_CHANGE")
             place = self.locations.confirm(patch.locality_id, patch.declared_locality)
         require(self.users.edit(principal.user_id, data, place), "STALE_PROFILE", 409)
         return self.profile(principal, token)

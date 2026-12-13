@@ -120,6 +120,14 @@ def selected_offer(u:Uow,p:Principal,id:UUID,version:int|None,s:str,locale:Local
                   cards=[InfoCard(kind="OFFER",data=offer)])
 
 
+def _seller_defaults(profile: Row) -> Row:
+    preferences = profile.get("preferences") or {}
+    return {
+        "locality_id": profile["locality_id"] if preferences.get("produce_at_registered_locality") is True else None,
+        "pickup_mode": preferences.get("produce_pickup_mode"),
+    }
+
+
 def fields_for(s:str,seller:bool,profile:Row,today:Any)->Row:
     expiry = None
     if seller:
@@ -476,7 +484,7 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
             fields=fields_for(part,seller,profile,today)
             if len(matched)!=1 or not fields.get("qty_kg"): raise Clarify("ambiguous")
             batch.append(supply.DraftFields(commodity_id=matched[0],**fields))
-        records=[supply.draft(u,p,entry) for entry in batch]
+        records=[supply.draft(u,p,entry,defaults=_seller_defaults(profile)) for entry in batch]
         return Answer(outcome="DRAFT",text=tr(locale,"draft")+"\n"+"\n".join(terms_text(locale,r) for r in records),
                       cards=[TaskCard(kind="PRODUCE_DRAFT",data=r) for r in records])
     fields=fields_for(s,seller,profile,today)
@@ -507,7 +515,7 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
             if task.kind!="PRODUCE_DRAFT": raise Clarify("target")
             r=supply.patch(u,p,task.id,supply.DraftPatch(expected_revision=task.revision,**fields))
         else:
-            r=supply.draft(u,p,supply.DraftFields(**fields))
+            r=supply.draft(u,p,supply.DraftFields(**fields),defaults=_seller_defaults(profile))
         saved=Task(kind="PRODUCE_DRAFT",id=r["id"],revision=r["version"])
     else:
         preview=words(s,"what if|preview|अगर|ఒకవేళ") or model_tool=="preview_recovery"

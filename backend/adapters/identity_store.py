@@ -146,6 +146,9 @@ class Users:
 
     def edit(self, user_id: UUID, data: Update, place_id: UUID | None) -> bool:
         delta = data.patch.model_dump(include=set(Preferences.model_fields), exclude_unset=True)
+        if place_id is not None:
+            # Consent for the previous address never follows the account to a new place.
+            delta["produce_at_registered_locality"] = None
         return (
             self.u.run(
                 """UPDATE profiles SET preferences=jsonb_strip_nulls(preferences || CAST(:patch AS jsonb)),

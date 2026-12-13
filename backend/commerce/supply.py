@@ -115,22 +115,45 @@ def _publication(u: Uow, fields: DraftFields) -> Record:
     }
 
 
-def draft(u: Uow, p: Principal, fields: DraftFields) -> Record:
+def _stored(fields: DraftFields, origins: Record) -> str:
+    # Server-only provenance shares the versioned JSON. Client DTOs cannot supply it.
+    data = fields.model_dump(mode="json")
+    if origins:
+        data["_origins"] = origins
+    return canonical(data)
+
+
+def _unpack(row: Record) -> Record:
+    origins = row["fields"].pop("_origins", None)
+    if origins:
+        row["origins"] = origins
+    return row
+
+
+def draft(u: Uow, p: Principal, fields: DraftFields, *, defaults: Record | None = None) -> Record:
     _seller(p)
+    origins: Record = {}
+    if defaults:
+        values = fields.model_dump()
+        for key in ("locality_id", "pickup_mode"):
+            if key not in fields.model_fields_set and defaults.get(key) is not None:
+                values[key] = defaults[key]
+                origins[key] = "CONFIRMED_PROFILE"
+        fields = DraftFields.model_validate(values)
     labels = _resolve(u, fields)
     row = _required(
         u.one(
             """INSERT INTO produce_drafts(seller_id,version,fields,state)
         VALUES (:actor,1,CAST(:fields AS jsonb),'DRAFT') RETURNING id,version,fields,state""",
             actor=p.user_id,
-            fields=canonical(fields),
+            fields=_stored(fields, origins),
         )
     )
-    return {**labels, **row, "locality_state": labels.get("state")}
+    return {**labels, **_unpack(row), "locality_state": labels.get("state")}
 
 
 def get_draft(u: Uow, p: Principal, id: UUID) -> Record:
-    return _required(
+    row = _required(
         u.one(
             """SELECT id,version,fields,state FROM produce_drafts
         WHERE id=:id AND seller_id=:actor""",
@@ -138,6 +161,7 @@ def get_draft(u: Uow, p: Principal, id: UUID) -> Record:
             actor=p.user_id,
         )
     )
+    return _unpack(row)
 
 
 def draft_view(u: Uow, p: Principal, id: UUID) -> Record:
@@ -155,19 +179,21 @@ def patch(u: Uow, p: Principal, id: UUID, fields: DraftPatch) -> Record:
     updates = fields.model_dump(exclude_unset=True, exclude={"expected_revision"})
     require(updates, "EMPTY_PATCH")
     merged = DraftFields.model_validate({**current["fields"], **updates})
+    origins = {key: value for key, value in current.get("origins", {}).items()
+               if current["fields"][key] == merged.model_dump(mode="json")[key]}
     labels = _resolve(u, merged)
     row = u.one(
         """UPDATE produce_drafts SET fields=CAST(:fields AS jsonb),version=version+1
        WHERE seller_id=:actor AND id=:id AND state='DRAFT' AND version=:version
        RETURNING id,version,fields,state""",
-        fields=canonical(merged),
+        fields=_stored(merged, origins),
         actor=p.user_id,
         id=id,
         version=fields.expected_revision,
     )
     if not row:
         raise Fault("STALE", 409)
-    return {**labels, **row, "locality_state": labels.get("state")}
+    return {**labels, **_unpack(row), "locality_state": labels.get("state")}
 
 
 def _page(rows: list[Record], limit: int) -> Record:
@@ -188,7 +214,7 @@ def drafts(u: Uow, p: Principal, cursor: UUID | None = None, limit: int = 50) ->
         cursor=cursor,
         limit=limit + 1,
     )
-    return _page(rows, limit)
+    return _page([_unpack(row) for row in rows], limit)
 
 
 _LISTING = """SELECT l.id,l.seller_id,p.display_name AS seller_name,l.commodity_id,c.canonical_name AS commodity,
@@ -242,12 +268,20 @@ def listings(
     return _page(rows, limit)
 
 
+def _draft_terms(u: Uow, fields: DraftFields, row: Record) -> Record:
+    terms = _publication(u, fields)
+    for key, label in (("locality_id", "locality_origin"), ("pickup_mode", "pickup_origin")):
+        if key in row.get("origins", {}):
+            terms[label] = row["origins"][key]
+    return terms
+
+
 def publish(u: Uow, p: Principal, id: UUID, review: Review) -> Record:
     _seller(p)
     row = get_draft(u, p, id)
     require(row["state"] == "DRAFT" and row["version"] == review.expected_revision, "STALE", 409)
     fields = DraftFields.model_validate(row["fields"])
-    payload = _publication(u, fields)
+    payload = _draft_terms(u, fields, row)
     return prepare(
         u,
         p,
@@ -353,7 +387,7 @@ def valid(u: Uow, p: Principal, q: Record) -> bool:
         if draft_row["state"] != "DRAFT" or draft_row["version"] != expected["draft"]:
             return False
         fields = DraftFields.model_validate(draft_row["fields"])
-        return canonical(_publication(u, fields)) == canonical(payload)
+        return canonical(_draft_terms(u, fields, draft_row)) == canonical(payload)
     if q["listing_id"] != target:
         return False
     row = active_listing(u, p, target)

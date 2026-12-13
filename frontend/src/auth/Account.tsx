@@ -3,7 +3,7 @@ import {ArrowRight,Eye,EyeOff,Search,Sprout,ShoppingBasket,LogOut,Check} from 'l
 import {request,useAction,type Page} from '../api'
 import {useT} from '../i18n'
 import {Brand,Languages,ErrorBox} from '../components/ui'
-import type {Language,Area,Locality,Me,Place,Patch} from './types'
+import type {Language,Area,Locality,Me,Place,Patch,ProducePickup} from './types'
 
 export function placeLabel(place:Place){return [place.office_name,place.district,place.state,place.pin].join(', ')}
 export function PlacePicker({publicLookup=false,onChange,onSelect}:{publicLookup?:boolean,onChange:(area:Area|null)=>void,onSelect?:(locality:Locality|null)=>void}){
@@ -81,6 +81,10 @@ export function Profile({me,onSession,logout}:{me:Me,logout:()=>void}&SessionPro
   e.preventDefault()
   const form=new FormData(e.currentTarget),val=(k:string)=>String(form.get(k)??'').trim()
   const patch:Patch={display_name:val('display_name'),business_name:val('business_name')||null,communication_style:val('communication_style')||null,commodities:val('commodities')?val('commodities').split(',').map(s=>s.trim()).filter(Boolean):null,...area}
+  if(me.role==='SELLER'){
+   patch.produce_at_registered_locality=(!edit&&form.has('produceLocation'))||null
+   patch.produce_pickup_mode=(val('collection') as ProducePickup)||null
+  }
   void task.run(async()=>{
    const result=await request<Me>('/me/preferences',{expected_version:me.version,patch},{method:'PATCH'})
    onSession(result);setSaved(true);setEdit(false);setArea(null)
@@ -95,6 +99,22 @@ export function Profile({me,onSession,logout}:{me:Me,logout:()=>void}&SessionPro
  <h3>{t('Optional preferences','वैकल्पिक प्राथमिकताएँ','ఐచ్ఛిక ప్రాధాన్యతలు')}</h3>
  <small>{t('Clear a field and save to remove it.','हटाने के लिए खाली छोड़कर सहेजें।','తీసివేయడానికి ఖాళీ చేసి సేవ్ చేయండి.')}</small>
  {(['business_name','commodities','communication_style'] as const).map((k,i)=><label key={k}>{[t('Business name','व्यवसाय','వ్యాపారం'),t('Crops, separated by commas','फ़सलें, कॉमा से अलग','పంటలు, కామాతో వేరు చేయండి'),t('Communication style','बात करने का तरीका','మాట్లాడే విధానం')][i]}<input name={k} maxLength={[90,1275,100][i]} defaultValue={k==='commodities'?me.preferences.commodities?.join(', '):me.preferences[k]??''}/></label>)}
+ {me.role==='SELLER'&&<fieldset className="stack">
+  <legend>{t('New Wishu produce drafts','Wishu में नई उपज का मसौदा','కొత్త Wishu పంట ముసాయిదాలు')}</legend>
+  {edit?<small>{t('Save your new locality first, then confirm where the produce is kept.',
+    'पहले नया क्षेत्र सहेजें, फिर उपज की जगह की पुष्टि करें।','ముందుగా కొత్త ప్రాంతాన్ని సేవ్ చేసి, సరుకు ఉన్న స్థలాన్ని నిర్ధారించండి.')}</small>:
+   <label className="row"><input type="checkbox" name="produceLocation" key={me.locality_id}
+    defaultChecked={me.preferences.produce_at_registered_locality===true}/>
+    {t('Use my registered locality as the produce location','मेरे पंजीकृत क्षेत्र को उपज का स्थान मानें','నా నమోదిత ప్రాంతాన్ని సరుకు స్థలంగా వాడండి')}</label>}
+  <label>{t('Default collection method','माल प्राप्ति की पसंद','సేకరణ పద్ధతి')}
+   <select name="collection" defaultValue={me.preferences.produce_pickup_mode??''}>
+    <option value="">{t('Ask each time','हर बार पूछें','ప్రతిసారీ అడగండి')}</option>
+    <option value="BUYER_PICKUP">{t('Buyer collects','खरीदार उठाएगा','కొనుగోలుదారు తీసుకుంటారు')}</option>
+    <option value="SELLER_DELIVERY">{t('I deliver','मैं पहुँचाऊँगा','నేను చేరవేస్తాను')}</option>
+    <option value="BOTH">{t('Either method','दोनों विकल्प','ఏ పద్ధతి అయినా')}</option>
+   </select>
+  </label>
+ </fieldset>}
  {saved&&<span className="notice success" role="status"><Check/>{t('Saved','सहेजा गया','సేవ్ అయింది')}</span>}<ErrorBox error={task.error}/>
  <button className="primary" disabled={task.busy||(edit&&!area)}>{t('Save preferences','प्राथमिकताएँ सहेजें','సేవ్ చేయండి')}</button></form></article>
 }

@@ -70,7 +70,7 @@ def clarification(locale: Locale,key: str) -> Answer:
 def rupees(value: int) -> str:
     amount,coins=divmod(value,100)
     prefix,tail=str(amount)[:-3],str(amount)[-3:]
-    groups=[]
+    groups: list[str]=[]
     while prefix:
         groups.insert(0,prefix[-2:])
         prefix=prefix[:-2]

@@ -157,6 +157,8 @@
       "माल लेने का दिन",
       "సేకరణ తేదీ"
     ],
+    "locality_origin": ["Produce location source", "उपज के स्थान का स्रोत", "సరుకు స్థలం మూలం"],
+    "pickup_origin": ["Collection preference source", "संग्रह विकल्प का स्रोत", "సేకరణ ఎంపిక మూలం"],
     "pickup_mode": [
       "collection",
       "माल प्राप्ति",
@@ -229,6 +231,7 @@
     "ask_rate_paise_per_kg": "rate_paise_per_kg"
   },
   "values": {
+    "CONFIRMED_PROFILE": ["Confirmed profile preference", "प्रोफ़ाइल में पुष्टि की गई पसंद", "ప్రొఫైల్‌లో నిర్ధారించిన ఎంపిక"],
     "BUYER_PICKUP": [
       "buyer collects",
       "खरीदार ले जाएगा",

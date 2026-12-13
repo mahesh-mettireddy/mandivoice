@@ -44,7 +44,7 @@ def speech_text(row: dict[str, Any], locale: str = "en") -> str:
         if key not in LABELS:
             raise Fault("MANUAL_REVIEW_REQUIRED",422)
         label = LABELS[key][index]
-        if key in ("pickup_mode","locality_scope"):
+        if key in ("pickup_mode","locality_scope","pickup_origin","locality_origin"):
             mode = value["mode"] if isinstance(value,dict) else value
             if mode not in VALUES:
                 raise Fault("MANUAL_REVIEW_REQUIRED",422)
