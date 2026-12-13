@@ -20,9 +20,9 @@ A multilingual market workspace for Indian farmers and buyers, with Wishu, a gua
   <a href="#acceptance-status">Acceptance</a>
 </p>
 
-<p align="center"><img src="docs/img/v1/mv_prices.jpg" alt="Farmer Market screen: Tomato wholesale references for Salem, Tamil Nadu, labelled Historical, 14 days old, with minimum, modal and maximum rupees per kg and Agmarknet source for each market" width="860"></p>
+<p align="center"><img src="docs/img/v1/ui/02-farmer-home-desk.png" alt="MandiVoice voice-first Home: single dominant Wishu microphone stage with My Workspace access and en/hi/te language switch" width="860"></p>
 
-> **Honest status.** This README describes the V1 candidate on `integration/v1-candidate` (incorporating Emergent's `149018c` review docs and live Google activation updates). That build is **not released**. Local PostgreSQL 16.16 (`007`), `5,700` historical Agmarknet observations (`2026-11-29`), live Google Vertex AI Gemini (`gemini-3.5-flash-lite`), Google STT v2 (`chirp_2`), Google TTS v1 (`Standard-A`), and the two-profile live-Google signature demo are verified. Physical human microphone verification (`en`/`hi`/`te`), native-speaker review, live Agmarknet upstream refresh (`A06`), production Cloud Run/Cloud SQL HTTPS deployment (separate GCP workflow), and full release acceptance remain open (see [Acceptance status](#acceptance-status)). Earlier R1 material (SQLite, local Qwen and Whisper models, `docker compose up` on port 8000) no longer describes this code. It remains in git history and `docs/` for reference only.
+> **Honest status.** This README describes the V1 candidate on `integration/v1-candidate` (integrating Emergent's `702eb2c` voice-first UI & `435a06f` QA docs, live Google activation, and F1–F6 QA fixes). That build is **not released**. Local PostgreSQL 16.16 (`007`), `5,700` historical Agmarknet observations (`2026-11-29`), live Google Vertex AI Gemini (`gemini-3.5-flash-lite`), Google STT v2 (`chirp_2`), Google TTS v1 (`Standard-A`), single-pass combined pytest (`206/206`), Playwright C1 (`23/23`), and the two-profile signature demo are verified. Physical human microphone verification (`en`/`hi`/`te`), native-speaker review, live Agmarknet upstream refresh (`A06`), production Cloud Run/Cloud SQL HTTPS deployment (separate GCP workflow), PR #3 GitGuardian historical-fixture clearance, and full release acceptance remain open (see [Acceptance status](#acceptance-status)). Earlier R1 material (SQLite, local Qwen and Whisper models, `docker compose up` on port 8000) no longer describes this code. It remains in git history and `docs/` for reference only.
 
 ## Status at a glance
 
@@ -34,51 +34,46 @@ A multilingual market workspace for Indian farmers and buyers, with Wishu, a gua
 | Wishu (typed text) | Works both with and without an AI provider, through deterministic, role-scoped tools |
 | Live market refresh | **Blocked (A06).** Reading `mandivoice-market-api-key` succeeds, `MARKET_LIVE=0` is enforced for the demo, and live upstream refresh remains unverified (`A06`). The app serves the bundled historical snapshot |
 | Google APIs (Gemini, STT v2, TTS v1) | **Live-verified on project `mandivoice` via ADC:** Vertex Gemini `gemini-3.5-flash-lite` (`asia-south1`, `13/13` EN/HI/TE structured turns), Google STT v2 `chirp_2` (`asia-southeast1`, `en`/`hi`/`te`), Google TTS v1 (`en-IN-Standard-A`, `hi-IN-Standard-A`, `te-IN-Standard-A`) |
-| Voice inside the app (Chrome `MediaRecorder` → Google STT → Gemini → Tool → Google TTS) | **Synthetic-audio end-to-end verified** in Chrome (`143,232` MP3 bytes automatic playback, zero console/5xx errors). **Physical human microphone testing (`en`/`hi`/`te`) remains pending** |
-| Automated tests (`tests/unit` + `tests/integration`) | **204/204 pass** across clean databases (`146` Windows non-POSIX unit/integration + `58` WSL Linux POSIX `test_private_files.py`, `test_voice_review.py`, `test_wishu_history.py`); `23/23` Playwright C1 specs pass; scoped Ruff (`F,E9`) and `mypy --platform linux` pass |
+| Voice inside the app (Chrome `MediaRecorder` → Google STT → Gemini → Tool → Google TTS) | **Synthetic-audio end-to-end verified across `en`, `hi`, and `te`** on the redesigned voice-first Home (`143,232` / `141,120` / `165,120` MP3 bytes automatic playback, zero console/page errors). **Physical human microphone testing (`en`/`hi`/`te`) remains pending** |
+| Automated tests (`tests/unit` + `tests/integration`) | **206/206 pass in one combined run** (`pytest -q tests/unit tests/integration` on disposable WSL Linux PostgreSQL 16, F1+F2+F5+F6 covered); **23/23 Playwright C1 specs pass** on PR #4; scoped Ruff (`F,E9`) and `mypy --platform linux` pass |
 | Browser journey (live Google + independent QA) | Two-party commercial signature demo passed end to end on `http://127.0.0.1:8010` (with live Google + Wishu) and in Emergent's HTTPS QA ([browser QA](docs/reviews/EMERGENT_BROWSER_QA.md)): draft → publish → `500 kg` goal → multi-supplier plan → exclusion preview → partial consent → counteroffer (`250 kg @ ₹24/kg`) → v2 re-consent → bilateral approvals → 1 agreement (`₹6,000`), stock `300 → 50 kg` |
 | Release | **On hold** pending physical microphone check, hosted HTTPS deployment (separate GCP workflow), and release sign-off |
 
 ## What V1 does
 
-MandiVoice is a two-role marketplace workspace, for farmers (sellers) and buyers, in English, Hindi and Telugu.
+MandiVoice is a voice-first, two-role marketplace workspace for farmers (sellers) and buyers in English (`en`), Hindi (`hi`), and Telugu (`te`).
 
-- **Farmers** see wholesale mandi references for their crop and home area, draft and publish produce listings, review offers and counter-offers, find public buyer demand, compare offers and track earnings.
-- **Buyers** plan purchases against a goal ("My Plan"), find produce, post public demand, request private quotes, compare offers including additional expenses, and follow committed orders.
-- **Wishu** is the conversational assistant on every screen. You type, or speak once voice is configured. Wishu answers with structured cards and can only *prepare* actions. Every commitment goes to a human review card, and the person decides.
-- **Agreements** are recorded only when both parties approve the same canonical terms. The commit, the stock allocation and the receipt happen in one PostgreSQL transaction.
+- **Voice-first Home:** Launches directly onto one dominant **Wishu** microphone stage (`Tap to speak` + real Web Audio input-level waveform), optional **Type instead** composer, contextual suggestion chips, rich structured `WishuCard` responses, and automatic audio playback (`Listen` / `Stop playback`).
+- **Farmers (`My Workspace`):** Check historical wholesale mandi references for their crop and locality, prepare and publish produce drafts, inspect incoming offers and counter-offers, browse public buyer demand, and track earnings.
+- **Buyers (`My Workspace`):** Plan multi-supplier purchases against a private budget cap ("My Plan"), inspect deficit recovery plans, browse published lots, post public demand, request private quotes, compare offers including extra expenses, and track committed orders.
+- **Human Review & Authoritative Commit:** Wishu can only *prepare* drafts, plans, and reviews. Every binding commercial action requires an explicit human decision (`ReviewDialog`) showing canonical figures; partial purchase consent is strictly separate from sending an offer; counteroffers void prior approvals and increment terms versions; buyer+seller approvals against matching terms commit one PostgreSQL agreement + stock deduction + identical immutable receipts in a single atomic transaction.
 
 **Drafts are not commitments.** Saving a produce draft, a purchase goal, a partial-purchase consent, or sending an offer or counteroffer persists a record, but none of them binds anyone or moves stock. Only when buyer and seller each approve the *same terms version* is an agreement created. A counteroffer replaces the terms and voids earlier approvals and consent.
 
-Not included: payments, logistics, KYC, notifications. An agreement is a recorded commitment between two registered users.
+**Planned Ecosystem (non-operational):** The `MandiVoice Ecosystem` overview card displays planned future capabilities — Logistics & transport, Tax & compliance, Payments & settlement, Quality assurance, Financial services, Insurance, Storage & warehousing, and Advanced market intelligence — all explicitly marked *"None of these services is active: nothing here moves money, goods, documents or claims."*
+
+### Voice-first UI & Commercial Flows
 
 <table>
 <tr>
-<td><img src="docs/img/v1/mv_landing.jpg" alt="Landing and sign-in screen with English, Hindi and Telugu language selector" width="420"></td>
-<td><img src="docs/img/v1/mv_farmer_home.jpg" alt="Farmer home with Produce, Market, Offers, Opportunities and Earnings navigation and the Wishu panel" width="420"></td>
+<td><img src="docs/img/v1/ui/01-landing-desk.png" alt="MandiVoice landing and sign-in screen in English, Hindi, and Telugu" width="420"></td>
+<td><img src="docs/img/v1/ui/02-farmer-home-desk.png" alt="Voice-first Farmer Home with dominant Wishu microphone button and My Workspace toggle" width="420"></td>
 </tr>
 <tr>
-<td><img src="docs/img/v1/mv_register.jpg" alt="Registration with role choice (Farmer or Buyer), username, password and PIN-code locality lookup" width="420"></td>
-<td><img src="docs/img/v1/mv_home.jpg" alt="Buyer home with My Plan, Offers, Find produce, Public demand, Private quotes, Compare and Orders, and Wishu text input" width="420"></td>
+<td><img src="docs/img/v1/ui/04-listening-mob.png" alt="Mobile active listening screen with genuine live waveform meter and Finish/Discard controls" width="420"></td>
+<td><img src="docs/img/v1/ui/16-home-te-mob.png" alt="Telugu mobile voice-first Home stage" width="420"></td>
+</tr>
+<tr>
+<td><img src="docs/img/v1/ui/09-procurement-allocation-desk.png" alt="Buyer multi-supplier procurement allocation within a private budget cap" width="420"></td>
+<td><img src="docs/img/v1/ui/12-human-authorization-mob.png" alt="Mobile canonical ReviewDialog requiring explicit human approval" width="420"></td>
+</tr>
+<tr>
+<td><img src="docs/img/v1/ui/13-agreement-receipt-farmer-desk.png" alt="Committed bilateral agreement receipt showing exact quantity, rate, and total paise" width="420"></td>
+<td><img src="docs/img/v1/ui/14-workspace-farmer-desk.png" alt="Role Workspace Overview with pending decisions, market snapshot, and non-operational Ecosystem teaser" width="420"></td>
 </tr>
 </table>
 
-<sub>Real screenshots of `fe0f1cb`, captured on 2026-12-13 from an independent run against a disposable PostgreSQL 16 database with the bundled snapshot and no AI or voice provider configured. Probe accounts were registered for the capture. Nothing was edited.</sub>
-
-### Live Google & two-party signature run (`http://127.0.0.1:8010`)
-
-<table>
-<tr>
-<td><img src="docs/img/v1/live/wishu_voice_market.png" alt="Live Google Wishu voice market lookup with Chrome MediaRecorder transcript, Agmarknet Tomato card, and audio playback" width="420"></td>
-<td><img src="docs/img/v1/live/farmer_produce.png" alt="Farmer Produce listings showing 300 kg Tomato published through Wishu" width="420"></td>
-</tr>
-<tr>
-<td><img src="docs/img/v1/live/buyer_plan.png" alt="Buyer My Plan showing 500 kg multi-supplier Tomato allocation at ₹11,400 within a ₹11,500 cap" width="420"></td>
-<td><img src="docs/img/v1/live/negotiation_receipt.png" alt="Committed agreement receipt for 250 kg Tomato at ₹24/kg totaling ₹6,000" width="420"></td>
-</tr>
-</table>
-
-<sub>Real screenshots captured on 2026-12-13 from the live Google-enabled local instance (`http://127.0.0.1:8010`) with Vertex Gemini `gemini-3.5-flash-lite`, Google STT `chirp_2`, Google TTS `Standard-A`, and PostgreSQL 16.16 (`007`). Audio input used a TTS-synthesized Chrome capture file (`query_en.wav`), separate from physical microphone testing.</sub>
+<sub>Screenshots in [`docs/img/v1/ui/`](docs/img/v1/ui/) were captured from PR #4 (`702eb2c`) against an isolated disposable PostgreSQL runtime. Pre-redesign live Google screenshots remain preserved in [`docs/img/v1/live/`](docs/img/v1/live/) alongside independent QA captures in [`docs/img/v1/qa/`](docs/img/v1/qa/).</sub>
 
 ## Architecture
 
@@ -254,7 +249,7 @@ Open `http://127.0.0.1:8010`. `GET /api/v1/health/live` is public. `GET /api/v1/
 Taken from the implementation ledger ([`docs/implementation/STATUS.md`](docs/implementation/STATUS.md)) without re-scoring:
 
 - **Latest clean acceptance run** (clone `5405323`, PG16.16/007): 50 application/manual obligations PASS, 18 NOT_RUN, 1 FAIL. The failure was OPS_01, caused by Docker VFS exhausting the disk, and it later passed in isolation on the same SHA. Toolkit: 66 checks, 35/35 mutants.
-- **Activation & regression runs (2026-12-13):** Live Google APIs (`gemini-3.5-flash-lite`, STT v2 `chirp_2`, TTS v1 `Standard-A`), synthetic Chrome audio round-trip, `13/13` EN/HI/TE structured Gemini turns, and two-profile live signature demo passed on `69dd26c`. Subsequent F1–F6 reconciliation passed single-pass combined `pytest` (`206/206` on disposable WSL Linux PostgreSQL 16), `23/23` Playwright C1 specs, `npm --prefix frontend run build`, and scoped Ruff (`F,E9`) + `mypy --platform linux`.
+- **Activation & regression runs (2026-12-13):** Live Google APIs (`gemini-3.5-flash-lite`, STT v2 `chirp_2`, TTS v1 `Standard-A`), Chrome synthetic-audio round-trips in `en`/`hi`/`te` on the voice-first PR #4 UI (`143,232` / `141,120` / `165,120` MP3 bytes automatic playback, zero console/page errors), `13/13` EN/HI/TE structured Gemini turns, two-profile live signature demo, single-pass combined `pytest` (`206/206` on disposable WSL Linux PostgreSQL 16), `23/23` Playwright C1 specs (on PR #4 `702eb2c`), `npm --prefix frontend run build`, and scoped Ruff (`F,E9`) + `mypy --platform linux` passed.
 - **Still NOT_RUN / pending:** physical human microphone verification in `en`/`hi`/`te`, native-speaker review (`hi`/`te`), live Agmarknet upstream refresh (`A06`), production HTTPS Cloud Run + Cloud SQL deployment (separate GCP workflow), and independent final release sign-off.
 - **Defect register:** 20 clusters (A01–A20). See [`docs/implementation/DEFECT_REGISTER.md`](docs/implementation/DEFECT_REGISTER.md) and [`docs/implementation/STATUS.md`](docs/implementation/STATUS.md).
 - **Independent check** (Emergent, 2026-12-13): see [`docs/reviews/EMERGENT_COMPATIBILITY.md`](docs/reviews/EMERGENT_COMPATIBILITY.md) and [`docs/reviews/EMERGENT_BROWSER_QA.md`](docs/reviews/EMERGENT_BROWSER_QA.md); judge walkthrough: [`docs/reviews/JUDGE_DEMO.md`](docs/reviews/JUDGE_DEMO.md). These do not re-score the acceptance obligations above.
