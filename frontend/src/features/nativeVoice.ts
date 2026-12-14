@@ -33,7 +33,8 @@ export function startNative<T extends {proposal_id?:string;outcome:string}>(
   else state('listening')
  }
  function play(raw:ArrayBuffer){
-  if(!raw.byteLength||raw.byteLength%2||next-ctx.currentTime>12||sources.size>=256)return stop(true)
+  if(!raw.byteLength||raw.byteLength%2||next-ctx.currentTime>30||sources.size>=1024)return stop(true)
+  if(ctx.state==='suspended')void ctx.resume()
   const pcm=new Int16Array(raw)
   const audio=ctx.createBuffer(1,pcm.length,24000)
   const samples=audio.getChannelData(0)
@@ -50,7 +51,7 @@ export function startNative<T extends {proposal_id?:string;outcome:string}>(
  async function capture(){
   await ctx.audioWorklet.addModule('/pcm-worklet.js')
   if(closed)return
-  stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}})
+  stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}})
   if(closed){release();return}
   stream.getAudioTracks()[0].onended=()=>stop(true)
   node=new AudioWorkletNode(ctx,'causecall-pcm-processor',{numberOfOutputs:0})
@@ -84,9 +85,9 @@ export function startNative<T extends {proposal_id?:string;outcome:string}>(
   }else if(msg.type==='complete'){complete=true;drained()}
  }
  socket.onerror=()=>stop(true)
- socket.onclose=()=>{
+ socket.onclose=(ev)=>{
   if(review&&sources.size){complete=true;return}
-  stop(!review)
+  stop(ev.code===1000?false:!review)
  }
  void ctx.resume().catch(()=>stop(true))
  return ()=>stop()

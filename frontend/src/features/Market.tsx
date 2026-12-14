@@ -156,7 +156,7 @@ function indianDay(input:string){
 
 function ProduceForm({me,editing,review,done}:{me:Me;editing:Data;review:ReviewProps['review'];done:()=>void}){
  const t=useT(),task=useAction(),create=useCreate()
- const replace=!!editing.remaining_qty_kg
+ const replace=editing.remaining_qty_kg!=null
  const f=editing.fields??editing
  const [crop,setCrop]=useState<string>(f.commodity_id??''), [variety,setVariety]=useState<string>(f.variety_id??'')
  const [place,setPlace]=useState<string>(f.locality_id??me.locality_id)
@@ -165,10 +165,10 @@ function ProduceForm({me,editing,review,done}:{me:Me;editing:Data;review:ReviewP
  function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault()
   const data=new FormData(e.currentTarget)
-  const body={commodity_id:crop,variety_id:variety||null,locality_id:place,qty_kg:Number(qty),ask_rate_paise_per_kg:paise(rate,'rate'),
-    pickup_mode:data.get('pickup_mode'),declared_grade:String(data.get('grade')||'').trim()||null,ready_on:data.get('ready'),
-    available_until:endOfDay(data.get('until')),divisible:data.get('divisible')==='on'}
   void task.run(async()=>{
+   const body={commodity_id:crop,variety_id:variety||null,locality_id:place,qty_kg:Number(qty),ask_rate_paise_per_kg:paise(rate,'rate'),
+     pickup_mode:data.get('pickup_mode'),declared_grade:String(data.get('grade')||'').trim()||null,ready_on:data.get('ready'),
+     available_until:endOfDay(data.get('until')),divisible:data.get('divisible')==='on'}
    if(replace)review(await request<Review>('/listings/'+editing.id+'/replace-review',{replacement:body,expected_revision:editing.version}))
    else if(editing.id)await request('/seller/drafts/'+editing.id,{...body,expected_revision:editing.version},{method:'PATCH'})
    else await create('/seller/drafts',body)

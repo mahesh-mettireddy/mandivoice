@@ -62,7 +62,7 @@ test('compact Wishu activates a real buyer goal and returns the computed plan',a
  await send(page,panel,'Buy Tomato 59 kg budget ₹0 needed by '+day(3)+' buyer pickup any grade any location multiple sellers','DRAFT')
  await expect(panel.getByRole('article',{name:'Purchase goal'})).toContainText('59 kg')
  await send(page,panel,'activate goal any supplier','DRAFT')
- await expect(panel.getByRole('article',{name:'Purchase goal'})).toContainText('ACTIVE')
+ await expect(panel.getByRole('article',{name:'Purchase goal'})).toContainText(/active/i)
  const plan=await send(page,panel,'plan','RECOMMENDATION')
  expect(plan.cards[0].data.shortage_kg).toBe(59)
  await expect(panel.getByRole('article',{name:'Purchase plan'})).toContainText('59 kg')

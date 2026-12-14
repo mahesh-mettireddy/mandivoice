@@ -2,14 +2,14 @@
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from typing import Any
 from uuid import UUID
 
 from adapters import wishu_store as store
 from commerce import agreements, comparisons, demand, procurement, quotes, supply
-from intelligence.contracts import REGISTRY, Answer, Clarify, InfoCard, Locale, ModelInterpretation, ReviewCard, Task, TaskCard, TurnRequest
-from intelligence.dialogue import seller_prompt, ask_field, clarification, crops, extract, rupees, terms_text, tr, words
+from intelligence.contracts import REGISTRY, Answer, Clarify, InfoCard, Locale, ModelInterpretation, ReviewCard, Selection, Task, TaskCard, TurnRequest
+from intelligence.dialogue import NEW_TASK_PATTERN, seller_prompt, ask_field, clarification, crops, extract, rupees, terms_text, tr, words
 from intelligence.numbers import mentions, normalize
 from market import reference
 from operations import read_models
@@ -92,11 +92,15 @@ def checked_terms(s: str, today: date, model: ModelInterpretation | None) -> Row
     if ex.day:
         terms["pickup"] = ex.day
     if model:
-        if {patch.field for patch in model.patches} != set(terms):
+        if {patch.field for patch in model.patches if patch.field != "commodity"} != set(terms):
             raise Clarify("ambiguous")
         for patch in model.patches:
+            if patch.field == "commodity":
+                continue
             if patch.field == "pickup":
-                if patch.proposed_value != patch.source_quote or extract(patch.source_quote,today).day != ex.day:
+                q_norm = normalize(patch.source_quote).casefold()
+                v_norm = normalize(str(patch.proposed_value)).casefold()
+                if ex.day is None or v_norm not in {q_norm, ex.day.isoformat()} or extract(patch.source_quote, today).day != ex.day:
                     raise Clarify("dates")
             elif patch.proposed_value != terms[patch.field]:
                 raise Clarify("number")
@@ -154,34 +158,90 @@ def _seller_defaults(profile: Row) -> Row:
     }
 
 
-def fields_for(s:str,seller:bool,profile:Row,today:Any)->Row:
-    expiry = None
-    if seller:
-        through = re.search(
-            r"(?:available\s+(?:through|until|till)|valid\s+(?:through|until|till)|through|until|till|उपलब्ध\s+तक|तक\s+उपलब्ध|అందుబాటు\s+వరకు|వరకు\s+అందుబాటు)\s+(\d{4}-\d{2}-\d{2})(?!\d)",
-            s,
+def _parse_iso_day(value: Any) -> date | None:
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str) and value.strip():
+        try:
+            return date.fromisoformat(value.strip()[:10])
+        except ValueError:
+            return None
+    return None
+
+
+def _asked_until(question: str | None) -> bool:
+    if not question:
+        return False
+    q = normalize(question).casefold()
+    return any(
+        needle in q
+        for needle in (
+            "through what date",
+            "until what date",
+            "किस तारीख तक",
+            "ఏ తేదీ వరకు",
         )
-        if through:
-            try:
-                expiry = datetime.combine(date.fromisoformat(through[1]), time.max, reference.INDIA)
-            except ValueError as exc:
-                raise Clarify("dates") from exc
-            s = s[:through.start()] + " " + s[through.end():]
-    ex=extract(s,today)
-    fields=ex.values.copy()
-    if expiry:
-        fields["available_until"]=expiry
-    if ex.day:
-        fields["ready_on" if seller else "needed_by"]=ex.day
-    if words(s,"buyer pickup|buyer collects|buyer will collect|buyer will pick up|i will collect|self pickup|खुद उठाऊंगा|खरीदार ले जाएगा|నేను తీసుకుంటాను|కొనుగోలుదారు తీసుకుంటారు"):
+    )
+
+
+def fields_for(
+    s: str,
+    seller: bool,
+    profile: Row,
+    today: Any,
+    *,
+    existing: Row | None = None,
+    last_question: str | None = None,
+) -> Row:
+    ex = extract(s, today)
+    fields = ex.values.copy()
+    if seller:
+        existing_ready = _parse_iso_day(existing.get("ready_on")) if existing else None
+        existing_until = _parse_iso_day(existing.get("available_until")) if existing else None
+        if ex.ready_on:
+            fields["ready_on"] = ex.ready_on
+        if ex.available_until:
+            fields["available_until"] = datetime.combine(ex.available_until, time.max, reference.INDIA)
+        if ex.duration_days:
+            if "available_until" in fields:
+                raise Clarify("dates")
+            base_ready = fields.get("ready_on") or existing_ready or today
+            fields["available_until"] = datetime.combine(
+                base_ready + timedelta(days=ex.duration_days), time.max, reference.INDIA
+            )
+        if ex.day and not ex.available_until and not ex.ready_on:
+            ready_known = bool(fields.get("ready_on") or existing_ready)
+            until_known = bool(fields.get("available_until") or existing_until)
+            if _asked_until(last_question) or (ready_known and not until_known):
+                fields["available_until"] = datetime.combine(ex.day, time.max, reference.INDIA)
+            else:
+                fields["ready_on"] = ex.day
+    elif ex.day:
+        fields["needed_by"] = ex.day
+    if words(
+        s,
+        "buyer pickup|(?:buyers? )?(?:can |will )?(?:collects?|pick ?up)|buyer collects|collects? from|pick ?up from|self pickup|"
+        "खुद उठाऊंगा|(?:खरीदार(?: [^।,.]{0,30})?)?(?:ले जाएगा|ले सकते हैं|उठाएगा|उठा सकते हैं)|"
+        "నేను తీసుకుంటాను|(?:కొనుగోలుదారు(?:లు)?(?: [^.,]{0,35})?)?(?:తీసుకుంటారు|తీసుకోవచ్చు|తీసుకెళ్తారు)",
+    ):
         fields["pickup_mode"]="BUYER_PICKUP"
-    if words(s,"seller delivery|seller delivers|i will deliver|we will deliver|विक्रेता पहुँचाएगा|मैं पहुँचाऊँगा|రైతు అందిస్తారు|నేను అందిస్తాను"):
+    if words(
+        s,
+        "seller delivery|seller delivers|i (?:will |can )?deliver|we (?:will |can )?deliver|"
+        "विक्रेता पहुँचाएगा|मैं पहुँचाऊँगा|मैं डिलीवर|రైతు అందిస్తారు|నేను అందిస్తాను|నేను డెలివరీ",
+    ):
         if "pickup_mode" in fields:
             raise Clarify("ambiguous")
         fields["pickup_mode"]="SELLER_DELIVERY"
     if "pickup_mode" not in fields and words(s,"either pickup|either method|both pickup|pickup or delivery|दोनों|ఏదైనా"):
         fields["pickup_mode"]="BOTH"
-    if words(s,"my locality|my registered location|my registered locality|my location|use my locality|use my location|मेरे इलाके|मेरे स्थान|నా ప్రాంతం"):
+    if words(
+        s,
+        "my locality|my registered location|my registered locality|my location|use my locality|use my location|"
+        "registered locality|मेरे इलाके|मेरे स्थान|मेरा स्थान|मेरे क्षेत्र|నా ప్రాంతం|నా స్థానం",
+    ):
         if seller:
             fields["locality_id"]=profile["locality_id"]
         else:
@@ -191,9 +251,14 @@ def fields_for(s:str,seller:bool,profile:Row,today:Any)->Row:
             raise Clarify("number")
         if "rate_paise_per_kg" in fields:
             fields["ask_rate_paise_per_kg"]=fields.pop("rate_paise_per_kg")
-        if words(s,"divisible|can split|allow split|allow partial|partial purchase|part of it|अलग बेच|आंशिक|విడిగా"):
+        if words(
+            s,
+            "divisible|can split|allow split|allow partial|partial purchases?|part of it|"
+            "parts? (?:are |is )?(?:fine|ok|okay|allowed)|"
+            "अलग बेच|आंशिक|कुछ हिस्सा|टुकड़ों में|बाँट सकते|విడిగా|పాక్షిక|కొంత భాగం",
+        ):
             fields["divisible"]=True
-        if words(s,"whole lot|entire lot|not divisible|no split|पूरा लॉट|మొత్తం లాట్"):
+        if words(s,"whole lot|entire lot|not divisible|no split|full lot only|no partial|पूरा लॉट|केवल पूरा|మొత్తం లాట్|పూర్తి లాట్"):
             if fields.get("divisible"): raise Clarify("ambiguous")
             fields["divisible"]=False
     else:
@@ -221,8 +286,18 @@ def fields_for(s:str,seller:bool,profile:Row,today:Any)->Row:
     return fields
 
 
-def verified_fields(model: ModelInterpretation, fields: Row, seller: bool, aliases: list[tuple[str,UUID]],
-                    profile: Row, today: date) -> Row:
+def verified_fields(
+    model: ModelInterpretation,
+    fields: Row,
+    seller: bool,
+    aliases: list[tuple[str, UUID]],
+    profile: Row,
+    today: date,
+    *,
+    existing: Row | None = None,
+    last_question: str | None = None,
+    inherited_cid: UUID | None = None,
+) -> Row:
     """Translate only proposed fields corroborated by the independent unit and phrase checks."""
     resolved: Row = {}
     column: str
@@ -244,19 +319,21 @@ def verified_fields(model: ModelInterpretation, fields: Row, seller: bool, alias
                 resolved["budget_mode"] = "CAPPED"
             continue
         if key == "available_until" and seller:
-            expiry_day = extract(quote, today).day
+            q_fields = fields_for(quote, seller, profile, today, existing=existing, last_question=last_question)
+            q_until = _parse_iso_day(q_fields.get("available_until")) or extract(quote, today).day
+            f_until = _parse_iso_day(fields.get("available_until"))
             if (
-                expiry_day is None
-                or "available_until" not in fields
-                or fields["available_until"].date() != expiry_day
+                q_until is None
+                or f_until is None
+                or q_until != f_until
                 or not isinstance(value, str)
                 or not value.strip()
-                or normalize(value).casefold() not in {quote, expiry_day.isoformat()}
+                or normalize(value).casefold() not in {quote, q_until.isoformat()}
             ):
                 raise Clarify("ambiguous")
             resolved["available_until"] = fields["available_until"]
             continue
-        match = fields_for(quote, seller, profile, today)
+        match = fields_for(quote, seller, profile, today, existing=existing, last_question=last_question)
         columns = {
             "grade": "grade_policy", "locality": "locality_id" if seller else "locality_scope",
         }
@@ -273,13 +350,26 @@ def verified_fields(model: ModelInterpretation, fields: Row, seller: bool, alias
                 or normalize(value).casefold() not in {quote, match[column].isoformat()}
             ):
                 raise Clarify("ambiguous")
-        elif not isinstance(value,str) or not value.strip() or normalize(value).casefold() != quote:
+        elif not isinstance(value, str) or not value.strip():
             raise Clarify("ambiguous")
+        else:
+            norm_v = normalize(value).casefold()
+            if norm_v != quote:
+                v_match = fields_for(norm_v, seller, profile, today, existing=existing, last_question=last_question)
+                if norm_v not in quote or v_match.get(column) != match[column]:
+                    raise Clarify("ambiguous")
         resolved[column] = match[column]
+        loc_col = "locality_id" if seller else "locality_scope"
+        if column == "pickup_mode" and loc_col in match and fields.get(loc_col) == match[loc_col]:
+            resolved.setdefault(loc_col, match[loc_col])
+        elif column == loc_col and "pickup_mode" in match and fields.get("pickup_mode") == match["pickup_mode"]:
+            resolved.setdefault("pickup_mode", match["pickup_mode"])
         if column == "supplier_mode":
             resolved["supplier_ids"] = []
         if column == "budget_mode" and match[column] == "UNLIMITED":
             resolved["budget_paise"] = None
+    if inherited_cid and "commodity_id" not in resolved and fields.get("commodity_id") == inherited_cid:
+        resolved["commodity_id"] = inherited_cid
     if resolved != fields or not resolved:
         raise Clarify("ambiguous")
     return resolved
@@ -295,7 +385,7 @@ def private_quote(u: Uow,p: Principal,text: str,task: Task|None,locale: Locale,p
     if mentions(label) or words(original,"offer|publish|approve|confirm|send|प्रकाशित|ఆఫర్"):
         raise Clarify("ambiguous")
     s=parts[1].casefold()
-    create=not task or words(s,"new|नया|కొత్త")
+    create=not task or task.kind!="QUOTE_BATCH" or words(s,"new|नया|కొత్త")
     if model and (model.intent=="CREATE_DRAFT")!=create:
         raise Clarify("target")
     today=u.now().astimezone(reference.INDIA).date()
@@ -399,31 +489,79 @@ def check_dispatch(s: str, p: Principal, task: Task | None, req: TurnRequest, mo
     }
     if seller:
         reads["discover_demand"] = "opportunities|demand|मांग|డిమాండ్"
-    if any(tool != name and words(s, pattern) for name, pattern in reads.items()):
+    if any(
+        tool != name and words(s, pattern)
+        and not (tool == "goal_patch" and name == "search_supply" and words(s, "exclude|omit|remove|skip|छोड़ें|हटाएँ|తీసివేండి"))
+        for name, pattern in reads.items()
+    ):
         raise Clarify("ambiguous")
     if words(s, "plan|योजना|ప్రణాళిక") and tool not in {"plan","quote_plan","goal_progress","preview_recovery"}:
         raise Clarify("ambiguous")
-    if market_question(s) and tool != "market_reference":
-        raise Clarify("ambiguous")
+    if market_question(s) and tool not in {"market_reference", "compare_offer", "compare_expenses"}:
+        if not (tool == "offer_read" and req.ui_context and req.ui_context.kind == "OFFER"):
+            raise Clarify("ambiguous")
     if tool in {*reads, "market_reference", "plan", "quote_plan"} and words(
         s, "sell|buy|purchase|submit|confirm|new draft|बेचना|खरीदना|అమ్మాలి|కొనాలి"
     ):
         raise Clarify("ambiguous")
 
 
+_RATE_AMOUNT_RE = r"(?:₹\s*\d+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?\s+(?:rupees?|रुपये|रुपए|रूपए|रूपये|రూపాయలు|రూపాయల))"
+
+
 def draft_rate_reply(text: str, task: Task | None) -> str:
     if task and task.kind == "PRODUCE_DRAFT" and re.fullmatch(
-        r"\s*(?:₹\s*\d+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?\s+rupees?)\.?\s*", text, re.I
+        rf"\s*{_RATE_AMOUNT_RE}\.?\s*", text, re.I
     ):
         return text.rstrip().removesuffix(".") + " per kg"
     # A narrowly scoped correction to a produce draft, never an offer or a budget.
     # Append the draft unit after the source span so number offsets stay intact.
     if task and task.kind == "PRODUCE_DRAFT" and re.fullmatch(
-        r"\s*(?:actually[, ]+)?(?:make (?:that|it)|change (?:that|it) to)\s+(?:₹\s*\d+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?\s+rupees?)\.?\s*",
+        rf"\s*(?:actually[, ]+)?(?:make (?:that|it)|change (?:that|it) to)\s+{_RATE_AMOUNT_RE}\.?\s*",
         text, re.I,
     ):
         return text.rstrip().removesuffix(".") + " per kg"
     return text
+
+
+def _exclude_supplier(u: Uow, p: Principal, task: Task, ctx: Selection | None, s: str, locale: Locale) -> Answer:
+    goal = procurement.get_goal(u, p, task.id)
+    target_seller: UUID | None = None
+    if ctx and ctx.kind == "LISTING":
+        row = u.one(
+            "SELECT l.seller_id FROM listings l JOIN users s ON s.id=l.seller_id WHERE l.id=:id AND l.status='PUBLISHED' AND s.enabled",
+            id=ctx.id,
+        )
+        if row:
+            target_seller = UUID(str(row["seller_id"]))
+    else:
+        cid = UUID(str(goal["commodity_id"])) if goal.get("commodity_id") else None
+        page = supply.listings(u, p, own=False, commodity_id=cid, limit=50)
+        by_seller = {UUID(str(item["seller_id"])): str(item.get("seller_name") or "").strip() for item in page["items"]}
+        matches = [sid for sid, name in by_seller.items() if name and words(s, re.escape(normalize(name).casefold()))]
+        if len(matches) == 1:
+            target_seller = matches[0]
+    if target_seller is None:
+        raise Clarify("supplier")
+    current_ids = [UUID(str(x)) for x in goal.get("supplier_ids", [])]
+    if goal.get("supplier_mode") == "ONLY":
+        remaining = [sid for sid in current_ids if sid != target_seller]
+        if not remaining:
+            raise Clarify("supplier")
+        updated = procurement.patch(
+            u, p, task.id, procurement.GoalPatch(expected_revision=task.revision, supplier_mode="ONLY", supplier_ids=remaining)
+        )
+    else:
+        new_ids = sorted({*current_ids, target_seller})
+        updated = procurement.patch(
+            u, p, task.id, procurement.GoalPatch(expected_revision=task.revision, supplier_mode="EXCLUDE", supplier_ids=new_ids)
+        )
+    return Answer(
+        outcome="DRAFT",
+        text=tr(locale, "draft") + "\n" + terms_text(locale, updated),
+        task_ref=Task(kind="GOAL", id=updated["id"], revision=updated["revision"]),
+        cards=[TaskCard(kind="GOAL", data=updated)],
+    )
 
 
 def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
@@ -589,8 +727,8 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
     cid=ids[0] if len(ids)==1 else None
     if market_question(s) or model_tool=="market_reference":
         raise Clarify("commodity" if len(ids) > 1 else "commodity_missing")
-    if not seller and task and task.kind == "GOAL" and words(s, "exclude|omit|remove|skip|छोड़ें|हटाएँ|తీసివేయండి") and words(s, "supplier|seller|farmer|विक्रेता|किसान|సరఫరాదారు|రైతు"):
-        raise Clarify("supplier")
+    if not seller and task and task.kind == "GOAL" and words(s, "exclude|omit|remove|skip|छोड़ें|हटाएँ|తీసివేయండి"):
+        return _exclude_supplier(u, p, task, ctx, s, locale)
     if seller and (words(s,"opportunities|demand|मांग|డిమాండ్") or model_tool=="discover_demand"):
         page=demand.browse(u,p,limit=10,opportunities=True,commodity_id=cid)
         return Answer(outcome="INFORMATION",text=f'{tr(locale,"activity")} · {len(page["items"])}',cards=[InfoCard(kind="DEMAND",data=page)])
@@ -616,7 +754,7 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
         return review(locale,agreements.linked(u,p,task.id,agreements.GoalOffer(**args),selected_version=ctx.version))
     if words(s,"approve|confirm|reject|submit|offer|publish|sell now|खरीद पक्का|मंजूर|ఆమోదం"):
         raise Clarify("target")
-    if (seller and words(re.sub(r"\bpartial\s+purchases?\b","",s,flags=re.I),"buy|purchase|खरीदना|కొనాలి")) or (not seller and words(s,"sell|बेचना|అమ్మాలి")):
+    if (seller and words(re.sub(r"\b(?:partial\s+purchases?|buy\s+parts?(?:\s+of\s+(?:it|this\s+stock))?)\b","",s,flags=re.I),"buy|purchase|खरीदना|కొనాలి")) or (not seller and words(s,"sell|बेचना|అమ్మాలి")):
         raise Clarify("help")
     if ctx or (model and model_tool not in {"seller_draft_patch","goal_patch","preview_recovery"}):
         raise Clarify("target")
@@ -632,7 +770,7 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
         if words(s, "how much|how many|would it|would i|what would|what is|find|search|near me|"
                     "look for|show me|who wants|कितना|कितने|खोजो|ढूँढो|ఎంత|ఎన్ని|వెతుకు"):
             raise Clarify("help")
-    create=words(s,"new|new draft|नया|కొత్త")
+    create=words(s, NEW_TASK_PATTERN)
     if model and (model.intent=="CREATE_DRAFT") != (not task or create):
         raise Clarify("target")
     if len(ids)>1:
@@ -649,26 +787,47 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
         records=[supply.draft(u,p,entry,defaults=_seller_defaults(profile)) for entry in batch]
         return Answer(outcome="DRAFT",text=tr(locale,"draft")+"\n"+"\n".join(terms_text(locale,r) for r in records),
                       cards=[TaskCard(kind="PRODUCE_DRAFT",data=r) for r in records])
+    existing_draft = (
+        supply.get_draft(u, p, task.id)["fields"]
+        if seller and task and task.kind == "PRODUCE_DRAFT" and not create
+        else None
+    )
+    topic = store.recent_topic_context(u, p) if not create else None
+    last_question = topic.get("last_question") if topic else None
     corrected = draft_rate_reply(s, task)
     if corrected != s:
         if not seller or not task:
             raise Clarify("repeat_rate")
-        current = supply.get_draft(u,p,task.id)["fields"]
+        current = existing_draft or supply.get_draft(u,p,task.id)["fields"]
         if words(s, "make that|make it|change that|change it"):
             if not current.get("ask_rate_paise_per_kg"):
                 raise Clarify("repeat_rate")
         elif missing(current, True, locale) != ask_field(locale, "price"):
             raise Clarify("repeat_rate")
-    fields=fields_for(corrected,seller,profile,today)
+    fields=fields_for(corrected,seller,profile,today,existing=existing_draft,last_question=last_question)
+    inherited_cid = None
+    if not cid and (not task or create) and not create and topic and topic.get("commodity_id"):
+        cid = UUID(str(topic["commodity_id"]))
+        inherited_cid = cid
     if cid: fields["commodity_id"]=cid
     if model:
-        fields=verified_fields(model,fields,seller,aliases,profile,today)
+        fields=verified_fields(
+            model,
+            fields,
+            seller,
+            aliases,
+            profile,
+            today,
+            existing=existing_draft,
+            last_question=last_question,
+            inherited_cid=inherited_cid,
+        )
     if not fields: return clarification(locale,"help")
     if not create and task and cid:
         # A named product may refer to a different task; never overwrite implicitly.
         if not words(s,"change crop|replace crop"):
             if seller:
-                old=supply.get_draft(u,p,task.id)["fields"].get("commodity_id")
+                old=(existing_draft or supply.get_draft(u,p,task.id)["fields"]).get("commodity_id")
             elif task.kind=="GOAL":
                 old=procurement.get_goal(u,p,task.id)["commodity_id"]
             else: raise Clarify("target")
@@ -682,6 +841,7 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
             raise Clarify("target")
         if procurement.get_goal(u,p,task.id)["status"]!="DRAFT":
             raise Clarify("target")
+    updated_keys = set(fields.keys())
     if seller:
         if task and not create:
             if task.kind!="PRODUCE_DRAFT": raise Clarify("target")
@@ -705,5 +865,5 @@ def execute(u: Uow,p: Principal,req:TurnRequest,task:Task|None,locale:Locale,
     details=missing(r["fields"] if seller else r,seller,locale)
     message=f'{tr(locale,"draft" if seller else "goal")} {terms_text(locale,r)}. {details}'
     if seller:
-        message = seller_prompt(locale, r, details)
+        message = seller_prompt(locale, r, details, updated_fields=updated_keys)
     return Answer(outcome="DRAFT",text=message,task_ref=saved,cards=[TaskCard(kind=saved.kind,data=r)])

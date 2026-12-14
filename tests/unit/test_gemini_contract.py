@@ -260,3 +260,127 @@ def test_verified_fields_accepts_iso_date_for_prefixed_ready_and_needed_quotes()
     resolved = verified_fields(interp, fields, True, [], {}, today)
     assert resolved["ready_on"].isoformat() == d1
     assert resolved["available_until"].date().isoformat() == d4
+
+
+def test_natural_dates_durations_and_incremental_seller_prompt() -> None:
+    from datetime import date, timedelta
+    from intelligence.dialogue import extract, seller_prompt
+
+    today = date(2026, 12, 13)
+    ex_dur = extract("Available for five days.", today)
+    assert ex_dur.duration_days == 5 and ex_dur.values == {}
+
+    ex_dec = extract("Until December 20.", today)
+    assert ex_dec.available_until == date(2026, 12, 20) and ex_dec.values == {}
+
+    record = {
+        "commodity": "Tomato",
+        "fields": {
+            "commodity_id": "1",
+            "qty_kg": 500,
+            "ask_rate_paise_per_kg": 2500,
+            "ready_on": (today + timedelta(days=1)).isoformat(),
+        },
+    }
+    msg = seller_prompt("en", record, "Through what date is this available?", updated_fields={"ask_rate_paise_per_kg", "ready_on"})
+    assert "Noted 25 rupees per kilo." in msg
+    assert "500 kilos" not in msg
+    assert msg.endswith("Through what date is this available?")
+
+
+def test_verified_fields_accepts_coupled_pickup_and_locality_quote() -> None:
+    from datetime import date
+    from uuid import uuid4
+    from intelligence.contracts import FieldPatch, ModelInterpretation, Target
+    from intelligence.tools import fields_for, verified_fields
+
+    today = date(2026, 12, 13)
+    lid = uuid4()
+    tid = uuid4()
+    profile = {"locality_id": lid, "preferences": {}}
+    utt = "खरीदार मेरे स्थान से ले सकते हैं।"
+    fields = fields_for(utt, True, profile, today)
+    assert fields == {"pickup_mode": "BUYER_PICKUP", "locality_id": lid}
+    interp = ModelInterpretation(
+        intent="PATCH_DRAFT",
+        target=Target(kind="PRODUCE_DRAFT", id=tid),
+        patches=[
+            FieldPatch(
+                field="pickup_mode",
+                op="SET",
+                source_quote=utt,
+                target=Target(kind="PRODUCE_DRAFT", id=tid),
+                proposed_value=utt,
+            )
+        ],
+        requested_tool="seller_draft_patch",
+        ambiguity=None,
+    )
+    resolved = verified_fields(interp, fields, True, [], profile, today)
+    assert resolved == {"pickup_mode": "BUYER_PICKUP", "locality_id": lid}
+
+    utt_split = "can collect from my location."
+    fields_split = fields_for(utt_split, True, profile, today)
+    interp_split = ModelInterpretation(
+        intent="PATCH_DRAFT",
+        target=Target(kind="PRODUCE_DRAFT", id=tid),
+        patches=[
+            FieldPatch(field="pickup_mode", op="SET", source_quote="can collect", target=Target(kind="PRODUCE_DRAFT", id=tid), proposed_value="can collect"),
+            FieldPatch(field="locality", op="SET", source_quote="my location", target=Target(kind="PRODUCE_DRAFT", id=tid), proposed_value="my location"),
+        ],
+        requested_tool="seller_draft_patch",
+        ambiguity=None,
+    )
+    assert verified_fields(interp_split, fields_split, True, [], profile, today) == {
+        "pickup_mode": "BUYER_PICKUP",
+        "locality_id": lid,
+    }
+
+
+def test_hindi_telugu_postpositional_dates_rates_and_dispatch_fixes() -> None:
+    from datetime import date
+    from uuid import uuid4
+    from intelligence.contracts import FieldPatch, ModelInterpretation, Selection, Target, Task, TurnRequest
+    from intelligence.dialogue import parse_dates
+    from intelligence.tools import check_dispatch, checked_terms, draft_rate_reply, fields_for
+    from shared.core import Principal
+
+    today = date(2026, 12, 13)
+    _, _, hi_r, hi_u, _ = parse_dates("20 दिसंबर से तैयार और 25 दिसंबर तक उपलब्ध", today)
+    assert hi_r == date(2026, 12, 20) and hi_u == date(2026, 12, 25)
+
+    _, _, te_r, te_u, _ = parse_dates("డిసెంబర్ 20 నుండి సిద్ధం మరియు డిసెంబర్ 25 వరకు అందుబాటులో", today)
+    assert te_r == date(2026, 12, 20) and te_u == date(2026, 12, 25)
+
+    task = Task(kind="PRODUCE_DRAFT", id=uuid4(), revision=1)
+    assert draft_rate_reply("25 रुपये", task) == "25 रुपये per kg"
+    assert draft_rate_reply("25 రూపాయలు", task) == "25 రూపాయలు per kg"
+
+    prof = {"locality_id": uuid4(), "preferences": {}}
+    assert fields_for("कुछ हिस्सा ठीक है", True, prof, today).get("divisible") is True
+
+    tid = uuid4()
+    offer_model = ModelInterpretation(
+        intent="PREPARE_REVIEW",
+        target=Target(kind="LISTING", id=tid),
+        patches=[
+            FieldPatch(field="commodity", op="SET", source_quote="tomatoes", target=Target(kind="LISTING", id=tid), proposed_value="tomatoes"),
+            FieldPatch(field="qty_kg", op="SET", source_quote="100 kg", target=Target(kind="LISTING", id=tid), proposed_value=100),
+            FieldPatch(field="rate_paise_per_kg", op="SET", source_quote="25 rupees per kg", target=Target(kind="LISTING", id=tid), proposed_value=2500),
+            FieldPatch(field="pickup", op="SET", source_quote="December 20", target=Target(kind="LISTING", id=tid), proposed_value="2026-12-20"),
+        ],
+        requested_tool="prepare_offer",
+        ambiguity=None,
+    )
+    terms = checked_terms("Offer 100 kg tomatoes at 25 rupees per kg pickup December 20", today, offer_model)
+    assert terms == {"qty_kg": 100, "rate_paise_per_kg": 2500, "pickup": date(2026, 12, 20)}
+
+    buyer = Principal(user_id=uuid4(), role="BUYER", session_id=uuid4())
+    oid = uuid4()
+    read_offer_req = TurnRequest(client_turn_id=uuid4(), modality="TEXT", text="What is the price?", ui_context=Selection(kind="OFFER", id=oid))
+    read_offer_model = ModelInterpretation(intent="INFORMATION", target=Target(kind="OFFER", id=oid), patches=[], requested_tool="offer_read", ambiguity=None)
+    check_dispatch("what is the price?", buyer, None, read_offer_req, read_offer_model)
+
+    cmp_req = TurnRequest(client_turn_id=uuid4(), modality="TEXT", text="Compare 200 kg at market price")
+    cmp_model = ModelInterpretation(intent="INFORMATION", target=Target(kind="NONE"), patches=[], requested_tool="compare_expenses", ambiguity=None)
+    check_dispatch("compare 200 kg at market price", buyer, None, cmp_req, cmp_model)

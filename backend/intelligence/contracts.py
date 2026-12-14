@@ -190,8 +190,17 @@ class TaskContext(Contract):
     commodity: str | None = None
     qty_kg: StrictInt | None = None
     rate_paise_per_kg: StrictInt | None = None
+    budget_mode: str | None = None
     budget_paise: StrictInt | None = None
     locality: str | None = None
+    locality_scope: str | None = None
+    ready_on: str | None = None
+    available_until: str | None = None
+    needed_by: str | None = None
+    pickup_mode: str | None = None
+    grade_policy: str | None = None
+    divisible: StrictBool | None = None
+    allow_multiple: StrictBool | None = None
     missing_fields: list[str] = Field(default_factory=list, max_length=12)
 
 
@@ -204,14 +213,14 @@ class DiscussionTopic(Contract):
     locality: str | None = None
     modal_paise_per_kg: StrictInt | None = None
     observed_on: str | None = None
-    last_question: str | None = Field(default=None, max_length=200)
+    last_question: str | None = Field(default=None, max_length=400)
 
 
 class TurnExchange(Contract):
     locale: Locale | None = None
     outcome: str
-    user_said: str | None = Field(default=None, max_length=240)
-    assistant_said: str | None = Field(default=None, max_length=240)
+    user_said: str | None = Field(default=None, max_length=400)
+    assistant_said: str | None = Field(default=None, max_length=400)
     commodity: str | None = None
 
 
@@ -226,7 +235,7 @@ class ModelRequest(Contract):
     communication_style: str | None = Field(default=None, max_length=100)
     task_context: TaskContext | None = None
     recent_topic: DiscussionTopic | None = None
-    recent_exchanges: list[TurnExchange] = Field(default_factory=list, max_length=8)
+    recent_exchanges: list[TurnExchange] = Field(default_factory=list, max_length=12)
 
 
 class TranscriptResult(Contract):

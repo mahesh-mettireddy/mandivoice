@@ -310,7 +310,14 @@ def validate_interpretation(request:ModelRequest,model:ModelInterpretation,nums:
         if model.intent == "CREATE_DRAFT":
             if model.target.kind != "NONE":
                 raise Clarify("target")
-        elif model.intent != "PATCH_DRAFT" or model.target.kind != target:
+        elif model.intent != "PATCH_DRAFT" or (
+            model.target.kind != target
+            and not (
+                tool == "goal_patch"
+                and model.target.kind == "LISTING"
+                and re.search(r"(?:exclude|omit|remove|skip|छोड़ें|हटाएँ|తీసివేండి)", request.transcript, re.I)
+            )
+        ):
             raise Clarify("target")
     elif tool == "preview_recovery":
         if model.intent != "PREVIEW" or model.target.kind != "GOAL":
@@ -324,10 +331,21 @@ def validate_interpretation(request:ModelRequest,model:ModelInterpretation,nums:
     elif model.intent != "INFORMATION":
         raise Clarify("ambiguous")
     seen=set()
+    ctx_crop = (
+        (request.task_context.commodity if request.task_context else None)
+        or (request.recent_topic.commodity if request.recent_topic else None)
+    )
     for patch in model.patches:
         if patch.op!="SET" or patch.target!=model.target or patch.field in seen:
             raise Clarify("ambiguous")
         seen.add(patch.field)
+        if patch.field == "commodity" and ctx_crop and isinstance(patch.proposed_value, str):
+            norm_val = normalize(patch.proposed_value).casefold()
+            if norm_val not in normalize(request.transcript).casefold():
+                # Allow inherited commodity only if it matches authoritative server context; tools.py re-verifies.
+                if normalize(ctx_crop).casefold() not in norm_val and norm_val not in normalize(ctx_crop).casefold():
+                    raise Clarify("commodity")
+                continue
         start,end=bounds(request.transcript,patch.source_quote)
         if patch.field in {"rate_paise_per_kg","budget_paise","qty_kg"}:
             matches=[n for n in nums if n.start>=start and n.end<=end]

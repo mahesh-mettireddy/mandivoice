@@ -102,21 +102,26 @@ def commodity_names(u: Uow, commodity: UUID | None, variety: UUID | None) -> Row
     return names
 
 
-def _suppliers(u: Uow, ids: list[UUID]) -> list[Row]:
+def _suppliers(u: Uow, ids: list[UUID], *, strict: bool = True) -> list[Row]:
     if not ids:
         return []
+    extra = (
+        " AND s.enabled AND EXISTS (SELECT 1 FROM listings l WHERE l.seller_id=p.user_id)"
+        if strict
+        else ""
+    )
     rows = u.all(
-        """SELECT p.user_id AS id,p.display_name FROM profiles p JOIN users s ON p.user_id=s.id
-                  WHERE p.user_id=ANY(:ids) AND s.role='SELLER' AND s.enabled
-                  AND EXISTS (SELECT 1 FROM listings l WHERE l.seller_id=p.user_id)
+        f"""SELECT p.user_id AS id,p.display_name FROM profiles p JOIN users s ON p.user_id=s.id
+                  WHERE p.user_id=ANY(:ids) AND s.role='SELLER'{extra}
                   ORDER BY p.user_id""",
         ids=ids,
     )
-    require(len(rows) == len(ids), "INVALID_SUPPLIER")
+    if strict:
+        require(len(rows) == len(ids), "INVALID_SUPPLIER")
     return rows
 
 
-def _validate(u: Uow, f: GoalInput) -> None:
+def _validate(u: Uow, f: GoalInput, *, check_suppliers: bool = True) -> None:
     validate_budget(f.budget_mode, f.budget_paise)
     require((f.supplier_mode == "ANY") == (not f.supplier_ids), "INVALID_SUPPLIER_SCOPE")
     require(
@@ -138,7 +143,8 @@ def _validate(u: Uow, f: GoalInput) -> None:
             raise Fault("DATE_PASSED")
     commodity_names(u, f.commodity_id, f.variety_id)
     locality_names(u, f.locality_scope)
-    _suppliers(u, f.supplier_ids)
+    if check_suppliers:
+        _suppliers(u, f.supplier_ids)
 
 
 def _params(f: GoalInput) -> Row:
@@ -231,7 +237,7 @@ def _project(u: Uow, goal: Row) -> Row:
     return {
         **goal,
         **commodity_names(u, goal["commodity_id"], goal["variety_id"]),
-        "suppliers": _suppliers(u, supplier_ids),
+        "suppliers": _suppliers(u, supplier_ids, strict=False),
         "supplier_ids": supplier_ids,
         "localities": locality_names(u, Scope.model_validate(goal["locality_scope"])),
         "progress": stats,
@@ -268,6 +274,20 @@ def clone(u: Uow, p: Principal, gid: UUID, expected_revision: int) -> Row:
     old = _goal(u, p, gid, lock=True)
     require(old["revision"] == expected_revision, "STALE", 409)
     fields = _input(u, old)
+    if fields["supplier_ids"] and fields["supplier_mode"] == "EXCLUDE":
+        active_ids = [
+            row["user_id"]
+            for row in u.all(
+                """SELECT p.user_id FROM profiles p JOIN users s ON p.user_id=s.id
+                   WHERE p.user_id=ANY(:ids) AND s.role='SELLER' AND s.enabled
+                     AND EXISTS (SELECT 1 FROM listings l WHERE l.seller_id=p.user_id)
+                   ORDER BY p.user_id""",
+                ids=fields["supplier_ids"],
+            )
+        ]
+        fields["supplier_ids"] = active_ids
+        if not active_ids:
+            fields["supplier_mode"] = "ANY"
     fields.update(status="DRAFT", budget_mode="UNKNOWN", budget_paise=None, needed_by=None)
     return create(u, p, GoalInput.model_validate(fields), cloned_from=gid)
 
@@ -285,7 +305,7 @@ def _revise(u: Uow, old: Row, change: GoalPatch) -> GoalInput:
     if f.status == "CLOSED":
         require(set(delta) == {"status"}, "CLOSE_SEPARATELY")
         return f
-    _validate(u, f)
+    _validate(u, f, check_suppliers=bool({"supplier_mode", "supplier_ids"} & delta.keys()))
     stats = progress(u, old)
     if stats["committed_qty_kg"]:
         require(

@@ -37,7 +37,7 @@ from intelligence.contracts import (
     TurnRequest,
     TranscriptResult,
 )
-from intelligence.dialogue import clarification, crops, spoken_summary, tr, words
+from intelligence.dialogue import NEW_TASK_PATTERN, clarification, crops, parse_dates, spoken_summary, tr, words
 from commerce import procurement, quotes, supply
 from intelligence.gateway import Gateway
 from intelligence.history import history_days, safe_visible
@@ -275,8 +275,15 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
             claim = replace(claim, request=r)
             if monotonic() >= deadline:
                 raise ProviderError("TIMEOUT")
-        new_task = words(normalize(r.text or ""), "new|new draft|नया|కొత్త")
-        relevant_task = None if new_task or r.ui_context else claim.task
+        normalized_input = normalize(r.text or "")
+        new_task = words(normalized_input, NEW_TASK_PATTERN)
+        quote_switch = (
+            claim.task is not None
+            and claim.task.kind != "QUOTE_BATCH"
+            and words(normalized_input, "private quote|निजी भाव|వ్యక్తిగత ధర")
+            and not words(normalized_input, r"\badd\b|जोड़ें|చేర్చు")
+        )
+        relevant_task = None if new_task or quote_switch or r.ui_context else claim.task
         if gateway.models:
             selected = r.ui_context or relevant_task
             target = Target(kind=selected.kind, id=selected.id) if selected else Target(kind="NONE")
@@ -286,13 +293,21 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
                 allowed_tools=sorted(REGISTRY[p.role]),
                 transcript=r.text or "",
                 target=target,
-                **await run_in_threadpool(_bounded_context, p, relevant_task, not new_task and not r.ui_context),
+                **await run_in_threadpool(_bounded_context, p, relevant_task, not new_task and not quote_switch and not r.ui_context),
             )
             until = min(deadline, monotonic() + gateway.model_seconds)
             interpretation = await gateway.call(
                 gateway.models, lambda model: model.interpret(model_req, until), until
             )
-            validate_interpretation(model_req, interpretation, grounded_mentions(draft_rate_reply(r.text or "", relevant_task), interpretation))
+            from market.reference import INDIA
+            from datetime import datetime
+            reply_text = draft_rate_reply(r.text or "", relevant_task)
+            cleaned_text = (
+                parse_dates(reply_text, datetime.now(INDIA).date())[0]
+                if interpretation.intent in {"CREATE_DRAFT", "PATCH_DRAFT", "PREPARE_REVIEW", "PREVIEW"}
+                else reply_text
+            )
+            validate_interpretation(model_req, interpretation, grounded_mentions(cleaned_text, interpretation))
     except Clarify as exc:
         answer = clarification(claim.locale, str(exc))
     except ProviderError as exc:

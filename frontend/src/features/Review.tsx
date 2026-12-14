@@ -2,7 +2,7 @@ import words from '../../../backend/authorization/review_text.json'
 import {useT} from '../i18n'
 import {useRef,useState} from 'react'
 import {Failure,key,request,useAction,useQuery} from '../api'
-import {date,Dialog,ErrorBox,kg,Loading,money,sentence} from '../components/ui'
+import {date,Dialog,ErrorBox,kg,Loading,money,sentence,statusText} from '../components/ui'
 import {RecordedReview} from './RecordedReview'
 import {Badge} from '../components/commerce'
 
@@ -14,9 +14,32 @@ function localized(t:Translate,labels:Record<string,string[]>,key:string){
  const label=labels[key]
  return label?t(label[0],label[1],label[2]):human(key)
 }
+const EXTRA_FIELDS:Record<string,[string,string,string]>={
+ action:['Action','कार्रवाई','చర్య'],
+ status:['Status','स्थिति','స్థితి'],
+ locale:['Language','भाषा','భాష'],
+ consent_at:['Consent time','सहमति का समय','సమ్మతి సమయం'],
+ captured_at:['Captured at','रिकॉर्ड समय','రికార్డు చేసిన సమయం'],
+ length:['Recording size (bytes)','रिकॉर्डिंग आकार (बाइट्स)','రికార్డింగ్ పరిమాణం (బైట్లు)'],
+ mime:['Audio format','ऑडियो प्रारूप','ఆడియో ఫార్మాట్'],
+ sha256:['SHA-256 digest','SHA-256 हैश','SHA-256 హాష్'],
+ decision:['Decision','निर्णय','నిర్ణయం'],
+ finished_at:['Finished at','पूरा होने का समय','పూర్తయిన సమయం'],
+ normalized:['Normalized speech','मानकीकृत वाक्य','ప్రామాణిక వాక్యం'],
+ transcript_origin:['Transcript source','लिप्यंतरण स्रोत','ట్రాన్స్క్రిప్ట్ మూలం'],
+ provider:['Speech provider','आवाज़ सेवा','వాయిస్ సేవ'],
+ model:['Model','मॉडल','మోడల్'],
+ confidence:['Confidence','विश्वास स्तर','నమ్మకం స్థాయి'],
+ provider_transcript:['Provider transcript','सेवा से प्राप्त वाक्य','సేవ గుర్తించిన వాక్యం'],
+ recognized_text:['Recognized text','पहचाना गया पाठ','గుర్తించిన వచనం'],
+ outcome:['Outcome','परिणाम','ఫలితం'],
+ verified:['Verified','सत्यापित','ధృవీకరించబడింది'],
+}
 function label(t:Translate,key:string){
  const name=(words.aliases as Record<string,string>)[key]??key
- return localized(t,words.fields,name)
+ if(Object.hasOwn(words.fields,name))return localized(t,words.fields,name)
+ const extra=EXTRA_FIELDS[name]
+ return extra?t(extra[0],extra[1],extra[2]):human(key)
 }
 export function isShown(key:string){return shown(key)}
 export function fieldLabel(t:Translate,key:string){return label(t,key)}
@@ -31,6 +54,15 @@ function rendered(t:Translate,key:string,value:unknown):string {
  if(Array.isArray(value))return value.map(item=>rendered(t,key,item)).join(' · ')
  if(typeof value==='object')return Object.entries(value).filter(([k])=>shown(k)).map(([k,v])=>label(t,k)+' · '+rendered(t,k,v)).join(' · ')
  if(typeof value==='string'&&/^\d{4}-\d\d-\d\d/.test(value))return date(value)
+ if(typeof value==='string'&&key==='action'&&Object.hasOwn(words.actions,value))return actionLabel(t,value)
+ if(typeof value==='string'&&key==='status')return statusText(t,value)
+ if(typeof value==='string'&&key==='decision'&&(value==='APPROVE'||value==='REJECT'))return value==='APPROVE'?t('Approve','मंज़ूर','ఆమోదించండి'):t('Reject','अस्वीकार','తిరస్కరించండి')
+ if(typeof value==='string'&&key==='transcript_origin'&&value==='RECOGNIZED')return t('Recognized','पहचाना गया','గుర్తించబడింది')
+ if(typeof value==='string'&&key==='locale'){
+  if(value==='en')return 'English'
+  if(value==='hi')return 'हिन्दी'
+  if(value==='te')return 'తెలుగు'
+ }
  if(typeof value==='string'&&['pickup_mode','mode','pickup_origin','locality_origin'].includes(key)&&Object.hasOwn(words.values,value))return localized(t,words.values,value)
  return String(value)
 }

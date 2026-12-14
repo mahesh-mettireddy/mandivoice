@@ -2,7 +2,7 @@ import {useState} from 'react'
 import {ArrowRight,RefreshCw,Mic,Handshake,CircleCheck,Send,Repeat2,Megaphone,UserCheck,Clock3,Compass} from 'lucide-react'
 import {request,useAction,useQuery,type Page} from '../api'
 import {useT} from '../i18n'
-import {Dialog,ErrorBox,Loading,date,kg,money} from '../components/ui'
+import {Dialog,ErrorBox,Loading,date,kg,money,statusText} from '../components/ui'
 import {Allocation,Badge,Figures,TermLine,termFigures} from '../components/commerce'
 import {Fields,type Data} from './Review'
 import {Market,ProduceSummary} from './Market'
@@ -20,7 +20,20 @@ function eventInfo(t:Translate,type:string){
   COMMITTED:[t('Agreement committed','समझौता दर्ज हुआ','ఒప్పందం నమోదైంది'),CircleCheck],
   CONSENT_GRANTED:[t('Independent consent recorded','स्वतंत्र सहमति दर्ज','స్వతంత్ర సమ్మతి నమోదైంది'),UserCheck],
   PUBLISH_LISTING:[t('Produce published','उपज प्रकाशित','పంట ప్రచురించబడింది'),Megaphone],
+  CLOSE_LISTING:[t('Listing closed','बिक्री बंद की गई','ప్రకటన మూసివేయబడింది'),Handshake],
+  REPLACE_LISTING:[t('Listing replaced','बिक्री बदली गई','ప్రకటన మార్చబడింది'),Repeat2],
+  RENEW_LISTING:[t('Listing renewed','बिक्री की अवधि बढ़ाई गई','ప్రకటన గడువు పొడిగించబడింది'),Clock3],
   COUNTERED:[t('Counteroffer made','जवाबी प्रस्ताव दिया','ప్రతిపాదన మార్పు చేశారు'),Repeat2],
+  REJECTED:[t('Offer rejected','प्रस्ताव अस्वीकार किया गया','ఆఫర్ తిరస్కరించబడింది'),Handshake],
+  WITHDRAWN:[t('Offer withdrawn','प्रस्ताव वापस लिया गया','ఆఫర్ ఉపసంహరించబడింది'),Handshake],
+  OFFER_CANCELLED:[t('Offer cancelled','प्रस्ताव रद्द हुआ','ఆఫర్ రద్దు చేయబడింది'),Handshake],
+  DEMAND_PUBLISHED:[t('Public request published','सार्वजनिक माँग प्रकाशित','బహిరంగ అభ్యర్థన ప్రచురించబడింది'),Megaphone],
+  DEMAND_CLOSED:[t('Public request closed','सार्वजनिक माँग बंद','బహిరంగ అభ్యర్థన మూసివేయబడింది'),Handshake],
+  VOICE_EVIDENCE_READ:[t('Decision recording opened','निर्णय रिकॉर्डिंग खोली गई','నిర్ణయ రికార్డింగ్ తెరవబడింది'),Handshake],
+  VOICE_HOLD:[t('Decision recording held','निर्णय रिकॉर्डिंग रोकी गई','నిర్ణయ రికార్డింగ్ నిలిపివేయబడింది'),Clock3],
+  VOICE_RELEASE:[t('Decision recording released','निर्णय रिकॉर्डिंग मुक्त की गई','నిర్ణయ రికార్డింగ్ విడుదలైంది'),Handshake],
+  VOICE_INTERRUPTED:[t('Voice confirmation interrupted','आवाज़ की पुष्टि बाधित हुई','వాయిస్ నిర్ధారణ అంతరాయం'),Clock3],
+  VOICE_PURGED:[t('Decision recording expired','निर्णय रिकॉर्डिंग समाप्त हुई','నిర్ణయ రికార్డింగ్ గడువు ముగిసింది'),Clock3],
  }
  return map[type]??[type.replaceAll('_',' ').toLowerCase(),Handshake] as const
 }
@@ -102,7 +115,7 @@ export function Overview({me,epoch,go,review,talk}:{me:Me;epoch:number;go:Naviga
      <div className="spread"><h2>{t('Your goals','आपके लक्ष्य','మీ లక్ష్యాలు')}</h2><button onClick={()=>go('goals')}>{t('My Plan','मेरी योजना','నా ప్రణాళిక')}<ArrowRight size={16} aria-hidden="true"/></button></div>
      {goals.data?.items.length===0&&<p>{t('No goals yet. Tell Wishu what you want to buy.','अभी कोई लक्ष्य नहीं। Wishu को बताएँ क्या खरीदना है।','ఇంకా లక్ష్యాలు లేవు. ఏమి కొనాలో Wishu కి చెప్పండి.')}</p>}
      {goals.data?.items.slice(0,4).map(g=><div key={g.id} className="goal-row" data-testid="overview-goal">
-      <div className="spread"><strong>{g.commodity} · {kg(g.qty_kg)}</strong><Badge>{g.status}</Badge></div>
+      <div className="spread"><strong>{g.commodity} · {kg(g.qty_kg)}</strong><Badge>{statusText(t,g.status)}</Badge></div>
       <Allocation of={g.qty_kg} label={g.commodity} parts={[
        {value:g.progress.committed_qty_kg??0,tone:'seg-0',label:t('Agreed','सहमत','ఒప్పందం')},
        {value:g.progress.pending_qty_kg??0,tone:'seg-pending',label:t('Pending','लंबित','పెండింగ్')},

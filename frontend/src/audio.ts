@@ -28,6 +28,7 @@ export function useRecorder(maxSeconds: number, onDone: (blob: Blob) => void) {
   const startMeter = useCallback((st: MediaStream) => {
     try {
       const ctx = new AudioContext();
+      void ctx.resume().catch(() => undefined);
       const an = ctx.createAnalyser();
       an.fftSize = 512;
       ctx.createMediaStreamSource(st).connect(an);

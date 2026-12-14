@@ -21,6 +21,34 @@ type Plan={goal:Goal;qty_kg:number;total_paise:number;shortage_kg:number;extra_b
 export type OpenReview=(r:Review,after?:(outcome:Data)=>void)=>void
 type Props={me:Me;review:OpenReview;epoch:number}
 const base='/buyer/goals'
+const SUPPLIER_MODES:Record<string,[string,string,string]>={
+ ANY:['Any seller','कोई भी विक्रेता','ఎవరైనా సరఫరాదారు'],
+ ONLY:['Only selected sellers','केवल चुने विक्रेता','ఎంచుకున్న సరఫరాదారులే'],
+ EXCLUDE:['Exclude selected sellers','चुने विक्रेता छोड़कर','ఎంచుకున్న సరఫరాదారులను మినహాయించి'],
+}
+const ELIGIBILITY_LABELS:Record<string,[string,string,string]>={
+ COMPATIBLE:['Compatible','उपयुक्त','అనుకూలం'],
+ EXCLUDED:['Excluded','बाहर रखा','మినహాయించబడింది'],
+ UNKNOWN:['Unknown','अज्ञात','తెలియదు'],
+}
+const REASON_LABELS:Record<string,[string,string,string]>={
+ DECLARED_ATTRIBUTES_ONLY:['Matches declared details','घोषित विवरण से मेल खाता है','ప్రకటించిన వివరాలతో సరిపోతుంది'],
+ INACTIVE_GOAL:['Goal not active','लक्ष्य सक्रिय नहीं','లక్ష్యం క్రియాశీలకంగా లేదు'],
+ UNAVAILABLE:['Listing unavailable','उपज उपलब्ध नहीं','ప్రకటన అందుబాటులో లేదు'],
+ COMMODITY:['Different crop','अलग फ़सल','వేరే పంట'],
+ FIXED_PACK:['Whole lot only','केवल पूरा लॉट','మొత్తం లాట్ మాత్రమే'],
+ SINGLE_LOT:['Single-lot limit','एक लॉट की सीमा','ఒక లాట్ పరిమితి'],
+ SUPPLIER_SCOPE:['Excluded by supplier choice','विक्रेता चयन से बाहर','సరఫరాదారు ఎంపిక ప్రకారం మినహాయింపు'],
+ LOCALITY:['Location mismatch','स्थान मेल नहीं खाता','ప్రాంతం సరిపోలలేదు'],
+ READINESS:['Date window mismatch','तारीख मेल नहीं खाती','తేదీ సరిపోలలేదు'],
+ PICKUP:['Collection method mismatch','संग्रह तरीका मेल नहीं खाता','సేకరణ పద్ధతి సరిపోలలేదు'],
+ VARIETY:['Variety mismatch','किस्म मेल नहीं खाती','రకం సరిపోలలేదు'],
+ GRADE:['Grade mismatch','ग्रेड मेल नहीं खाता','గ్రేడ్ సరిపోలలేదు'],
+}
+function lookupLabel(t:ReturnType<typeof useT>,map:Record<string,[string,string,string]>,code:string){
+ const row=map[code]
+ return row?t(row[0],row[1],row[2]):code.replaceAll('_',' ').toLowerCase()
+}
 function GoalForm({initial,me,save,busy}:{initial?:Goal,me:Me,save:(body:Input)=>void,busy:boolean}){
  const t=useT(),[crop,setCrop]=useState(initial?.commodity_id??'')
  const [budget,setBudget]=useState<Input['budget_mode']>(initial?.budget_mode??'UNKNOWN')
@@ -152,17 +180,17 @@ export function Goals({me,epoch,review}:Props){
  <button onClick={clear}>{t('All goals','सभी लक्ष्य','అన్ని లక్ష్యాలు')}</button></div>
  {plan&&<><h3>{t('Current plan','वर्तमान योजना','ప్రస్తుత ప్రణాళిక')}</h3><Summary plan={plan}/></>}
  {preview&&<><div className="spread"><h3>{t('Proposed plan','प्रस्तावित योजना','ప్రతిపాదిత ప్రణాళిక')}</h3><Badge tone="attention" testid="recovery-advisory-badge">{t('Advisory preview · not an agreement','सलाह पूर्वावलोकन · समझौता नहीं','సలహా ముందుచూపు · ఒప్పందం కాదు')}</Badge></div><Summary plan={preview.plan}/>
- <p>{kg(preview.body.qty_kg)} · {preview.body.budget_mode==='CAPPED'?money(preview.body.budget_paise):statusText(t,preview.body.budget_mode)} · {preview.body.supplier_mode}</p>
+ <p>{kg(preview.body.qty_kg)} · {preview.body.budget_mode==='CAPPED'?money(preview.body.budget_paise):statusText(t,preview.body.budget_mode)} · {lookupLabel(t,SUPPLIER_MODES,preview.body.supplier_mode)}</p>
  <button className="primary" disabled={task.busy} onClick={()=>void task.run(async()=>{const goal=await request<Goal>(path,{...preview.body,expected_revision:active.revision},{method:'PATCH'});goals.refresh();await load(goal)})}>{t('Apply changes','बदलाव लागू करें','మార్పులు వర్తింపజేయండి')}</button><button onClick={()=>setPreview(undefined)}>{t('Keep current plan','वर्तमान योजना रखें','ప్రస్తుత ప్రణాళిక ఉంచండి')}</button></>}
  </article>}
  {allowed&&<article className="card"><h3>{t('Consent recorded. Offer not sent.','सहमति दर्ज हुई। प्रस्ताव नहीं भेजा।','సమ్మతి నమోదైంది. ఆఫర్ పంపలేదు.')}</h3>
  <button className="primary" disabled={task.busy} onClick={()=>void task.run(async()=>{const r=await request<Review>(path+'/offer-review',allowed);review(r,result=>{allow(undefined);if(result.offer_id)setPlan(undefined)})})}>{t('Review offer','प्रस्ताव जाँचें','ఆఫర్ పరిశీలించండి')}</button></article>}
  {active&&!editing&&plan&&!preview&&!allowed&&<>
  {plan.selected.map((l,i)=><article className="card supplier-card" key={l.listing_id} data-testid="plan-supplier"><div className="spread"><h3><i className={'swatch '+['seg-0','seg-1','seg-2','seg-3'][i%4]} aria-hidden="true"/> {l.seller_name} · {l.office_name}</h3><strong className="num">{money(l.total_paise)}</strong></div><p className="num">{kg(l.qty_kg)} × {money(l.rate_paise_per_kg)}/kg</p><small>{date(l.ready_on)} — {date(l.available_until)} · {l.variety} {l.declared_grade}</small>
- <button disabled={task.busy} onClick={()=>choose(l)}>{t('Prepare offer','प्रस्ताव तैयार करें','ఆఫర్ సిద్ధం చేయండి')}</button></article>)}
+ <button disabled={task.busy} onClick={()=>{task.clear();choose(l)}}>{t('Prepare offer','प्रस्ताव तैयार करें','ఆఫర్ సిద్ధం చేయండి')}</button></article>)}
  <details className="card"><summary>{t('Supply considered','उपलब्ध माल','సరఫరా పరిశీలన')} ({plan.considered.length})</summary>
- {plan.considered.map(l=><p key={l.listing_id}>{l.seller_name} · {kg(l.stock_kg)} · {money(l.rate_paise_per_kg)}/kg · {l.eligibility} · {l.reason.replaceAll('_',' ')}</p>)}</details></>}
- {lot&&<Dialog title={lot.seller_name} close={()=>choose(undefined)}><ErrorBox error={task.error}/><TermsForm label={t('Review purchase','खरीद जाँचें','కొనుగోలు పరిశీలించండి')} initial={{...lot,pickup:lot.earliest_pickup}} submit={submitOffer} busy={task.busy}/></Dialog>}
+ {plan.considered.map(l=><p key={l.listing_id}>{l.seller_name} · {kg(l.stock_kg)} · {money(l.rate_paise_per_kg)}/kg · {lookupLabel(t,ELIGIBILITY_LABELS,l.eligibility)} · {lookupLabel(t,REASON_LABELS,l.reason)}</p>)}</details></>}
+ {lot&&<Dialog title={lot.seller_name} close={()=>{task.clear();choose(undefined)}}><ErrorBox error={task.error}/><TermsForm label={t('Review purchase','खरीद जाँचें','కొనుగోలు పరిశీలించండి')} initial={{...lot,pickup:lot.earliest_pickup}} submit={submitOffer} busy={task.busy}/></Dialog>}
  {!active&&!editing&&<>
  {goals.loading&&<Loading/>}
  {goals.data?.items.length===0&&<p className="card">{t('No goals yet. Create one to compare available lots.','लॉट देखने के लिए लक्ष्य बनाएँ।','లాట్లు పోల్చడానికి లక్ష్యం సృష్టించండి.')}</p>}

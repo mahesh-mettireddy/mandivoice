@@ -151,7 +151,10 @@ async def boundary(req: Request, call_next: Callable[[Request], Awaitable[Respon
     if req.method not in ("GET", "HEAD", "OPTIONS"):
         if origin not in allowed:
             return error(req, "INVALID_ORIGIN", 403)
-        size = req.headers.get("content-length", "0" if req.method == "DELETE" else "")
+        size = req.headers.get(
+            "content-length",
+            "0" if (req.method in {"DELETE", "POST"} and "transfer-encoding" not in req.headers) else "",
+        )
         if req.url.path.endswith("/wishu/turn"):
             maximum = 5500000
         elif req.url.path.endswith("/voice/recording"):

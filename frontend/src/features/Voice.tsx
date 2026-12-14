@@ -72,7 +72,7 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
   })
  }
  const t=useT(),cap=useQuery<VoiceCapabilities>('/capabilities'),task=useAction()
- const [input,setInput]=useState(''),[reply,setReply]=useState<Turn>(),[playing,setPlaying]=useState(false)
+ const [input,setInput]=useState(''),[reply,setReply]=useState<Turn>(),[playing,setPlaying]=useState(false),[speechBusy,setSpeechBusy]=useState(false)
  const [soundBlocked,setSoundBlocked]=useState(false),[warning,setWarning]=useState('')
  const [promptKind,setPromptKind]=useState<SuggestionKind|null>(null)
  const [sQty,setSQty]=useState(''),[sRate,setSRate]=useState(''),[sDate,setSDate]=useState('')
@@ -141,10 +141,10 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
   node.src=silentUrl
   audioUnlocked.current=true
   void node.play().then(()=>{
-   if(!player.current&&node.src===silentUrl){node.pause();node.muted=false}
+   if(!player.current&&node.src===silentUrl){node.pause();node.muted=false;node.removeAttribute('src')}
    URL.revokeObjectURL(silentUrl)
   }).catch(()=>{
-   if(node.src===silentUrl){audioUnlocked.current=false;node.muted=false}
+   if(node.src===silentUrl){audioUnlocked.current=false;node.muted=false;node.removeAttribute('src')}
    URL.revokeObjectURL(silentUrl)
   })
  }
@@ -157,13 +157,15 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
    current.node.onended=null
    current.node.onerror=null
    current.node.pause()
+   current.node.removeAttribute('src')
    URL.revokeObjectURL(current.url)
   }
   if(pendingSpeech.current){
+   if(audioNode.current?.src===pendingSpeech.current.url)audioNode.current.removeAttribute('src')
    URL.revokeObjectURL(pendingSpeech.current.url)
    pendingSpeech.current=null
   }
-  if(active.current){setPlaying(false);setSoundBlocked(false)}
+  if(active.current){setPlaying(false);setSoundBlocked(false);setSpeechBusy(false)}
  }
 
  async function send(id:string,body:unknown,voiceTurn=false){
@@ -188,10 +190,10 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
     if((voiceTurn||!!value.transcript)&&value.speech_status==='AVAILABLE'&&cap.data?.speech_locales?.includes(me.language)&&!document.hidden){
      const token=loop.current
      void listen(value,false).catch((error)=>{
-      if(token&&loop.current!==token)return
+      if(!active.current||(token&&loop.current!==token))return
       endLoop()
-      if(error instanceof DOMException&&error.name==='NotAllowedError')return
-      if(active.current)setWarning(t('Audio unavailable. Read the reply or tap Listen again.','आवाज़ उपलब्ध नहीं है। जवाब पढ़ें या फिर सुनें।','ఆడియో అందుబాటులో లేదు. సమాధానం చదవండి లేదా మళ్లీ వినండి.'))
+      if(error instanceof DOMException&&(error.name==='NotAllowedError'||error.name==='AbortError'))return
+      setWarning(t('Audio unavailable. Read the reply or tap Listen again.','आवाज़ उपलब्ध नहीं है। जवाब पढ़ें या फिर सुनें।','ఆడియో అందుబాటులో లేదు. సమాధానం చదవండి లేదా మళ్లీ వినండి.'))
      })
     }else endLoop()
    }
@@ -278,54 +280,69 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
   if(userGesture&&!cached)unlockPlayer()
   stopSpeech()
   const generation=playbackGeneration.current
+  if(active.current)setSpeechBusy(true)
   let url=cached?.url
-  if(!url){
-   const audio=await request<Blob>('/wishu/turns/'+answer.client_turn_id+'/speech',{}, {blob:true})
-   if(!active.current||generation!==playbackGeneration.current||recordingRef.current)return
-   url=URL.createObjectURL(audio)
-  }
-  const node=audioNode.current??new Audio()
-  audioNode.current=node
-  node.muted=false
-  node.src=url
-  player.current={node,url}
-  const token=loop.current
-  const finished=()=>{
-   if(player.current?.node!==node||generation!==playbackGeneration.current)return
-   stopSpeech()
-   endLoop()
-  }
-  node.onended=()=>{
-   if(player.current?.node!==node||generation!==playbackGeneration.current)return
-   stopSpeech()
-   if(!token||loop.current!==token)return
-   const prompt=answer.outcome==='CLARIFICATION'?answer.text:undefined
-   const repeated=!!prompt&&prompt===token.lastPrompt
-   token.lastPrompt=prompt
-   token.retry=prompt&&answer.transcript?answer.client_turn_id:undefined
-   if(++token.turns>=maxTurns||repeated||answer.error_code==='RETRY_LIMIT'||document.hidden||answer.proposal_id||answer.cards.some(c=>c.kind==='REVIEW')
-      ||!['INFORMATION','DRAFT','CLARIFICATION','RECOMMENDATION'].includes(answer.outcome)){
-    endLoop()
-    return
-   }
-   setResumeAt(answer.generation)
-  }
-  node.onerror=finished
   try{
-   await node.play()
-   audioUnlocked.current=true
-   if(active.current&&player.current?.node===node){setSoundBlocked(false);setPlaying(true)}
-  }catch(error){
-   if(error instanceof DOMException&&error.name==='NotAllowedError'&&active.current&&generation===playbackGeneration.current){
-    node.onended=null;node.onerror=null
-    player.current=null
-    pendingSpeech.current={id:answer.client_turn_id,url}
-    setPlaying(false)
-    setSoundBlocked(true)
-   }else{
-    finished()
+   if(!url){
+    const audio=await request<Blob>('/wishu/turns/'+answer.client_turn_id+'/speech',{}, {blob:true})
+    if(!active.current||generation!==playbackGeneration.current||recordingRef.current)return
+    url=URL.createObjectURL(audio)
    }
-   throw error
+   const node=audioNode.current??new Audio()
+   audioNode.current=node
+   node.muted=false
+   node.src=url
+   player.current={node,url}
+   const token=loop.current
+   const finished=()=>{
+    if(player.current?.node!==node||generation!==playbackGeneration.current)return
+    stopSpeech()
+    endLoop()
+   }
+   node.onended=()=>{
+    if(player.current?.node!==node||generation!==playbackGeneration.current)return
+    stopSpeech()
+    if(!token||loop.current!==token)return
+    const prompt=answer.outcome==='CLARIFICATION'?answer.text:undefined
+    const repeated=!!prompt&&prompt===token.lastPrompt
+    token.lastPrompt=prompt
+    token.retry=prompt&&answer.transcript?answer.client_turn_id:undefined
+    if(++token.turns>=maxTurns||repeated||answer.error_code==='RETRY_LIMIT'||document.hidden||answer.proposal_id||answer.cards.some(c=>c.kind==='REVIEW')
+       ||!['INFORMATION','DRAFT','CLARIFICATION','RECOMMENDATION'].includes(answer.outcome)){
+     endLoop()
+     return
+    }
+    setResumeAt(answer.generation)
+   }
+   node.onerror=finished
+   try{
+    await node.play()
+    audioUnlocked.current=true
+    if(active.current&&player.current?.node===node&&generation===playbackGeneration.current){setSoundBlocked(false);setPlaying(true)}
+   }catch(error){
+    if(!active.current||generation!==playbackGeneration.current){
+     if(player.current?.node===node)stopSpeech()
+     return
+    }
+    if(error instanceof DOMException&&error.name==='NotAllowedError'){
+     node.onended=null;node.onerror=null
+     player.current=null
+     pendingSpeech.current={id:answer.client_turn_id,url}
+     setPlaying(false)
+     setSoundBlocked(true)
+     if(userGesture)return
+    }else{
+     finished()
+     if(error instanceof DOMException&&error.name==='AbortError')return
+     if(userGesture&&error instanceof DOMException){
+      setWarning(t('Audio unavailable. Read the reply or tap Listen again.','आवाज़ उपलब्ध नहीं है। जवाब पढ़ें या फिर सुनें।','ఆడియో అందుబాటులో లేదు. సమాధానం చదవండి లేదా మళ్లీ వినండి.'))
+      return
+     }
+    }
+    throw error
+   }
+  }finally{
+   if(active.current&&generation===playbackGeneration.current)setSpeechBusy(false)
   }
  }
 
@@ -401,7 +418,10 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
  const outcomeLabel:Record<string,string>={
   INFORMATION:t('Information','जानकारी','సమాచారం'),DRAFT:t('Private draft saved','निजी मसौदा सहेजा','ప్రైవేట్ ముసాయిదా సేవ్ అయింది'),
   CLARIFICATION:t('Needs a detail','जानकारी चाहिए','వివరం కావాలి'),APPROVAL_REQUIRED:t('Review required','जाँच ज़रूरी','సమీక్ష అవసరం'),
-  RECOMMENDATION:t('Recommendation','सुझाव','సూచన'),FAILED:t('Not completed','पूरा नहीं हुआ','పూర్తి కాలేదు')}
+  RECOMMENDATION:t('Recommendation','सुझाव','సూచన'),FAILED:t('Not completed','पूरा नहीं हुआ','పూర్తి కాలేదు'),
+  CANCELLED:t('Cancelled','रद्द','రద్దు చేయబడింది'),EXECUTION_STATUS:t('Processing','प्रक्रिया जारी','ప్రక్రియలో ఉంది')}
+ const hasActiveGoal=session?.active_task?.kind==='GOAL'
+ const suggestionItems=selection?suggestions(t,selection.kind,me.role==='SELLER',hasActiveGoal):[]
  const micLabel=recorder.recording?t('Finish recording','रिकॉर्डिंग पूरी करें','రికార్డింగ్ ముగించండి'):recorder.pending?t('Cancel microphone request','माइक्रोफ़ोन अनुरोध रद्द करें','మైక్రోఫోన్ అభ్యర్థన రద్దు చేయండి')
   :available?t('Start recording','रिकॉर्डिंग शुरू करें','రికార్డింగ్ ప్రారంభించండి'):t('Type to Wishu','Wishu को लिखें','Wishu కి టైప్ చేయండి')
 
@@ -411,12 +431,13 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
   {selection&&<div className="context-panel rise" data-testid="wishu-selection">
    <div className="context-chip"><MessageCircle size={16} aria-hidden="true"/><span><small>{t('Discussing','चर्चा में','చర్చలో ఉంది')} · {selection.kind==='OFFER'?t('Offer','प्रस्ताव','ఆఫర్'):t('Listing','बिक्री','ప్రకటన')} · v{selection.version}</small><strong data-testid="wishu-selection-label">{selection.label}</strong></span>
     <button className="plain" aria-label={t('Clear selection','चयन हटाएँ','ఎంపిక తొలగించు')} disabled={busy} onClick={()=>{reset();select()}} data-testid="wishu-selection-clear"><X size={18}/></button></div>
-   <div className="suggestions" role="group" aria-label={t('Suggested requests','सुझाए गए अनुरोध','సూచించిన అభ్యర్థనలు')}>
-    {suggestions(t,selection.kind,me.role==='SELLER').map(item=><button key={item.label} type="button" className={'suggestion'+(promptKind&&promptKind===item.kind?' active':'')} disabled={busy||recorder.recording} onClick={()=>{
+   {suggestionItems.length>0&&<div className="suggestions" role="group" aria-label={t('Suggested requests','सुझाए गए अनुरोध','సూచించిన అభ్యర్థనలు')}>
+    {suggestionItems.map(item=><button key={item.label} type="button" className={'suggestion'+(promptKind&&promptKind===item.kind?' active':'')} disabled={busy||recorder.recording} onClick={()=>{
      if(item.kind){setPromptKind(k=>k===item.kind?null:item.kind!);setSQty('');setSRate('');setSDate('')}else{setPromptKind(null);ask(item.label)}
     }} data-testid="wishu-suggestion">{item.label}</button>)}
-   </div>
-   {promptKind&&<form className="suggestion-prompt card rise" data-testid="wishu-suggestion-prompt" onSubmit={e=>{
+   </div>}
+   {selection.kind==='LISTING'&&me.role!=='SELLER'&&session&&!hasActiveGoal&&<p className="muted" data-testid="wishu-goal-required">{t('Create or resume a purchase goal first to give consent or make an offer on this lot.','इस लॉट पर सहमति देने या प्रस्ताव भेजने के लिए पहले एक खरीद लक्ष्य बनाएँ या जारी रखें।','ఈ లాట్‌కు సమ్మతి ఇవ్వడానికి లేదా ఆఫర్ చేయడానికి ముందు కొనుగోలు లక్ష్యాన్ని సృష్టించండి లేదా కొనసాగించండి.')}</p>}
+   {promptKind&&(promptKind==='RENEW'||promptKind==='COUNTER'||hasActiveGoal)&&<form className="suggestion-prompt card rise" data-testid="wishu-suggestion-prompt" onSubmit={e=>{
     e.preventDefault()
     if(busy)return
     let cmd=''
@@ -457,7 +478,7 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
      <button type="button" className="plain" onClick={()=>setPromptKind(null)}>{t('Cancel','रद्द करें','రద్దు')}</button>
     </div>
    </form>}
-   <small className="muted">{t('Suggestions only prepare a review. Nothing is sent until you approve.','सुझाव केवल समीक्षा तैयार करते हैं। आपकी मंज़ूरी तक कुछ नहीं भेजा जाता।','సూచనలు సమీక్షను మాత్రమే సిద్ధం చేస్తాయి. మీరు ఆమోదించే వరకు ఏదీ పంపబడదు.')}</small>
+   {suggestionItems.length>0&&<small className="muted">{t('Suggestions only prepare a review. Nothing is sent until you approve.','सुझाव केवल समीक्षा तैयार करते हैं। आपकी मंज़ूरी तक कुछ नहीं भेजा जाता।','సూచనలు సమీక్షను మాత్రమే సిద్ధం చేస్తాయి. మీరు ఆమోదించే వరకు ఏదీ పంపబడదు.')}</small>}
   </div>}
   <div className={'mic-zone '+phase} ref={zone}>
    <button type="button" className={'mic '+phase+(cap.data&&!available?' unavailable':'')} aria-label={micLabel} aria-pressed={recorder.recording} disabled={handsFree||phase==='loading'||processing||syncing||task.busy}
@@ -509,10 +530,11 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
     {reply.transcript&&reply.outcome==='DRAFT'&&<small>{t('Draft saved. Say or type only the change.','मसौदा सहेजा गया। सिर्फ़ बदलाव बोलें या लिखें।','ముసాయిదా సేవ్ అయింది. మార్పు మాత్రమే చెప్పండి లేదా రాయండి.')}</small>}
     {!handsFree&&!playing&&['AVAILABLE','FAILED'].includes(reply.speech_status)&&cap.data?.speech_locales?.includes(me.language)&&
      (soundBlocked
-      ?<button type="button" className="primary" data-testid="wishu-enable-sound-button" disabled={task.busy||recorder.recording||recorder.pending} onClick={()=>void task.run(()=>listen(reply,true))}><Volume2 size={18} aria-hidden="true"/>{t('Enable sound & play','आवाज़ चालू करें और सुनें','ధ్వని ఆన్ చేసి వినండి')}</button>
-      :<button type="button" data-testid="wishu-listen-button" disabled={task.busy||recorder.recording||recorder.pending} onClick={()=>void task.run(()=>listen(reply,true))}><Volume2 size={18} aria-hidden="true"/>{t('Listen','सुनें','వినండి')}</button>)}
+      ?<button type="button" className="primary" data-testid="wishu-enable-sound-button" disabled={task.busy||speechBusy||recorder.recording||recorder.pending} onClick={()=>void task.run(()=>listen(reply,true))}><Volume2 size={18} aria-hidden="true"/>{t('Enable sound & play','आवाज़ चालू करें और सुनें','ధ్వని ఆన్ చేసి వినండి')}</button>
+      :<button type="button" data-testid="wishu-listen-button" disabled={task.busy||speechBusy||recorder.recording||recorder.pending} onClick={()=>void task.run(()=>listen(reply,true))}><Volume2 size={18} aria-hidden="true"/>{t('Listen','सुनें','వినండి')}</button>)}
+    {!handsFree&&soundBlocked&&<p className="notice" data-testid="wishu-audio-blocked">{t('Sound playback was blocked by your browser. Tap "Enable sound & play" or allow audio for this site.','ब्राउज़र ने आवाज़ रोकी है। "आवाज़ चालू करें और सुनें" दबाएँ या साइट के लिए आवाज़ की अनुमति दें।','బ్రౌజర్ ఆడియోను నిరోధించింది. "ధ్వని ఆన్ చేసి వినండి" నొక్కండి లేదా ఈ సైట్‌కు ఆడియో అనుమతి ఇవ్వండి.')}</p>}
    </div></div>
-   {reply.cards.map((card,i)=><WishuCard key={reply.client_turn_id+i} card={card} busy={busy}
+   {reply.cards.map((card,i)=><WishuCard key={reply.client_turn_id+i} card={card} busy={busy} role={me.role}
     review={card.kind==='REVIEW'&&card.data.id===reply.proposal_id?()=>void task.run(()=>openReview(card.data)):undefined}
     select={s=>{reset();select(s);openTyping()}} edit={openTyping} current={selection?.id}/>)}
    {reply.error_code==='TARGET'&&<TargetPicker seller={me.role==='SELLER'} busy={busy} current={selection?.id} select={s=>{reset();select(s);openTyping()}}/>}
@@ -529,7 +551,7 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
   </form>}
   {session?.active_card&&!reply?.cards.some(c=>c.kind===session.active_card?.kind)&&
    <details className="more task-current"><summary>{t('Current task','मौजूदा काम','ప్రస్తుత పని')}<ChevronDown size={16} aria-hidden="true"/></summary>
-    <WishuCard card={session.active_card} busy={busy} edit={openTyping}/>
+    <WishuCard card={session.active_card} busy={busy} role={me.role} edit={openTyping}/>
    </details>}
   {session&&session.items.length>0&&<details className="more tasks"><summary data-testid="wishu-saved-tasks">{t('Saved tasks','सहेजे काम','సేవ్ చేసిన పనులు')} ({session.items.length}{session.next_cursor?'+':''})<ChevronDown size={16} aria-hidden="true"/></summary>
    <label>{t('Continue a task','काम जारी रखें','పని కొనసాగించండి')}
@@ -550,9 +572,10 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
 }
 
 /* Wording uses the server's own action vocabulary; the server still decides and every consequential step is a review. */
-function suggestions(t:ReturnType<typeof useT>,kind:Selection['kind'],seller:boolean):Suggestion[]{
+function suggestions(t:ReturnType<typeof useT>,kind:Selection['kind'],seller:boolean,hasActiveGoal:boolean):Suggestion[]{
  if(kind==='OFFER')return [{label:t('Explain these terms','ये शर्तें समझाएँ','ఈ నిబంధనలు వివరించండి')},{label:t('Approve these terms','ये शर्तें मंजूर करें','ఈ నిబంధనలు ఆమోదించు')},{label:t('Make a counteroffer','जवाबी प्रस्ताव दें','కౌంటర్ ఆఫర్ ఇవ్వండి'),kind:'COUNTER'},{label:t('Reject this offer','यह प्रस्ताव अस्वीकार करें','ఈ ఆఫర్ తిరస్కరించు')}]
  if(seller)return [{label:t('Show my stock','मेरा स्टॉक दिखाएँ','నా స్టాక్ చూపించు')},{label:t('Renew this listing','इस बिक्री की अवधि बढ़ाएँ','ఈ ప్రకటన గడువు పొడిగించండి'),kind:'RENEW'},{label:t('Close this listing','यह बिक्री बंद करें','ఈ ప్రకటన మూసివేయి')}]
+ if(!hasActiveGoal)return []
  return [{label:t('Give consent for this lot','इस लॉट के लिए सहमति दें','ఈ లాట్‌కు సమ్మతి ఇవ్వండి'),kind:'CONSENT'},{label:t('Make an offer for this lot','इस लॉट के लिए प्रस्ताव दें','ఈ లాట్‌కు ఆఫర్ ఇవ్వండి'),kind:'OFFER'}]
 }
 
@@ -570,7 +593,7 @@ function TargetPicker({seller,busy,current,select}:{seller:boolean;busy:boolean;
   <div className="card-head"><h3>{t('Which one do you mean?','आप किसकी बात कर रहे हैं?','మీరు దేని గురించి అంటున్నారు?')}</h3></div>
   {loading&&<p className="muted">{t('Loading your records…','आपके रिकॉर्ड लोड हो रहे हैं…','మీ రికార్డులు లోడ్ అవుతున్నాయి…')}</p>}
   {!loading&&!rows.length&&<p className="muted" data-testid="wishu-target-empty">{t('No open listings or offers to choose from. Open My Workspace for drafts, goals and history.','चुनने के लिए कोई खुली बिक्री या प्रस्ताव नहीं है। मसौदे, लक्ष्य और इतिहास के लिए मेरा कार्यक्षेत्र खोलें।','ఎంచుకోవడానికి తెరిచిన ప్రకటనలు లేదా ఆఫర్లు లేవు. ముసాయిదాలు, లక్ష్యాలు, చరిత్ర కోసం నా వర్క్‌స్పేస్ తెరవండి.')}</p>}
-  <ul className="target-list">{rows.map(({kind,row})=>{const label=selectionLabel(t,kind,row);return <li key={kind+row.id} className="target-row" data-testid="wishu-target-row">
+  <ul className="target-list">{rows.map(({kind,row})=>{const label=selectionLabel(t,kind,row,seller?'SELLER':'BUYER');return <li key={kind+row.id} className="target-row" data-testid="wishu-target-row">
    <span className={'kind-tag '+kind.toLowerCase()}>{kind==='OFFER'?t('Offer','प्रस्ताव','ఆఫర్'):t('Listing','बिक्री','ప్రకటన')}</span>
    <span className="target-label">{label}</span>
    <TalkButton busy={busy} active={current===row.id} name={label} onClick={()=>select({kind,id:row.id,version:row.version,label})}/></li>})}</ul>

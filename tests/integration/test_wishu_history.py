@@ -927,6 +927,81 @@ def test_live_barge_in_tombstones_pending_turn(monkeypatch):
         assert not owner.get("/api/v1/wishu/tasks").json()["items"]
 
 
+def test_live_socket_preserves_tool_call_across_turn_complete_before_final_transcript(monkeypatch):
+    """Vertex Live can send tool_call + turn_complete before input_transcription(finished=True)."""
+    import asyncio
+    from contextlib import asynccontextmanager
+    from adapters import wishu_live
+
+    t = pytest.importorskip("google.genai.types")
+    monkeypatch.setenv("WISHU_LIVE", "1")
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "test-only")
+    phrases = ["I have 500 kilos of tomatoes to sell.", "25 rupees per kg."]
+    responses = []
+
+    class OutOfOrderProvider:
+        def __init__(self):
+            self.step = 0
+            self.answered = asyncio.Event()
+
+        async def send_realtime_input(self, audio):
+            pass
+
+        async def send_tool_response(self, function_responses):
+            responses.append(function_responses[0].response)
+            self.answered.set()
+
+        async def receive(self):
+            if self.step == 0:
+                self.step = 1
+                yield t.LiveServerMessage(tool_call={"function_calls": [{"name": "wishu_turn", "args": {}, "id": "c1"}]})
+                yield t.LiveServerMessage(server_content={"turn_complete": True})
+                return
+            if self.step == 1:
+                self.step = 2
+                yield t.LiveServerMessage(server_content={"input_transcription": {"text": phrases[0], "finished": True}})
+                await asyncio.wait_for(self.answered.wait(), 5)
+                yield t.LiveServerMessage(server_content={"model_turn": {"parts": [{"inline_data": {
+                    "mime_type": "audio/pcm;rate=24000", "data": bytes(480)}}]}})
+                yield t.LiveServerMessage(server_content={"turn_complete": True})
+                return
+            if self.step == 2:
+                self.step = 3
+                self.answered.clear()
+                yield t.LiveServerMessage(tool_call={"function_calls": [{"name": "wishu_turn", "args": {}, "id": "c2"}]})
+                yield t.LiveServerMessage(server_content={"turn_complete": True})
+                return
+            if self.step == 3:
+                self.step = 4
+                yield t.LiveServerMessage(server_content={"input_transcription": {"text": phrases[1], "finished": True}})
+                await asyncio.wait_for(self.answered.wait(), 5)
+                yield t.LiveServerMessage(server_content={"model_turn": {"parts": [{"inline_data": {
+                    "mime_type": "audio/pcm;rate=24000", "data": bytes(480)}}]}})
+                yield t.LiveServerMessage(server_content={"turn_complete": True})
+                return
+            await asyncio.sleep(5)
+
+    @asynccontextmanager
+    async def fixture(language):
+        yield OutOfOrderProvider()
+
+    monkeypatch.setattr(wishu_live, "connect", fixture)
+    with client() as owner:
+        _, profile = register(owner)
+        with owner.websocket_connect("ws://127.0.0.1/api/v1/wishu/live") as ws:
+            ws.send_text(profile["csrf"])
+            assert ws.receive_json()["type"] == "ready"
+            for expected_rate in (None, 2500):
+                assert ws.receive_json()["type"] == "thinking"
+                turn_msg = ws.receive_json()["turn"]
+                assert turn_msg["outcome"] == "DRAFT"
+                assert turn_msg["cards"][0]["data"]["fields"]["ask_rate_paise_per_kg"] == expected_rate
+                assert ws.receive_bytes() == bytes(480)
+                assert ws.receive_json()["type"] == "complete"
+            ws.close()
+        assert len(responses) == 2
+
+
 def test_conversational_context_continuity_across_scenarios(monkeypatch):
     from intelligence.contracts import ModelRequest
 
@@ -996,4 +1071,153 @@ def test_conversational_context_continuity_across_scenarios(monkeypatch):
             missing_crop = turn(fresh, "What is the market price?")
             assert missing_crop["outcome"] == "CLARIFICATION" and missing_crop["error_code"] == "COMMODITY_MISSING"
             assert "paddy" not in missing_crop["text"].lower()
+
+
+def test_incremental_seller_draft_retains_state_across_natural_turns_and_live_payload():
+    from adapters import wishu_live
+    from adapters.access import Principal
+
+    phrases = [
+        "I have 500 kilos of tomatoes.",
+        "25 rupees per kilo, ready tomorrow.",
+        "Available for five days.",
+        "Buyers can collect from my location.",
+        "Partial purchases are fine.",
+    ]
+    with client() as seller:
+        _, prof = register(seller, "SELLER")
+        uid = seller.get("/api/v1/me").json()["id"]
+        bridge = wishu_live.Bridge(None, None, Principal(user_id=uid, role="SELLER", session_id=uid), {"generation": 0, "active_task": None}, "en")
+        draft_ids = set()
+        seen_questions = []
+        for idx, text in enumerate(phrases):
+            r = seller.post("/api/v1/wishu/turn", json={"client_turn_id": str(uuid4()), "modality": "TEXT", "text": text})
+            assert r.status_code == 200
+            body = r.json()
+            assert body["outcome"] == "DRAFT", body
+            draft_ids.add(body["task_ref"]["id"])
+            if idx > 0:
+                assert "500 kilos of tomatoes" not in body["text"]
+            from intelligence.contracts import AgentTurnResult
+            state = bridge._structured_state(AgentTurnResult.model_validate(body))
+            assert state["task_revision"] == idx + 1
+            seen_questions.append(state["next_question"])
+        assert len(draft_ids) == 1
+        assert state["confirmed_fields"]["ask_rate_paise_per_kg"] == 2500
+        assert state["missing_fields"] == []
+        assert state["next_question"] is None
+        non_none = [q for q in seen_questions if q]
+        assert len(non_none) == len(set(non_none))
+
+
+def test_buyer_goal_exclude_supplier_disabled_seller_quote_switch_and_live_fault_resilience():
+    import asyncio
+    from datetime import date
+    from types import SimpleNamespace
+    from adapters import wishu_live
+    from adapters.access import Principal, Sql, engine
+
+    d1 = (date.today() + timedelta(days=1)).isoformat()
+    d5 = (date.today() + timedelta(days=5)).isoformat()
+    with client() as seller, client() as buyer:
+        _, s_prof = register(seller, "SELLER")
+        b_id = register(buyer, "BUYER")[1]
+        assert b_id
+        s_me = seller.get("/api/v1/me").json()
+        crop = seller.get("/api/v1/commodities?query=tomato").json()["items"][0]["id"]
+        draft_resp = seller.post(
+            "/api/v1/seller/drafts",
+            headers={"Idempotency-Key": str(uuid4())},
+            json={
+                "commodity_id": crop,
+                "locality_id": s_prof["locality_id"],
+                "pickup_mode": "BUYER_PICKUP",
+                "qty_kg": 200,
+                "ask_rate_paise_per_kg": 2200,
+                "divisible": True,
+                "ready_on": d1,
+                "available_until": f"{d5}T23:59:59+05:30",
+            },
+        )
+        assert draft_resp.status_code == 200, draft_resp.text
+        draft = draft_resp.json()
+        rev = seller.post(
+            f"/api/v1/seller/drafts/{draft['id']}/publication-review",
+            headers={"Idempotency-Key": str(uuid4())},
+            json={"expected_revision": 1},
+        ).json()
+        seller.post(
+            f"/api/v1/proposals/{rev['id']}/decision",
+            headers={"Idempotency-Key": str(uuid4())},
+            json={"decision": "APPROVE", "expected_hash": rev["hash"]},
+        )
+        listing_id = seller.get("/api/v1/seller/listings").json()["items"][0]["id"]
+
+        g = buyer.post("/api/v1/wishu/turn", json={"client_turn_id": str(uuid4()), "modality": "TEXT", "text": "I need 100 kg of tomatoes"}).json()
+        assert g["outcome"] == "DRAFT" and g["task_ref"]["kind"] == "GOAL"
+
+        # Exclude via selected listing updates goal to EXCLUDE with seller ID.
+        ex_sel = buyer.post("/api/v1/wishu/turn", json={
+            "client_turn_id": str(uuid4()),
+            "modality": "TEXT",
+            "text": "Exclude this supplier",
+            "task_ref": g["task_ref"],
+            "ui_context": {"kind": "LISTING", "id": listing_id, "version": 1},
+        }).json()
+        assert ex_sel["outcome"] == "DRAFT"
+        assert ex_sel["cards"][0]["data"]["supplier_mode"] == "EXCLUDE"
+        assert s_me["id"] in ex_sel["cards"][0]["data"]["supplier_ids"]
+
+        # Disabling the excluded seller in DB must not lock buyer out of goal reads, planning, cloning, or closing.
+        with engine.begin() as conn:
+            Sql(conn).run("UPDATE users SET enabled=false WHERE id=:sid", sid=s_me["id"])
+        try:
+            gid = ex_sel["task_ref"]["id"]
+            assert buyer.get(f"/api/v1/buyer/goals/{gid}").status_code == 200
+            assert any(item["id"] == gid for item in buyer.get("/api/v1/buyer/goals").json()["items"])
+            closed = buyer.patch(f"/api/v1/buyer/goals/{gid}", json={"expected_revision": 2, "status": "CLOSED"})
+            assert closed.status_code == 200 and closed.json()["status"] == "CLOSED"
+        finally:
+            with engine.begin() as conn:
+                Sql(conn).run("UPDATE users SET enabled=true WHERE id=:sid", sid=s_me["id"])
+
+        # Active GOAL + "New private quote ..." creates QUOTE_BATCH cleanly instead of TARGET conflict.
+        g2 = buyer.post("/api/v1/wishu/turn", json={"client_turn_id": str(uuid4()), "modality": "TEXT", "text": "New goal 50 kg tomato"}).json()
+        q1 = buyer.post("/api/v1/wishu/turn", json={
+            "client_turn_id": str(uuid4()),
+            "modality": "TEXT",
+            "text": "Private quote Tomato 25 kg at ₹24 per kg from Orchard Farms",
+            "task_ref": g2["task_ref"],
+        }).json()
+        assert q1["outcome"] == "DRAFT" and q1["task_ref"]["kind"] == "QUOTE_BATCH"
+
+        # Bridge.capture QueueFull resilience and non-crashing empty-audio turn_complete after tool reply.
+        sent_ws = []
+        class FakeWS:
+            async def send_json(self, data):
+                sent_ws.append(data)
+            async def send_bytes(self, data):
+                pass
+        class FakeLive:
+            def __init__(self):
+                self._turns = [[SimpleNamespace(go_away=None, tool_call_cancellation=None, tool_call=None, server_content=SimpleNamespace(interrupted=False, input_transcription=None, model_turn=None, turn_complete=True))]]
+            async def receive(self):
+                for ev in (self._turns.pop(0) if self._turns else []):
+                    yield ev
+            async def send_tool_response(self, **_):
+                pass
+
+        b_me = buyer.get("/api/v1/me").json()
+        br = wishu_live.Bridge(FakeWS(), FakeLive(), Principal(user_id=b_me["id"], role="BUYER", session_id=b_me["id"]), {"generation": 0, "active_task": None}, "en")
+        for n in range(70):
+            if br.frames.full():
+                br.frames.get_nowait()
+            br.frames.put_nowait(bytes([n % 256]) * 1024)
+        assert br.frames.qsize() == 64
+
+        async def run_recv():
+            br.review = True
+            await br.receive()
+        asyncio.run(run_recv())
+        assert {"type": "complete"} in sent_ws
 

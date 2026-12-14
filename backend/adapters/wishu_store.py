@@ -371,7 +371,7 @@ def save(
 
 # Bound optional prompt history independently of the current user input. UTF-8 bytes
 # are a conservative upper bound for a byte-fallback tokenizer, not provider usage.
-HISTORY_CONTEXT_BYTES = 4096
+HISTORY_CONTEXT_BYTES = 8192
 
 
 def _missing_task_fields(row: Row, kind: str) -> list[str]:
@@ -419,6 +419,10 @@ def task_context_data(u: Uow, p: Principal, task: Task) -> dict[str, Any]:
             "rate_paise_per_kg": f.get("ask_rate_paise_per_kg"),
             "budget_paise": None,
             "locality": locality,
+            "ready_on": str(f["ready_on"]) if f.get("ready_on") else None,
+            "available_until": str(f["available_until"])[:10] if f.get("available_until") else None,
+            "pickup_mode": f.get("pickup_mode"),
+            "divisible": f.get("divisible"),
             "missing_fields": _missing_task_fields(f, "PRODUCE_DRAFT"),
         }
     if task.kind == "GOAL":
@@ -442,8 +446,14 @@ def task_context_data(u: Uow, p: Principal, task: Task) -> dict[str, Any]:
             "commodity": row.get("commodity"),
             "qty_kg": row.get("qty_kg"),
             "rate_paise_per_kg": None,
+            "budget_mode": row.get("budget_mode"),
             "budget_paise": row.get("budget_paise"),
             "locality": None,
+            "locality_scope": (row.get("locality_scope") or {}).get("mode") if isinstance(row.get("locality_scope"), dict) else None,
+            "needed_by": str(row["needed_by"]) if row.get("needed_by") else None,
+            "pickup_mode": row.get("pickup_mode"),
+            "grade_policy": (row.get("grade_policy") or {}).get("mode") if isinstance(row.get("grade_policy"), dict) else None,
+            "allow_multiple": row.get("allow_multiple"),
             "missing_fields": _missing_task_fields(row, "GOAL"),
         }
     row = u.one(
@@ -479,23 +489,28 @@ def _commodity_id_by_name(u: Uow, name: str | None) -> str | None:
 
 
 def recent_topic_context(u: Uow, p: Principal) -> dict[str, Any] | None:
-    """Bounded semantic summary of the actor's latest completed non-expired turn."""
+    """Bounded semantic summary preserving the latest crop/intent across clarifications."""
     session(u, p)
     turns = u.all(
         """SELECT safe_result, context_ref FROM turns
             WHERE actor_id=:actor AND modality IN ('TEXT','AUDIO') AND status='COMPLETED'
               AND history_deleted_at IS NULL AND history_expires_at>clock_timestamp()
               AND safe_result->'result' IS NOT NULL
-            ORDER BY created_at DESC, id DESC LIMIT 4""",
+            ORDER BY created_at DESC, id DESC LIMIT 10""",
         actor=p.user_id,
     )
+    first_question: str | None = None
+    first_outcome: str | None = None
     for row in turns:
         res = (row.get("safe_result") or {}).get("result") or {}
         outcome = res.get("outcome")
         if outcome not in {"INFORMATION", "DRAFT", "RECOMMENDATION", "APPROVAL_REQUIRED", "CLARIFICATION"}:
             continue
+        question = safe_visible(str(res.get("text") or ""))[:400] or None
+        if first_question is None:
+            first_question = question
+            first_outcome = outcome
         cards = res.get("cards") or []
-        question = safe_visible(str(res.get("text") or ""))[:200] or None
         if cards:
             card = cards[0]
             kind = card.get("kind")
@@ -508,7 +523,7 @@ def recent_topic_context(u: Uow, p: Principal) -> dict[str, Any] | None:
                 state = data.get("state")
                 locality = f"{district}, {state}" if district and state else district
                 return {
-                    "outcome": outcome,
+                    "outcome": first_outcome or outcome,
                     "intent": "market_reference",
                     "commodity_id": _commodity_id_by_name(u, crop),
                     "commodity": crop,
@@ -516,36 +531,36 @@ def recent_topic_context(u: Uow, p: Principal) -> dict[str, Any] | None:
                     "locality": safe_visible(locality)[:100] if locality else None,
                     "modal_paise_per_kg": modal if isinstance(modal, int) else None,
                     "observed_on": data.get("observed_on"),
-                    "last_question": question,
+                    "last_question": first_question,
                 }
             if kind in {"PRODUCE_DRAFT", "GOAL"}:
                 crop = data.get("commodity")
                 fields = data.get("fields") if kind == "PRODUCE_DRAFT" else data
                 cid = (fields or {}).get("commodity_id") or _commodity_id_by_name(u, crop)
                 return {
-                    "outcome": outcome,
+                    "outcome": first_outcome or outcome,
                     "intent": kind.lower(),
                     "commodity_id": str(cid) if cid else None,
                     "commodity": crop,
-                    "last_question": question,
+                    "last_question": first_question,
                 }
             if kind in {"SUPPLY", "DEMAND"}:
                 items = data.get("items") or []
                 crops_seen = {item.get("commodity") for item in items if item.get("commodity")}
                 crop = next(iter(crops_seen)) if len(crops_seen) == 1 else None
                 return {
-                    "outcome": outcome,
+                    "outcome": first_outcome or outcome,
                     "intent": "search_supply" if kind == "SUPPLY" else "discover_demand",
                     "commodity_id": _commodity_id_by_name(u, crop),
                     "commodity": crop,
-                    "last_question": question,
+                    "last_question": first_question,
                 }
-        if outcome != "CLARIFICATION" or question:
-            return {"outcome": outcome, "intent": outcome.lower(), "last_question": question}
+    if first_outcome is not None and (first_outcome != "CLARIFICATION" or first_question):
+        return {"outcome": first_outcome, "intent": first_outcome.lower(), "last_question": first_question}
     return None
 
 
-def recent_exchanges(u: Uow, p: Principal, limit: int = 6) -> list[dict[str, Any]]:
+def recent_exchanges(u: Uow, p: Principal, limit: int = 12) -> list[dict[str, Any]]:
     """Bounded chronological window of the actor's recent spoken/typed exchanges."""
     session(u, p)
     rows = u.all(
@@ -569,8 +584,8 @@ def recent_exchanges(u: Uow, p: Principal, limit: int = 6) -> list[dict[str, Any
         cards = res.get("cards") or []
         if cards and isinstance(cards[0], dict):
             crop = (cards[0].get("data") or {}).get("commodity")
-        u_txt = safe_visible(str(row.get("user_said") or ""))[:240] or None
-        a_txt = safe_visible(str(row.get("assistant_said") or ""))[:240] or None
+        u_txt = safe_visible(str(row.get("user_said") or ""))[:400] or None
+        a_txt = safe_visible(str(row.get("assistant_said") or ""))[:400] or None
         if not u_txt and not a_txt:
             continue
         items.append({
@@ -623,3 +638,23 @@ def bounded_context(u: Uow, p: Principal, task: Task | None, *, include_topic: b
     if len(canonical(context).encode("utf-8")) > HISTORY_CONTEXT_BYTES:
         context["communication_style"] = None
     return context
+
+
+def live_context_brief(u: Uow, p: Principal, task: Task | None) -> str:
+    """Short actor-owned context summary to seed Gemini Live at connect/reconnect."""
+    ctx = bounded_context(u, p, task, include_topic=True)
+    parts: list[str] = []
+    tc = ctx.get("task_context")
+    if tc:
+        parts.append(f"ACTIVE TASK: {canonical(tc)}")
+    rt = ctx.get("recent_topic")
+    if rt:
+        parts.append(f"RECENT TOPIC: {canonical(rt)}")
+    ex = ctx.get("recent_exchanges") or []
+    if ex:
+        recent_lines = [
+            f"- User: {e.get('user_said') or ''} | Wishu: {e.get('assistant_said') or ''}"
+            for e in ex[-6:]
+        ]
+        parts.append("RECENT EXCHANGES:\n" + "\n".join(recent_lines))
+    return "\n".join(parts)[:1800]

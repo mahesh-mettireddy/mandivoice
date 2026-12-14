@@ -1,8 +1,8 @@
 import {useEffect,useState,type FormEvent} from 'react'
 import {request,useAction,useQuery,type Page} from '../api'
-import {date,Dialog,ErrorBox,kg,Loading,money} from '../components/ui'
+import {date,Dialog,ErrorBox,kg,Loading,money,statusText} from '../components/ui'
 import type {OpenReview} from './Goals'
-import {Fields,type Data,type Review} from './Review'
+import {actionLabel,Fields,type Data,type Review} from './Review'
 import {visible,type Card,type TaskRef} from './WishuCard'
 import {useT} from '../i18n'
 
@@ -84,7 +84,7 @@ export function DialogueHistory({review,done,epoch,resumed}:{resumed:()=>void;re
    <summary>{t('Recover recent reviews','हाल की समीक्षाएँ देखें','ఇటీవలి సమీక్షలను చూడండి')}</summary>
    <ErrorBox error={recent.error} retry={recent.refresh}/>
    {recent.data?.items.map(item=><div key={item.id} className="stack">
-    <strong>{item.action.replaceAll('_',' ')} · {date(item.updated_at)}</strong>
+    <strong>{actionLabel(t,item.action)} · {date(item.updated_at)}</strong>
     {pending===item.id&&<p role="status">{t('Recording in progress. Check again shortly.','रिकॉर्डिंग जारी है। फिर जाँचें।','రికార్డింగ్ జరుగుతోంది. మళ్లీ చూడండి.')}</p>}
     <button disabled={task.busy} onClick={()=>void task.run(()=>recover(item.id))}>{item.outcome??t('Check review','समीक्षा देखें','సమీక్ష చూడండి')}</button>
    </div>)}
@@ -96,8 +96,8 @@ export function DialogueHistory({review,done,epoch,resumed}:{resumed:()=>void;re
   {history.data?.items.map(entry=>{
    const r=entry.details
    return <article className="card" key={entry.id}>
-    <div className="spread"><span>{date(entry.created_at)}</span><small>{r.status.replaceAll('_',' ')}</small></div>
-    {r.proposal_action&&<strong>{r.proposal_action.replaceAll('_',' ')}</strong>}
+    <div className="spread"><span>{date(entry.created_at)}</span><small>{statusText(t,r.status)}</small></div>
+    {r.proposal_action&&<strong>{actionLabel(t,r.proposal_action)}</strong>}
     {(r.locale||r.error_code)&&<small>{r.locale} {r.error_code}</small>}
     {r.original_text&&<p>{r.original_text}</p>}
     {r.provider_transcript&&<p>{t('Recognized','पहचाना गया','గుర్తించిన వచనం')} · {r.provider_transcript}</p>}

@@ -51,7 +51,7 @@ export function Offers({epoch,review,speak}:{epoch:number;review:(r:Review)=>voi
     <button onClick={()=>speak({kind:'OFFER',id:row.id,version:row.version,label:row.commodity})}>{t('Ask Wishu','Wishu से पूछें','Wishu ను అడగండి')}</button>
     {row.can_approve&&<button className="primary" onClick={()=>prepare(row,'approval')}>{t('Review terms','शर्तें जाँचें','నిబంధనలు చూడండి')}</button>}
     {row.consent_required&&<button onClick={()=>prepare(row,'partial-consent')}>{t('Review partial purchase','आंशिक खरीद जाँचें','పాక్షిక కొనుగోలు చూడండి')}</button>}
-    {row.can_counter&&<button onClick={()=>setCounter(row)}>{t('Counteroffer','जवाबी प्रस्ताव','ప్రతి ఆఫర్')}</button>}
+    {row.can_counter&&<button onClick={()=>{task.clear();setCounter(row)}}>{t('Counteroffer','जवाबी प्रस्ताव','ప్రతి ఆఫర్')}</button>}
     {row.can_reject&&<button onClick={()=>prepare(row,'reject')}>{t('Review rejection','अस्वीकृति जाँचें','తిరస్కరణ చూడండి')}</button>}
     {row.can_withdraw&&<button onClick={()=>prepare(row,'withdraw')}>{t('Review withdrawal','वापसी जाँचें','ఉపసంహరణ చూడండి')}</button>}
     {row.agreement_id&&<button onClick={()=>void task.run(async()=>setReceipt(await request('/agreements/'+row.agreement_id)))}>{t('View receipt','रसीद देखें','రసీదు చూడండి')}</button>}
@@ -59,9 +59,9 @@ export function Offers({epoch,review,speak}:{epoch:number;review:(r:Review)=>voi
   </article>)}
   <div className="row">{cursor&&<button onClick={()=>setCursor('')}>{t('Latest','नवीनतम','తాజావి')}</button>}
    {offers.data?.next_cursor&&<button onClick={()=>setCursor(offers.data!.next_cursor!)}>{t('Next offers','अगले प्रस्ताव','తదుపరి ఆఫర్లు')}</button>}</div>
-  {counter&&<Dialog title={t('Propose new terms','नई शर्तें रखें','కొత్త నిబంధనలు సూచించండి')} close={()=>setCounter(undefined)}><ErrorBox error={task.error}/>
+  {counter&&<Dialog title={t('Propose new terms','नई शर्तें रखें','కొత్త నిబంధనలు సూచించండి')} close={()=>{task.clear();setCounter(undefined)}}><ErrorBox error={task.error}/>
   <TermsForm label={t('Review counteroffer','जवाबी प्रस्ताव जाँचें','ప్రతి ఆఫర్ చూడండి')} initial={counter.terms} busy={task.busy} submit={body=>prepare(counter,'counter',body)}/></Dialog>}
-  {receipt&&<Dialog title={t('Agreement receipt','समझौते की रसीद','ఒప్పంద రసీదు')} close={()=>setReceipt(undefined)}><p>Agreement {receipt.id}</p><Fields data={receipt}/></Dialog>}
+  {receipt&&<Dialog title={t('Agreement receipt','समझौते की रसीद','ఒప్పంద రసీదు')} close={()=>setReceipt(undefined)}><p>{t('Agreement','समझौता','ఒప్పందం')} {receipt.id}</p><Fields data={receipt}/></Dialog>}
  </section>
 }
 export function SupplySearch({epoch,review,speak}:{epoch:number;review:(r:Review)=>void;speak:(s:Selection)=>void}){
@@ -73,8 +73,8 @@ export function SupplySearch({epoch,review,speak}:{epoch:number;review:(r:Review
    <p>{kg(row.remaining_qty_kg)} · {money(row.ask_rate_paise_per_kg)} / kg</p>
    <button onClick={()=>speak({kind:'LISTING',id:row.id,version:row.version,label:row.commodity})}>{t('Ask Wishu','Wishu से पूछें','Wishu ను అడగండి')}</button>
    <small>{t('Ready','तैयार','సిద్ధం')} {date(row.ready_on)} · {t(`available until ${date(row.available_until)}`,`${date(row.available_until)} तक उपलब्ध`,`${date(row.available_until)} వరకు అందుబాటులో`)}</small>
-   <button onClick={()=>setChosen(row)}>{t('Prepare independent offer','स्वतंत्र प्रस्ताव तैयार करें','స్వతంత్ర ఆఫర్ సిద్ధం చేయండి')}</button></article>)}
-  {chosen&&<Dialog title={t(`Offer for ${chosen.commodity}`,`${chosen.commodity} के लिए प्रस्ताव`,`${chosen.commodity} కోసం ఆఫర్`)} close={()=>setChosen(undefined)}>
+   <button onClick={()=>{task.clear();setChosen(row)}}>{t('Prepare independent offer','स्वतंत्र प्रस्ताव तैयार करें','స్వతంత్ర ఆఫర్ సిద్ధం చేయండి')}</button></article>)}
+  {chosen&&<Dialog title={t(`Offer for ${chosen.commodity}`,`${chosen.commodity} के लिए प्रस्ताव`,`${chosen.commodity} కోసం ఆఫర్`)} close={()=>{task.clear();setChosen(undefined)}}>
    <p>{t('This purchase is independent of any procurement goal.','यह खरीद किसी भी खरीद लक्ष्य से स्वतंत्र है।','ఈ కొనుగోలు ఏ కొనుగోలు లక్ష్యానికి సంబంధం లేనిది.')}</p><ErrorBox error={task.error}/>
    <TermsForm label={t('Review offer','प्रस्ताव जाँचें','ఆఫర్ చూడండి')} initial={{...chosen,qty_kg:chosen.remaining_qty_kg,rate_paise_per_kg:chosen.ask_rate_paise_per_kg,pickup:chosen.earliest_pickup}}
     busy={task.busy} submit={body=>void task.run(async()=>{

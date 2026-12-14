@@ -67,7 +67,7 @@ export default function Shell({me,onSession,logout}:ShellProps){
     {outcome.recorded_action_outcome.status==='CONSENT_GRANTED'&&selection?.kind==='LISTING'?
      <button onClick={()=>speak()}>{t('Consent recorded. Ask Wishu to prepare the offer separately.','सहमति दर्ज हुई। Wishu से अलग से प्रस्ताव तैयार कराएँ।','సమ్మతి నమోదైంది. ఆఫర్ విడిగా సిద్ధం చేయమని Wishuని అడగండి.')}</button>:
      outcome.current_state_status==='NOT_APPLICABLE'?outcome.recorded_action_outcome.status:<div><strong>{t('Current offer','वर्तमान प्रस्ताव','ప్రస్తుత ఆఫర్')} · {outcome.current_offer_state?.state??t('Unknown','अज्ञात','తెలియదు')}</strong><small>{t('Recorded action','दर्ज कार्रवाई','నమోదైన చర్య')} · {outcome.recorded_action_outcome.status}</small></div>}</div>
- const reviewDialog=review&&<ReviewDialog initial={review.view} close={()=>setReview(undefined)} done={done}/>
+ const reviewDialog=review&&<ReviewDialog initial={review.view} close={()=>{setReview(undefined);refresh(n=>n+1)}} done={done}/>
 
  if(screen==='home'&&!admin){
   const hints=seller?[t('Tomato price in my market','मेरी मंडी में टमाटर का भाव','నా మార్కెట్‌లో టమాటా ధర'),t('I have 200 kg onion at ₹30 per kg','मेरे पास 200 किलो प्याज़ ₹30 प्रति किलो है','నా దగ్గర 200 కిలోల ఉల్లి కిలో ₹30')]
@@ -124,7 +124,7 @@ export default function Shell({me,onSession,logout}:ShellProps){
   </div>
   <nav className="bottom" aria-label="Workspace">{primary.slice(0,2).map(r=>nav(r,'tab-'))}{!admin&&<button aria-label={t('Speak to Wishu','Wishu से बोलें','Wishu తో మాట్లాడండి')} className="wishu-mobile" onClick={()=>speak()} data-testid="bottom-wishu-button"><Mic size={24} aria-hidden="true"/><span>{voiceLabel}</span></button>}{primary.slice(2).map(r=>nav(r,'tab-'))}{!admin&&<button onClick={()=>toggleMore(true)} data-testid="nav-more"><Ellipsis size={20} aria-hidden="true"/>{moreLabel}</button>}</nav>
   {more&&<Dialog title={moreLabel} close={()=>toggleMore(false)}><div className="more-grid">{routes.filter(route=>!primary.includes(route)).map(r=>nav(r,'more-'))}</div></Dialog>}
-  {voice&&!admin&&<Voice key={[me.user_id,me.language,selection?.id].join('/')} me={me}
+  {voice&&!admin&&<Voice key={[me.user_id,me.language].join('/')} me={me}
     mode="sheet" epoch={epoch} changed={()=>refresh(n=>n+1)} review={show} selection={selection} select={select}
     close={()=>setVoice(false)}/>}
   {reviewDialog}

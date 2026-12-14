@@ -8,7 +8,12 @@ from typing import Any
 from uuid import UUID
 
 from intelligence.contracts import Answer, Clarify, Locale
-from intelligence.numbers import LEXEME, mentions, normalize
+from intelligence.numbers import LEXEME, WORDS, mentions, normalize
+
+NEW_TASK_PATTERN = (
+    r"new draft|new goal|new private quotes?|start fresh|start over|restart|"
+    r"नया मसौदा|नया लक्ष्य|नया निजी भाव|नई बिक्री|కొత్త ముసాయిదా|కొత్త లక్ష్యం|కొత్త వ్యక్తిగత ధర"
+)
 
 MESSAGES={
     "number":("Please specify whole kilograms, the rate per kg, and any total budget separately.",
@@ -137,7 +142,11 @@ def terms_text(locale: Locale,r:dict[str,Any]) -> str:
 
 
 def words(s: str,phrase: str) -> bool:
-    return re.search(r"(?<![\w\u0900-\u097f\u0c00-\u0c7f])(?:"+phrase+r")(?![\w\u0900-\u097f\u0c00-\u0c7f])",s,re.I) is not None
+    return re.search(
+        r"(?<![\w\u0900-\u0963\u0966-\u097f\u0c00-\u0c7f])(?:"+phrase+r")(?![\w\u0900-\u0963\u0966-\u097f\u0c00-\u0c7f])",
+        s,
+        re.I,
+    ) is not None
 
 
 def crops(s:str,aliases:list[tuple[str,UUID]])->list[UUID]:
@@ -153,6 +162,8 @@ def crops(s:str,aliases:list[tuple[str,UUID]])->list[UUID]:
     while i<len(tokens):
         for n in range(min(8,len(tokens)-i),0,-1):
             matches=keys.get(tuple(tokens[i:i+n]))
+            if not matches and n==1 and len(tokens[i])>3 and tokens[i].endswith("లు"):
+                matches=keys.get((tokens[i][:-2],))
             if matches:
                 if len(matches)>1:
                     raise Clarify("commodity")
@@ -165,34 +176,182 @@ def crops(s:str,aliases:list[tuple[str,UUID]])->list[UUID]:
     return hits
 
 
-@dataclass(frozen=True)
-class Extracted:
-    values: dict[str,Any]
-    day: date|None
+_TRANS = str.maketrans("०१२३४५६७८९౦౧౨౩౪౫౬౭౮౯", "01234567890123456789")
+_MONTHS = {
+    "jan": 1, "january": 1, "जनवरी": 1, "జనవరి": 1,
+    "feb": 2, "february": 2, "फरवरी": 2, "फ़रवरी": 2, "ఫిబ్రవరి": 2,
+    "mar": 3, "march": 3, "मार्च": 3, "మార్చి": 3,
+    "apr": 4, "april": 4, "अप्रैल": 4, "ఏప్రిల్": 4,
+    "may": 5, "मई": 5, "మే": 5,
+    "jun": 6, "june": 6, "जून": 6, "జూన్": 6,
+    "jul": 7, "july": 7, "जुलाई": 7, "జులై": 7, "జూలై": 7,
+    "aug": 8, "august": 8, "अगस्त": 8, "ఆగస్టు": 8,
+    "sep": 9, "sept": 9, "september": 9, "सितंबर": 9, "सितम्बर": 9, "సెప్టెంబర్": 9,
+    "oct": 10, "october": 10, "अक्टूबर": 10, "अक्तूबर": 10, "అక్టోబర్": 10,
+    "nov": 11, "november": 11, "नवंबर": 11, "नवम्बर": 11, "నవంబర్": 11,
+    "dec": 12, "december": 12, "दिसंबर": 12, "दिसम्बर": 12, "డిసెంబర్": 12,
+}
+_MONTH_ALT = "|".join(sorted((re.escape(k) for k in _MONTHS), key=len, reverse=True))
+_READY_PRE = r"(?:ready(?:\s+(?:on|from))?|from|available\s+from|तैयार|సిద్ధం)"
+_UNTIL_PRE = (
+    r"(?:available\s+(?:through|until|till)|valid\s+(?:through|until|till)|"
+    r"through|until|till|उपलब्ध\s+तक|तक\s+उपलब्ध|के\s+लिए\s+उपलब्ध|అందుబాటు\s+వరకు|వరకు\s+అందుబాటు|వరకు)"
+)
+_READY_POST = r"(?:से(?:\s+तैयार)?|तैयार|నుండి(?:\s*సిద్ధం)?|నుంచి(?:\s*సిద్ధం)?|సిద్ధం)"
+_UNTIL_POST = r"(?:तक(?:\s+उपलब्ध)?|पर्यंत|వరకు(?:\s+అందుబాటులో|\s+అందుబాటు)?)"
+_PRE_BOUNDARY = r"(?<![\w\u0900-\u0963\u0966-\u097f\u0c00-\u0c7f])"
+_POST_SUFFIX = rf"(?:\s+(?P<suffix>{_READY_POST}|{_UNTIL_POST})(?![\w\u0900-\u0963\u0966-\u097f\u0c00-\u0c7f]))?"
+_MONTH_DAY_RE = re.compile(
+    rf"(?:{_PRE_BOUNDARY}(?P<prefix>{_READY_PRE}|{_UNTIL_PRE})\s+)?"
+    rf"(?:(?P<m1>{_MONTH_ALT})\s+(?P<d1>[0-9०-९౦-౯]{{1,2}})(?:st|nd|rd|th)?(?:,?\s+(?P<y1>[0-9०-९౦-౯]{{4}}))?"
+    rf"|(?P<d2>[0-9०-९౦-౯]{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?(?P<m2>{_MONTH_ALT})(?:,?\s+(?P<y2>[0-9०-९౦-౯]{{4}}))?)"
+    rf"(?![\w\u0900-\u0963\u0966-\u097f\u0c00-\u0c7f]){_POST_SUFFIX}",
+    re.I,
+)
+_NUM_WORD_ALT = "|".join(
+    sorted(
+        (re.escape(k) for k in {**WORDS, "a": 1, "an": 1, "पाँच": 5, "पांच": 5} if isinstance(WORDS.get(k, 1), int)),
+        key=len,
+        reverse=True,
+    )
+)
+_DURATION_RE = re.compile(
+    rf"(?:{_PRE_BOUNDARY}(?P<prefix>available(?:\s+for)?|valid(?:\s+for)?|for(?:\s+the)?(?:\s+next)?|next|उपलब्ध|अगले|అందుబాటులో|రాబోయే)\s+)?"
+    rf"(?P<num>[0-9०-९౦-౯]{{1,3}}|{_NUM_WORD_ALT})\s*"
+    rf"(?P<unit>days?|weeks?|दिनों|दिन|हफ्ते|हफ़्ते|सप्ताह|రోజులు|రోజుల|వారాలు|వారాల)"
+    rf"(?:\s*(?:के\s+लिए|तक|వరకు|పాటు))?(?![\w\u0900-\u0963\u0966-\u097f\u0c00-\u0c7f])",
+    re.I,
+)
+_ISO_DATE_RE = re.compile(rf"(?:{_PRE_BOUNDARY}(?P<prefix>{_READY_PRE}|{_UNTIL_PRE})\s+)?(?P<iso>\d{{4}}-\d\d-\d\d)(?!\d){_POST_SUFFIX}", re.I)
+_REL_DAY_RE = re.compile(
+    rf"(?:{_PRE_BOUNDARY}(?P<prefix>{_READY_PRE}|{_UNTIL_PRE})\s+)?{_PRE_BOUNDARY}(?P<word>today|tomorrow|आज|ఈరోజు|నేడు|రేపు)(?![\w\u0900-\u0963\u0966-\u097f\u0c00-\u0c7f]){_POST_SUFFIX}",
+    re.I,
+)
 
 
-def extract(s:str,today:date)->Extracted:
-    s=normalize(s).casefold()
-    day=None
-    dates=re.findall(r"(?<!\d)\d{4}-\d\d-\d\d(?!\d)",s)
-    if len(dates)>1:
-        raise Clarify("dates")
-    if dates:
+def _resolve_month_date(today: date, month_tok: str, day_tok: str, year_tok: str | None) -> date:
+    month = _MONTHS[normalize(month_tok).casefold()]
+    day_num = int(day_tok.translate(_TRANS))
+    if year_tok:
+        yr = int(year_tok.translate(_TRANS))
         try:
-            day=date.fromisoformat(dates[0])
+            return date(yr, month, day_num)
         except ValueError as e:
             raise Clarify("dates") from e
-        s=s.replace(dates[0]," ")
-    if words(s,"today|आज|ఈరోజు|నేడు"):
-        if day: raise Clarify("dates")
-        day=today
-    if words(s,"tomorrow|రేపు"):
-        if day: raise Clarify("dates")
-        day=today+timedelta(days=1)
-    if words(s,"कल"):
+    try:
+        cand = date(today.year, month, day_num)
+    except ValueError as e:
+        raise Clarify("dates") from e
+    if (today - cand).days > 30:
+        try:
+            cand = date(today.year + 1, month, day_num)
+        except ValueError as e:
+            raise Clarify("dates") from e
+    return cand
+
+
+@dataclass(frozen=True)
+class Extracted:
+    values: dict[str, Any]
+    day: date | None
+    ready_on: date | None = None
+    available_until: date | None = None
+    duration_days: int | None = None
+
+
+def parse_dates(
+    s: str, today: date
+) -> tuple[str, date | None, date | None, date | None, int | None]:
+    s = normalize(s).casefold()
+    ready_on: date | None = None
+    available_until: date | None = None
+    unlabeled: date | None = None
+    duration_days: int | None = None
+
+    def _assign(prefix: str | None, parsed: date, suffix: str | None = None) -> None:
+        nonlocal ready_on, available_until, unlabeled
+        pre = (prefix or "").strip()
+        post = (suffix or "").strip()
+        if (pre and re.fullmatch(_UNTIL_PRE, pre, re.I)) or (post and re.fullmatch(_UNTIL_POST, post, re.I)):
+            if available_until and available_until != parsed:
+                raise Clarify("dates")
+            available_until = parsed
+        elif (pre and re.fullmatch(_READY_PRE, pre, re.I)) or (post and re.fullmatch(_READY_POST, post, re.I)):
+            if ready_on and ready_on != parsed:
+                raise Clarify("dates")
+            ready_on = parsed
+        else:
+            if unlabeled and unlabeled != parsed:
+                raise Clarify("dates")
+            unlabeled = parsed
+
+    def _sub_iso(m: re.Match[str]) -> str:
+        try:
+            parsed = date.fromisoformat(m.group("iso"))
+        except ValueError as e:
+            raise Clarify("dates") from e
+        _assign(m.group("prefix"), parsed, m.group("suffix"))
+        return " " * len(m.group(0))
+
+    s = _ISO_DATE_RE.sub(_sub_iso, s)
+
+    def _sub_month(m: re.Match[str]) -> str:
+        mtok = m.group("m1") or m.group("m2")
+        dtok = m.group("d1") or m.group("d2")
+        ytok = m.group("y1") or m.group("y2")
+        parsed = _resolve_month_date(today, mtok, dtok, ytok)
+        _assign(m.group("prefix"), parsed, m.group("suffix"))
+        return " " * len(m.group(0))
+
+    s = _MONTH_DAY_RE.sub(_sub_month, s)
+
+    if words(s, "कल"):
         raise Clarify("dates")
-    values={x.field:x.value for x in mentions(s)}
-    return Extracted(values,day)
+
+    def _sub_rel(m: re.Match[str]) -> str:
+        w = m.group("word").casefold()
+        parsed = today if w in {"today", "आज", "ఈరోజు", "నేడు"} else today + timedelta(days=1)
+        _assign(m.group("prefix"), parsed, m.group("suffix"))
+        return " " * len(m.group(0))
+
+    s = _REL_DAY_RE.sub(_sub_rel, s)
+
+    def _sub_dur(m: re.Match[str]) -> str:
+        nonlocal duration_days
+        ntok = m.group("num").translate(_TRANS).casefold()
+        if ntok.isdigit():
+            n = int(ntok)
+        elif ntok in {"a", "an"}:
+            n = 1
+        elif ntok in WORDS and isinstance(WORDS[ntok], int):
+            n = WORDS[ntok]
+        else:
+            raise Clarify("dates")
+        unit = m.group("unit").casefold()
+        mult = 7 if unit.startswith(("week", "हफ", "सप", "వార")) else 1
+        total = n * mult
+        if not 1 <= total <= 365:
+            raise Clarify("dates")
+        if duration_days is not None and duration_days != total:
+            raise Clarify("dates")
+        duration_days = total
+        return " " * len(m.group(0))
+
+    s = _DURATION_RE.sub(_sub_dur, s)
+    day: date | None
+    if unlabeled is None and ready_on and not available_until and not duration_days:
+        day = ready_on
+    elif unlabeled is None and available_until and not ready_on and not duration_days:
+        day = available_until
+    else:
+        day = unlabeled
+    return s, day, ready_on, available_until, duration_days
+
+
+def extract(s: str, today: date) -> Extracted:
+    cleaned, day, ready_on, available_until, duration_days = parse_dates(s, today)
+    values = {x.field: x.value for x in mentions(cleaned)}
+    return Extracted(values, day, ready_on=ready_on, available_until=available_until, duration_days=duration_days)
 
 def spoken_money(locale: Locale, paise: int) -> str:
     index = {"en": 0, "hi": 1, "te": 2}[locale]
@@ -203,8 +362,14 @@ def spoken_money(locale: Locale, paise: int) -> str:
     return price
 
 
-def seller_prompt(locale: Locale, record: dict[str, Any], question: str) -> str:
-    """Speak only validated draft figures. The card retains the complete field set."""
+def seller_prompt(
+    locale: Locale,
+    record: dict[str, Any],
+    question: str,
+    *,
+    updated_fields: set[str] | None = None,
+) -> str:
+    """Speak only newly validated fields (or full terms for review). Never repeat stale intro."""
     fields = record["fields"]
     qty, rate = fields.get("qty_kg"), fields.get("ask_rate_paise_per_kg")
     crop = record.get("commodity")
@@ -213,16 +378,77 @@ def seller_prompt(locale: Locale, record: dict[str, Any], question: str) -> str:
     index = {"en": 0, "hi": 1, "te": 2}[locale]
     if str(crop).casefold() == "tomato":
         crop = ("tomatoes", "टमाटर", "టమాటాలు")[index]
-    if not rate:
-        intro = (f"Sure, I can help you sell {qty} kilos of {crop}.",
-                 f"ठीक है, आपके पास {qty} किलो {crop} हैं।",
-                 f"సరే, మీ దగ్గర {qty} కిలోల {crop} ఉన్నాయి.")[index]
-    else:
+
+    if updated_fields is None:
+        if not rate:
+            intro = (f"Sure, I can help you sell {qty} kilos of {crop}.",
+                     f"ठीक है, आपके पास {qty} किलो {crop} हैं।",
+                     f"సరే, మీ దగ్గర {qty} కిలోల {crop} ఉన్నాయి.")[index]
+        else:
+            price = spoken_money(locale, rate)
+            intro = (f"I’ve noted {qty} kilos of {crop} at {price} per kilo.",
+                     f"मैंने {qty} किलो {crop} का भाव {price} प्रति किलो रखा है।",
+                     f"{qty} కిలోల {crop}కు కిలో ధర {price}గా నమోదు చేశాను.")[index]
+        return f"{intro} {question}"
+
+    parts: list[str] = []
+    if {"commodity_id", "qty_kg"} & updated_fields:
+        if "ask_rate_paise_per_kg" in updated_fields and rate:
+            price = spoken_money(locale, rate)
+            parts.append((
+                f"Got it, {qty} kilos of {crop} at {price} per kilo.",
+                f"ठीक है, {qty} किलो {crop} का भाव {price} प्रति किलो सहेजा।",
+                f"సరే, {qty} కిలోల {crop} కిలో ధర {price}గా సేవ్ చేశాను.",
+            )[index])
+        else:
+            parts.append((
+                f"Sure, I can help you sell {qty} kilos of {crop}.",
+                f"ठीक है, आपके पास {qty} किलो {crop} हैं।",
+                f"సరే, మీ దగ్గర {qty} కిలోల {crop} ఉన్నాయి.",
+            )[index])
+    elif "ask_rate_paise_per_kg" in updated_fields and rate:
         price = spoken_money(locale, rate)
-        intro = (f"I’ve noted {qty} kilos of {crop} at {price} per kilo.",
-                 f"मैंने {qty} किलो {crop} का भाव {price} प्रति किलो रखा है।",
-                 f"{qty} కిలోల {crop}కు కిలో ధర {price}గా నమోదు చేశాను.")[index]
-    return f"{intro} {question}"
+        parts.append((
+            f"Noted {price} per kilo.",
+            f"प्रति किलो भाव {price} सहेजा गया।",
+            f"కిలో ధర {price}గా నమోదు చేశాను.",
+        )[index])
+
+    if "ready_on" in updated_fields and fields.get("ready_on"):
+        d_ready = str(fields["ready_on"])
+        parts.append((
+            f"Ready from {d_ready}.",
+            f"तैयार होने की तिथि {d_ready} सहेजी।",
+            f"సిద్ధమయ్యే తేదీ {d_ready} నమోదు చేశాను.",
+        )[index])
+    if "available_until" in updated_fields and fields.get("available_until"):
+        d_until = str(fields["available_until"])[:10]
+        parts.append((
+            f"Available through {d_until}.",
+            f"{d_until} तक उपलब्ध सहेजा गया।",
+            f"{d_until} వరకు అందుబాటులో ఉంటుందని సేవ్ చేశాను.",
+        )[index])
+    if "locality_id" in updated_fields and fields.get("locality_id"):
+        parts.append((
+            "Using your registered locality.",
+            "आपका पंजीकृत स्थान सहेजा गया।",
+            "మీ నమోదిత ప్రాంతం సేవ్ చేశాను.",
+        )[index])
+    if "pickup_mode" in updated_fields and fields.get("pickup_mode"):
+        if fields["pickup_mode"] == "BUYER_PICKUP":
+            parts.append(("Buyer pickup noted.", "खरीदार द्वारा उठाव सहेजा गया।", "కొనుగోలుదారు తీసుకెళ్తారని సేవ్ చేశాను.")[index])
+        elif fields["pickup_mode"] == "SELLER_DELIVERY":
+            parts.append(("Seller delivery noted.", "विक्रेता डिलीवरी सहेजी गई।", "మీరు డెలివరీ చేస్తారని సేవ్ చేశాను.")[index])
+        else:
+            parts.append(("Pickup or delivery noted.", "उठाव या डिलीवरी सहेजी गई।", "తీసుకోవడం లేదా డెలివరీ సేవ్ చేశాను.")[index])
+    if "divisible" in updated_fields and fields.get("divisible") is not None:
+        if fields["divisible"]:
+            parts.append(("Partial purchases enabled.", "आंशिक बिक्री की अनुमति सहेजी गई।", "పాక్షిక కొనుగోలు అనుమతించాం.")[index])
+        else:
+            parts.append(("Whole lot only noted.", "केवल पूरा लॉट सहेजा गया।", "మొత్తం లాట్ మాత్రమే అని సేవ్ చేశాను.")[index])
+
+    ack = " ".join(parts)
+    return f"{ack} {question}".strip() if ack else question
 
 def spoken_summary(locale: Locale, answer: Answer) -> str:
     """Ordinary playback only. Recorded authorization has a separate exact readback."""
