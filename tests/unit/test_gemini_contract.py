@@ -384,3 +384,17 @@ def test_hindi_telugu_postpositional_dates_rates_and_dispatch_fixes() -> None:
     cmp_req = TurnRequest(client_turn_id=uuid4(), modality="TEXT", text="Compare 200 kg at market price")
     cmp_model = ModelInterpretation(intent="INFORMATION", target=Target(kind="NONE"), patches=[], requested_tool="compare_expenses", ambiguity=None)
     check_dispatch("compare 200 kg at market price", buyer, None, cmp_req, cmp_model)
+
+
+def test_agent_tool_declarations_and_speech_normalization() -> None:
+    from adapters.google_agent import _clean_speech_text
+    from intelligence.agent_tools import AGENT_SYSTEM_RULES, tool_declarations
+
+    seller_tools = {d["name"] for d in tool_declarations("SELLER")}
+    buyer_tools = {d["name"] for d in tool_declarations("BUYER")}
+    assert {"lookup_market_price", "save_produce_draft", "prepare_publish_listing", "remember_preference"} <= seller_tools
+    assert {"lookup_market_price", "search_marketplace_listings", "save_buyer_goal", "prepare_buyer_offer"} <= buyer_tools
+    forbidden = {"approve", "decide", "commit_agreement", "execute_proposal"}
+    assert not (forbidden & seller_tools) and not (forbidden & buyer_tools)
+    assert "Potato" in AGENT_SYSTEM_RULES
+    assert _clean_speech_text("**Tomato** draft saved:\n- 500 kg at ₹25/kg") == "Tomato draft saved:\n500 kg at ₹25/kg"

@@ -57,6 +57,15 @@ def resume_history(u: Uow, actor: Principal, turn_id: UUID) -> dict[str, Any]:
 def expire_history(u: Uow, limit: int) -> int:
     if not 1 <= limit <= 500:
         raise ValueError("Batch must contain 1 to 500 entries")
+    u.run(
+        """WITH due_mem AS (
+               SELECT id FROM conversation_memory
+                WHERE expires_at<=clock_timestamp()
+                ORDER BY expires_at,id LIMIT :limit FOR UPDATE SKIP LOCKED
+           )
+           DELETE FROM conversation_memory m USING due_mem WHERE m.id=due_mem.id""",
+        limit=limit,
+    )
     return u.run("""WITH due AS (
             SELECT id FROM turns WHERE modality IN ('TEXT','AUDIO') AND history_deleted_at IS NULL
             AND history_expires_at<=clock_timestamp() ORDER BY history_expires_at,id
@@ -93,6 +102,7 @@ def clear_history(u: Uow, actor: Principal, turn_id: UUID) -> None:
 
 if __name__ == "__main__":
     import argparse
+
     from adapters.access import Sql, engine
 
     parser = argparse.ArgumentParser(description="Expire optional dialogue for inactive accounts too")

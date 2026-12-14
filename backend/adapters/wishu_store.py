@@ -640,21 +640,314 @@ def bounded_context(u: Uow, p: Principal, task: Task | None, *, include_topic: b
     return context
 
 
-def live_context_brief(u: Uow, p: Principal, task: Task | None) -> str:
-    """Short actor-owned context summary to seed Gemini Live at connect/reconnect."""
-    ctx = bounded_context(u, p, task, include_topic=True)
-    parts: list[str] = []
-    tc = ctx.get("task_context")
-    if tc:
-        parts.append(f"ACTIVE TASK: {canonical(tc)}")
-    rt = ctx.get("recent_topic")
-    if rt:
-        parts.append(f"RECENT TOPIC: {canonical(rt)}")
-    ex = ctx.get("recent_exchanges") or []
-    if ex:
-        recent_lines = [
-            f"- User: {e.get('user_said') or ''} | Wishu: {e.get('assistant_said') or ''}"
-            for e in ex[-6:]
-        ]
-        parts.append("RECENT EXCHANGES:\n" + "\n".join(recent_lines))
-    return "\n".join(parts)[:1800]
+def _ensure_conversation(u: Uow, p: Principal) -> Row:
+    u.run("INSERT INTO conversations(user_id) VALUES (:actor) ON CONFLICT(user_id) DO NOTHING", actor=p.user_id)
+    row = u.one("SELECT * FROM conversations WHERE user_id=:actor", actor=p.user_id)
+    if not row:
+        raise Fault("CONVERSATION_UNAVAILABLE", 503)
+    return row
+
+
+def record_memory(
+    u: Uow,
+    p: Principal,
+    *,
+    channel: Literal["HTTP", "LIVE", "SYSTEM"],
+    speaker: Literal["USER", "ASSISTANT"],
+    content: str,
+    locale: Locale | None = None,
+    topic: str | None = None,
+    tool_calls: list[dict[str, Any]] | None = None,
+) -> None:
+    session(u, p)
+    cleaned = safe_visible(content).strip()[:3900]
+    if not cleaned:
+        return
+    conv = _ensure_conversation(u, p)
+    expiry = u.now() + timedelta(days=history_days())
+    topic_clean = safe_visible(topic).strip()[:120] if topic else None
+    tools_json = canonical(tool_calls[:8]) if tool_calls else None
+    u.run(
+        """INSERT INTO conversation_memory
+           (conversation_id, actor_id, channel, speaker, locale, content, topic, tool_calls, expires_at)
+           VALUES (:cid, :actor, :channel, :speaker, :locale, :content, :topic, CAST(:tools AS jsonb), :expiry)""",
+        cid=conv["id"],
+        actor=p.user_id,
+        channel=channel,
+        speaker=speaker,
+        locale=locale,
+        content=cleaned,
+        topic=topic_clean,
+        tools=tools_json,
+        expiry=expiry,
+    )
+
+
+def update_memory_state(
+    u: Uow,
+    p: Principal,
+    *,
+    summary: str | None = None,
+    patch: dict[str, Any] | None = None,
+    remove_keys: list[str] | None = None,
+) -> None:
+    session(u, p)
+    conv = _ensure_conversation(u, p)
+    state: dict[str, Any] = dict(conv.get("memory_state") or {})
+    if patch:
+        for k, v in patch.items():
+            key = safe_visible(str(k)).strip()[:64]
+            if not key:
+                continue
+            if v is None:
+                state.pop(key, None)
+            elif isinstance(v, (bool, int, float)):
+                state[key] = v
+            elif isinstance(v, list):
+                state[key] = [safe_visible(str(item))[:120] for item in v[:12]]
+            else:
+                state[key] = safe_visible(str(v)).strip()[:300]
+    for key in remove_keys or ():
+        state.pop(key, None)
+    # Cap serialized memory_state under 2 KB
+    while len(canonical(state).encode("utf-8")) > 2048 and state:
+        oldest = next(iter(state))
+        state.pop(oldest)
+    new_summary = safe_visible(summary).strip()[:1900] if summary is not None else conv.get("memory_summary")
+    u.run(
+        """UPDATE conversations
+              SET memory_summary=:summary,
+                  memory_state=CAST(:state AS jsonb),
+                  memory_updated_at=clock_timestamp()
+            WHERE id=:cid""",
+        summary=new_summary,
+        state=canonical(state),
+        cid=conv["id"],
+    )
+
+
+def load_agent_context(
+    u: Uow,
+    p: Principal,
+    *,
+    ui_context: Any = None,
+    current_task: Task | None = None,
+    limit: int = 18,
+) -> dict[str, Any]:
+    """Full owner-scoped memory + active commercial snapshot for the human agent."""
+    session(u, p)
+    profile = u.one(
+        """SELECT p.display_name, p.language, p.locality_id, p.preferences,
+                  l.office_name, l.district, l.state, l.pin
+             FROM profiles p
+             JOIN localities l ON l.id = p.locality_id
+            WHERE p.user_id = :actor""",
+        actor=p.user_id,
+    )
+    if not profile:
+        raise Fault("PROFILE_REQUIRED", 403)
+    conv = u.one("SELECT * FROM conversations WHERE user_id=:actor", actor=p.user_id)
+    resolved_task = current_task or (active_task(u, p, conv) if conv else None)
+    task_ctx = task_context_data(u, p, resolved_task) if resolved_task else None
+
+    owned_drafts: list[dict[str, Any]] = []
+    owned_listings: list[dict[str, Any]] = []
+    owned_goals: list[dict[str, Any]] = []
+    owned_quotes: list[dict[str, Any]] = []
+    if p.role == "SELLER":
+        for drow in u.all(
+            """SELECT id, version, fields FROM produce_drafts
+                WHERE seller_id=:actor AND state='DRAFT'
+                ORDER BY id DESC LIMIT 8""",
+            actor=p.user_id,
+        ):
+            f = drow.get("fields") or {}
+            cname = None
+            if f.get("commodity_id"):
+                cr = u.one("SELECT canonical_name FROM commodities WHERE id=:cid", cid=f["commodity_id"])
+                cname = cr["canonical_name"] if cr else None
+            owned_drafts.append(
+                {
+                    "id": str(drow["id"]),
+                    "revision": drow["version"],
+                    "commodity": cname,
+                    "qty_kg": f.get("qty_kg"),
+                    "rate_rupees_per_kg": (f["ask_rate_paise_per_kg"] / 100) if f.get("ask_rate_paise_per_kg") else None,
+                    "ready_on": str(f["ready_on"]) if f.get("ready_on") else None,
+                    "available_until": str(f["available_until"])[:10] if f.get("available_until") else None,
+                    "pickup_mode": f.get("pickup_mode"),
+                    "divisible": f.get("divisible"),
+                    "missing_fields": _missing_task_fields(f, "PRODUCE_DRAFT"),
+                }
+            )
+        for lrow in u.all(
+            """SELECT l.id, l.version, l.status, c.canonical_name AS commodity, l.remaining_qty_kg,
+                      l.ask_rate_paise_per_kg, l.ready_on, l.available_until, l.pickup_mode, l.divisible
+                 FROM listings l JOIN commodities c ON c.id=l.commodity_id
+                WHERE l.seller_id=:actor AND l.status='PUBLISHED' AND l.available_until>clock_timestamp()
+                ORDER BY l.confirmed_at DESC, l.id DESC LIMIT 8""",
+            actor=p.user_id,
+        ):
+            owned_listings.append(
+                {
+                    "id": str(lrow["id"]),
+                    "version": lrow["version"],
+                    "commodity": lrow["commodity"],
+                    "remaining_qty_kg": lrow["remaining_qty_kg"],
+                    "rate_rupees_per_kg": lrow["ask_rate_paise_per_kg"] / 100,
+                    "ready_on": str(lrow["ready_on"]),
+                    "available_until": str(lrow["available_until"])[:10],
+                    "pickup_mode": lrow["pickup_mode"],
+                    "divisible": lrow["divisible"],
+                }
+            )
+    else:
+        for grow in u.all(
+            """SELECT g.id, g.revision, g.status, c.canonical_name AS commodity, g.qty_kg,
+                      g.budget_mode, g.budget_paise, g.needed_by, g.pickup_mode,
+                      g.locality_scope, g.grade_policy, g.allow_multiple, g.supplier_mode
+                 FROM buyer_goals g LEFT JOIN commodities c ON c.id=g.commodity_id
+                WHERE g.buyer_id=:actor AND g.status<>'CLOSED'
+                ORDER BY g.id DESC LIMIT 8""",
+            actor=p.user_id,
+        ):
+            owned_goals.append(
+                {
+                    "id": str(grow["id"]),
+                    "revision": grow["revision"],
+                    "status": grow["status"],
+                    "commodity": grow.get("commodity"),
+                    "qty_kg": grow.get("qty_kg"),
+                    "budget_mode": grow.get("budget_mode"),
+                    "budget_rupees": (grow["budget_paise"] / 100) if grow.get("budget_paise") is not None else None,
+                    "needed_by": str(grow["needed_by"]) if grow.get("needed_by") else None,
+                    "pickup_mode": grow.get("pickup_mode"),
+                    "supplier_mode": grow.get("supplier_mode"),
+                    "missing_fields": _missing_task_fields(grow, "GOAL"),
+                }
+            )
+        for qrow in u.all(
+            """SELECT q.id, q.version, q.status, c.canonical_name AS commodity
+                 FROM quote_batches q LEFT JOIN commodities c ON c.id=q.commodity_id
+                WHERE q.buyer_id=:actor AND q.status<>'DISCARDED'
+                ORDER BY q.id DESC LIMIT 5""",
+            actor=p.user_id,
+        ):
+            owned_quotes.append(
+                {
+                    "id": str(qrow["id"]),
+                    "version": qrow["version"],
+                    "status": qrow["status"],
+                    "commodity": qrow.get("commodity"),
+                }
+            )
+
+    open_offers: list[dict[str, Any]] = []
+    for orow in u.all(
+        """SELECT o.id, o.version, o.state, c.canonical_name AS commodity,
+                  t.qty_kg, t.rate_paise_per_kg, t.collection_terms,
+                  sp.display_name AS seller_name, bp.display_name AS buyer_name
+             FROM offers o
+             JOIN offer_terms t ON t.offer_id=o.id AND t.terms_version=o.current_terms_version
+             JOIN listings l ON l.id=o.listing_id
+             JOIN commodities c ON c.id=l.commodity_id
+             JOIN profiles sp ON sp.user_id=o.seller_id
+             JOIN profiles bp ON bp.user_id=o.buyer_id
+            WHERE (o.buyer_id=:actor OR o.seller_id=:actor) AND o.state='OPEN'
+            ORDER BY o.id DESC LIMIT 8""",
+        actor=p.user_id,
+    ):
+        open_offers.append(
+            {
+                "id": str(orow["id"]),
+                "version": orow["version"],
+                "state": orow["state"],
+                "commodity": orow["commodity"],
+                "qty_kg": orow["qty_kg"],
+                "rate_rupees_per_kg": orow["rate_paise_per_kg"] / 100,
+                "pickup": (orow.get("collection_terms") or {}).get("pickup") if isinstance(orow.get("collection_terms"), dict) else None,
+                "counterparty": orow["buyer_name"] if p.role == "SELLER" else orow["seller_name"],
+            }
+        )
+
+    mem_rows = u.all(
+        """SELECT channel, speaker, locale, content, topic, tool_calls, created_at
+             FROM conversation_memory
+            WHERE actor_id=:actor AND expires_at>clock_timestamp()
+            ORDER BY created_at DESC, id DESC LIMIT :limit""",
+        actor=p.user_id,
+        limit=limit,
+    )
+    mem_history = [
+        {
+            "channel": m["channel"],
+            "speaker": m["speaker"],
+            "locale": m["locale"],
+            "content": safe_visible(m["content"])[:800],
+            "topic": m.get("topic"),
+            "tools": m.get("tool_calls"),
+        }
+        for m in reversed(mem_rows)
+    ]
+    if not mem_history:
+        for ex in recent_exchanges(u, p, limit=10):
+            if ex.get("user_said"):
+                mem_history.append({"channel": "HTTP", "speaker": "USER", "locale": ex.get("locale"), "content": ex["user_said"], "topic": ex.get("commodity")})
+            if ex.get("assistant_said"):
+                mem_history.append({"channel": "HTTP", "speaker": "ASSISTANT", "locale": ex.get("locale"), "content": ex["assistant_said"], "topic": ex.get("commodity")})
+
+    selected_ctx = None
+    if ui_context is not None:
+        selected_ctx = {"kind": ui_context.kind, "id": str(ui_context.id), "version": ui_context.version}
+
+    return {
+        "profile": {
+            "display_name": profile["display_name"],
+            "role": p.role,
+            "language": profile["language"],
+            "locality": f"{profile['office_name']}, {profile['district']}, {profile['state']}",
+            "district": profile["district"],
+            "state": profile["state"],
+            "preferences": dict(profile.get("preferences") or {}),
+        },
+        "active_task": task_ctx,
+        "owned_drafts": owned_drafts,
+        "owned_listings": owned_listings,
+        "owned_goals": owned_goals,
+        "owned_quotes": owned_quotes,
+        "open_offers": open_offers,
+        "ui_context": selected_ctx,
+        "memory_summary": conv.get("memory_summary") if conv else None,
+        "memory_state": dict(conv.get("memory_state") or {}) if conv else {},
+        "recent_memory": mem_history,
+        "recent_topic": recent_topic_context(u, p),
+    }
+
+
+def live_context_brief(u: Uow, p: Principal, task: Task | dict[str, Any] | None) -> str:
+    """Rich actor-owned context summary + persistent PG memory to seed Gemini Live at connect/reconnect."""
+    t_obj = Task.model_validate(task) if isinstance(task, dict) else task
+    ctx = load_agent_context(u, p, current_task=t_obj, limit=12)
+    prof = ctx["profile"]
+    parts: list[str] = [
+        f"USER PROFILE: name={prof['display_name']}, role={prof['role']}, language={prof['language']}, locality={prof['locality']}, prefs={canonical(prof['preferences'])}"
+    ]
+    if ctx.get("memory_summary"):
+        parts.append(f"CONVERSATION SUMMARY: {ctx['memory_summary']}")
+    if ctx.get("memory_state"):
+        parts.append(f"REMEMBERED FACTS & PREFERENCES: {canonical(ctx['memory_state'])}")
+    if ctx.get("active_task"):
+        parts.append(f"ACTIVE TASK: {canonical(ctx['active_task'])}")
+    if ctx.get("owned_drafts"):
+        parts.append(f"SELLER DRAFTS: {canonical(ctx['owned_drafts'][:4])}")
+    if ctx.get("owned_listings"):
+        parts.append(f"PUBLISHED LISTINGS: {canonical(ctx['owned_listings'][:4])}")
+    if ctx.get("owned_goals"):
+        parts.append(f"BUYER GOALS: {canonical(ctx['owned_goals'][:4])}")
+    if ctx.get("open_offers"):
+        parts.append(f"OPEN OFFERS: {canonical(ctx['open_offers'][:4])}")
+    mem = ctx.get("recent_memory") or []
+    if mem:
+        lines = [f"- {m['speaker']} ({m.get('locale') or 'en'}): {m['content'][:280]}" for m in mem[-10:]]
+        parts.append("RECENT MEMORY:\n" + "\n".join(lines))
+    return "\n".join(parts)[:3600]

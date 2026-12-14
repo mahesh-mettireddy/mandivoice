@@ -1,8 +1,9 @@
 // Adapted from CauseCall VoiceLiveBar. Each connection owns its capture and playback.
 import {liveSocket} from '../api'
 export type LiveState='connecting'|'listening'|'thinking'|'speaking'
+export type LiveCaption={user:string;assistant:string}
 export function startNative<T extends {proposal_id?:string;outcome:string}>(
- state:(s:LiveState)=>void,artifact:(turn:T)=>void,ended:(failed:boolean)=>void){
+ state:(s:LiveState)=>void,artifact:(turn:T)=>void,ended:(failed:boolean)=>void,caption?:(c:LiveCaption)=>void){
  const ctx=new AudioContext()
  const socket=liveSocket()
  socket.binaryType='arraybuffer'
@@ -77,6 +78,8 @@ export function startNative<T extends {proposal_id?:string;outcome:string}>(
    else state('listening')
   }else if(msg.type==='thinking'){
    complete=false;state('thinking')
+  }else if(msg.type==='caption'&&caption){
+   caption({user:String(msg.user??''),assistant:String(msg.assistant??'')})
   }else if(msg.type==='artifact'){
    const turn:T=msg.turn
    review=!!turn.proposal_id||turn.outcome==='APPROVAL_REQUIRED'

@@ -5,8 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-from time import monotonic
 from dataclasses import replace
+from time import monotonic
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -20,8 +20,10 @@ from adapters import wishu_history
 from adapters import wishu_store as store
 from adapters.access import Sql, database, engine, principal
 from adapters.farmer_http import market_data
-from adapters.google_gemini import configure_gemini
-from adapters.google_speech import configure_voice, LOCALES
+from adapters.google_agent import GoogleAgent
+from adapters.google_gemini import GoogleGemini, configure_gemini
+from adapters.google_speech import LOCALES, configure_voice
+from commerce import procurement, quotes, supply
 from intelligence.contracts import (
     REGISTRY,
     AgentTurnResult,
@@ -34,15 +36,22 @@ from intelligence.contracts import (
     ProviderError,
     Target,
     Task,
-    TurnRequest,
     TranscriptResult,
+    TurnRequest,
 )
-from intelligence.dialogue import NEW_TASK_PATTERN, clarification, crops, parse_dates, spoken_summary, tr, words
-from commerce import procurement, quotes, supply
+from intelligence.dialogue import (
+    NEW_TASK_PATTERN,
+    clarification,
+    crops,
+    parse_dates,
+    spoken_summary,
+    tr,
+    words,
+)
 from intelligence.gateway import Gateway
 from intelligence.history import history_days, safe_visible
 from intelligence.numbers import grounded_mentions, normalize, validate_interpretation
-from intelligence.tools import draft_rate_reply, execute, market_question, market_result, check_dispatch
+from intelligence.tools import check_dispatch, draft_rate_reply, execute, market_question, market_result
 from market import reference
 from shared.core import Fault, Principal, Uow, require
 
@@ -53,6 +62,15 @@ configure_gemini(gateway)
 MAX_BYTES = 5 * 1024 * 1024
 
 
+def _agent_ready() -> bool:
+    if gateway.agent is None:
+        return False
+    # Preserve tests that monkeypatch gateway.models to () or a mock LanguageModelPort.
+    if not isinstance(gateway.agent, GoogleAgent):
+        return True
+    return len(gateway.models) == 1 and isinstance(gateway.models[0], GoogleGemini)
+
+
 @router.get("/capabilities")
 def capabilities(p: Principal = Depends(principal)) -> dict[str, Any]:
     from adapters.wishu_live import enabled
@@ -60,7 +78,7 @@ def capabilities(p: Principal = Depends(principal)) -> dict[str, Any]:
     return {
         "native_live": enabled(),
         "tools": sorted(REGISTRY[p.role]),
-        "llm": bool(gateway.models),
+        "llm": bool(gateway.models or gateway.agent),
         "stt": bool(gateway.listeners),
         "tts": bool(gateway.speaker),
         "locales": ["en", "hi", "te"],
@@ -69,7 +87,7 @@ def capabilities(p: Principal = Depends(principal)) -> dict[str, Any]:
         ),
         "speech_locales": sorted(getattr(gateway.speaker, "voices", {})),
         "history_retention_days": history_days(),
-        "mode": "ASSISTED" if gateway.models else "STRUCTURED",
+        "mode": "ASSISTED" if (gateway.models or gateway.agent) else "STRUCTURED",
     }
 
 
@@ -164,8 +182,13 @@ def _finish(
                 if monotonic() >= deadline:
                     raise Fault("EXPIRED_TURN", 409)
                 if spoken:
-                    result = result.model_copy(update=dict(transcript=safe_visible(spoken.text),
-                        transcript_mode=spoken.mode,transcript_provider=spoken.provider))
+                    result = result.model_copy(
+                        update={
+                            "transcript": safe_visible(spoken.text),
+                            "transcript_mode": spoken.mode,
+                            "transcript_provider": spoken.provider,
+                        }
+                    )
                 speaker = gateway.speaker
                 available = speaker is not None and t.locale in getattr(speaker, "voices", LOCALES)
                 saved = store.save(u, p, t, result, available, provider_transcript)
@@ -284,7 +307,18 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
             and not words(normalized_input, r"\badd\b|जोड़ें|చేర్చు")
         )
         relevant_task = None if new_task or quote_switch or r.ui_context else claim.task
-        if gateway.models:
+        if _agent_ready() and gateway.agent is not None:
+            until = min(deadline, monotonic() + max(gateway.model_seconds, 15.0))
+            answer = await gateway.agent.respond(
+                p,
+                claim.locale,
+                r.text or "",
+                channel="HTTP",
+                ui_context=r.ui_context,
+                current_task=relevant_task,
+                deadline=until,
+            )
+        elif gateway.models:
             selected = r.ui_context or relevant_task
             target = Target(kind=selected.kind, id=selected.id) if selected else Target(kind="NONE")
             model_req = ModelRequest(
@@ -299,8 +333,9 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
             interpretation = await gateway.call(
                 gateway.models, lambda model: model.interpret(model_req, until), until
             )
-            from market.reference import INDIA
             from datetime import datetime
+
+            from market.reference import INDIA
             reply_text = draft_rate_reply(r.text or "", relevant_task)
             cleaned_text = (
                 parse_dates(reply_text, datetime.now(INDIA).date())[0]
@@ -419,7 +454,13 @@ def _speech_source(p: Principal, id: UUID, attempt: UUID) -> tuple[CanonicalSpee
                  || jsonb_build_object('speech_attempt',CAST(:attempt AS text))
                  WHERE actor_id=:owner AND client_turn_id=:key""", owner=p.user_id, key=id, attempt=str(attempt))
         info = store.lookup(u, p, id)["safe_result"]
-        return CanonicalSpeech(text=spoken_summary(info["locale"], saved)), info["locale"]
+        is_review = len(saved.cards) == 1 and saved.cards[0].kind == "REVIEW"
+        speech_text = (
+            saved.text
+            if _agent_ready() and saved.text and not is_review
+            else spoken_summary(info["locale"], saved)
+        )
+        return CanonicalSpeech(text=speech_text), info["locale"]
 
 
 def _speech_finished(p: Principal, id: UUID, attempt: UUID, success: bool) -> None:

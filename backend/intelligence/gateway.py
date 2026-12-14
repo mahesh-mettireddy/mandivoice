@@ -5,10 +5,10 @@ import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from time import monotonic
-from typing import TypeVar
+from typing import Any, TypeVar
 
-from intelligence.telemetry import measure
 from intelligence.contracts import LanguageModelPort, ProviderError, SpeechToTextPort, TextToSpeechPort
+from intelligence.telemetry import measure
 
 T=TypeVar("T")
 R=TypeVar("R")
@@ -19,6 +19,7 @@ class Gateway:
     models: Sequence[LanguageModelPort]=()
     listeners: Sequence[SpeechToTextPort]=()
     speaker: TextToSpeechPort|None=None
+    agent: Any | None = None
     cooldown_until:dict[int,float]=field(default_factory=dict)
     turn_seconds:float=20
     model_seconds:float=12

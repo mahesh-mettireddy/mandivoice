@@ -1221,3 +1221,164 @@ def test_buyer_goal_exclude_supplier_disabled_seller_quote_switch_and_live_fault
         asyncio.run(run_recv())
         assert {"type": "complete"} in sent_ws
 
+
+def test_agent_memory_crop_switching_and_multi_tool_continuity(monkeypatch):
+    """Persistent PostgreSQL memory across multi-turn HTTP agent + separate Potato draft after Tomato."""
+    from uuid import UUID
+    from adapters import wishu_store as store
+    from adapters.access import Sql, engine
+    from adapters.google_agent import GoogleAgent
+    from adapters.google_gemini import GoogleGemini
+    from shared.core import Principal
+
+    class ScriptedAgentTransport:
+        def __init__(self, script):
+            self.script = list(script)
+            self.requests = []
+
+        async def post(self, url, body, deadline):
+            self.requests.append(body)
+            return self.script.pop(0)
+
+    def fc(name, args):
+        return {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"functionCall": {"name": name, "args": args}}]}}]}
+
+    def txt(s):
+        return {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": s}]}}]}
+
+    script = [
+        # Turn 1: Save 500 kg Tomatoes
+        fc("save_produce_draft", {"commodity_name": "Tomato", "qty_kg": 500}),
+        txt("Got it! Saved 500 kg of Tomato in a fresh draft. What price per kg would you like?"),
+        # Turn 2: Ask Potato market price (must NOT mutate Tomato draft!)
+        fc("lookup_market_price", {"commodity_name": "Potato"}),
+        txt("Potato prices from the market dataset are shown on screen. Your 500 kg Tomato draft is unchanged."),
+        # Turn 3: Create a SEPARATE Potato draft cleanly
+        fc("save_produce_draft", {"commodity_name": "Potato", "qty_kg": 200}),
+        txt("Opened a separate Potato draft for 200 kg alongside your Tomato draft."),
+        # Turn 4: Store lasting preference + general memory note
+        fc("remember_preference", {"fact_key": "favorite_pickup", "fact_value": "Buyer picks up from farm gate", "communication_style": "short and warm"}),
+        txt("Noted! I will remember buyer pickup from farm gate and keep replies short and warm."),
+    ]
+    transport = ScriptedAgentTransport(script)
+    agent = GoogleAgent("test-project", "asia-south1", "gemini-3.5-flash-lite", transport)
+    monkeypatch.setattr(wishu_http.gateway, "models", (GoogleGemini("test-project", "asia-south1", "gemini-3.5-flash-lite", transport),))
+    monkeypatch.setattr(wishu_http.gateway, "agent", agent)
+
+    with client() as seller:
+        _, profile = register(seller)
+        r1 = seller.post("/api/v1/wishu/turn", json={"client_turn_id": str(uuid4()), "modality": "TEXT", "text": "Hi Wishu, I have 500 kg of tomatoes to sell"})
+        assert r1.status_code == 200
+        j1 = r1.json()
+        assert j1["outcome"] == "DRAFT" and j1["cards"][0]["data"]["commodity"] == "Tomato"
+        tomato_id = j1["task_ref"]["id"]
+
+        r2 = seller.post("/api/v1/wishu/turn", json={"client_turn_id": str(uuid4()), "modality": "TEXT", "text": "What is potato price?", "task_ref": j1["task_ref"]})
+        assert r2.status_code == 200
+        j2 = r2.json()
+        assert j2["cards"][0]["kind"] == "MARKET" and j2["cards"][0]["data"]["commodity"] == "Potato"
+        assert "Tomato draft is unchanged" in j2["text"]
+
+        r3 = seller.post("/api/v1/wishu/turn", json={"client_turn_id": str(uuid4()), "modality": "TEXT", "text": "Sell 200 kg potatoes too", "task_ref": j1["task_ref"]})
+        assert r3.status_code == 200
+        j3 = r3.json()
+        assert j3["outcome"] == "DRAFT" and j3["cards"][0]["data"]["commodity"] == "Potato"
+        assert j3["task_ref"]["id"] != tomato_id
+
+        r4 = seller.post("/api/v1/wishu/turn", json={"client_turn_id": str(uuid4()), "modality": "TEXT", "text": "Remember buyer pickup at farm gate and keep replies short", "task_ref": j3["task_ref"]})
+        assert r4.status_code == 200
+        assert "Remembered Facts & Preferences" in transport.requests[-1]["systemInstruction"]["parts"][0]["text"] or "Potato" in transport.requests[-1]["systemInstruction"]["parts"][0]["text"]
+
+        # Verify persistent PostgreSQL memory rows & brief & clear_history cleanup.
+        with engine.begin() as conn:
+            u = Sql(conn)
+            sess_row = u.one("SELECT id FROM sessions WHERE user_id=:a ORDER BY created_at DESC LIMIT 1", a=profile["id"])
+            p = Principal(user_id=UUID(profile["id"]), role="SELLER", session_id=UUID(str(sess_row["id"])))
+            ctx = store.load_agent_context(u, p)
+            assert len(ctx["owned_drafts"]) == 2
+            assert {d["commodity"] for d in ctx["owned_drafts"]} == {"Tomato", "Potato"}
+            assert ctx["memory_state"].get("favorite_pickup") == "Buyer picks up from farm gate"
+            assert len(ctx["recent_memory"]) == 8  # 4 USER + 4 ASSISTANT persisted in conversation_memory
+            brief = store.live_context_brief(u, p, j3["task_ref"])
+            assert "Potato" in brief and "Tomato" in brief
+
+        hist = seller.get("/api/v1/wishu/history").json()["items"]
+        assert hist
+        clr = seller.delete(f"/api/v1/wishu/history/{hist[0]['id']}")
+        assert clr.status_code == 204
+        from adapters import wishu_history
+        with engine.begin() as conn:
+            u = Sql(conn)
+            u.run("UPDATE conversation_memory SET expires_at=clock_timestamp()-interval '1 minute' WHERE actor_id=:a", a=profile["id"])
+            wishu_history.expire_history(u, 500)
+            assert u.one("SELECT count(*) AS n FROM conversation_memory WHERE actor_id=:a", a=profile["id"])["n"] == 0
+
+
+def test_live_socket_granular_direct_tools_and_memory(monkeypatch):
+    """Gemini Live direct granular function calling (save_produce_draft) + caption + PG memory persistence."""
+    import asyncio
+    from contextlib import asynccontextmanager
+    from adapters import wishu_live
+    from adapters.access import Sql, engine
+
+    t = pytest.importorskip("google.genai.types")
+    monkeypatch.setenv("WISHU_LIVE", "1")
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "test-only")
+    assert len(wishu_live.config("en", role="SELLER").tools[0].function_declarations) >= 15
+
+    sent_tool_res = []
+
+    class GranularLive:
+        def __init__(self):
+            self.step = 0
+            self.answered = asyncio.Event()
+
+        async def send_realtime_input(self, audio):
+            pass
+
+        async def send_tool_response(self, function_responses):
+            sent_tool_res.append(function_responses[0].response)
+            self.answered.set()
+
+        async def receive(self):
+            if self.step == 0:
+                self.step = 1
+                yield t.LiveServerMessage(server_content={"input_transcription": {"text": "Sell 300 kg potatoes please", "finished": True}})
+                yield t.LiveServerMessage(tool_call={"function_calls": [{"id": "g1", "name": "save_produce_draft", "args": {"commodity_name": "Potato", "qty_kg": 300}}]})
+                await asyncio.wait_for(self.answered.wait(), 5)
+                yield t.LiveServerMessage(server_content={"output_transcription": {"text": "Saved 300 kg Potato draft."}})
+                yield t.LiveServerMessage(server_content={"model_turn": {"parts": [{"inline_data": {"mime_type": "audio/pcm;rate=24000", "data": bytes(480)}}]}})
+                yield t.LiveServerMessage(server_content={"turn_complete": True})
+                return
+            await asyncio.sleep(5)
+
+    @asynccontextmanager
+    async def fixture(language, context_summary=None, role=None):
+        assert language == "en" and role == "SELLER"
+        yield GranularLive()
+
+    monkeypatch.setattr(wishu_live, "connect", fixture)
+    with client() as owner:
+        _, profile = register(owner)
+        with owner.websocket_connect("ws://127.0.0.1/api/v1/wishu/live") as ws:
+            ws.send_text(profile["csrf"])
+            assert ws.receive_json()["type"] == "ready"
+            assert ws.receive_json()["type"] == "thinking"
+            art = ws.receive_json()
+            assert art["type"] == "artifact" and art["turn"]["cards"][0]["data"]["commodity"] == "Potato"
+            cap = ws.receive_json()
+            assert cap["type"] == "caption" and "Potato" in cap["assistant"]
+            assert ws.receive_bytes() == bytes(480)
+            assert ws.receive_json()["type"] == "complete"
+            ws.close()
+
+        assert sent_tool_res[0]["ok"] is True and sent_tool_res[0]["commodity"] == "Potato"
+        with engine.begin() as conn:
+            rows = Sql(conn).all(
+                "SELECT channel, speaker, content FROM conversation_memory WHERE actor_id=:a ORDER BY created_at ASC",
+                a=profile["id"],
+            )
+            assert [(r["channel"], r["speaker"]) for r in rows] == [("LIVE", "USER"), ("LIVE", "ASSISTANT")]
+            assert "Potato" in rows[1]["content"]
+
+

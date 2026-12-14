@@ -89,15 +89,16 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
  const loop=useRef<{turns:number;timer:number;retry?:string;lastPrompt?:string;heard?:boolean}|null>(null)
  const [ordinary,setHandsFree]=useState(false)
  const [native,setNative]=useState<LiveState>()
+ const [liveCaption,setLiveCaption]=useState<{user:string;assistant:string}>()
  const liveStop=useRef<(()=>void)|undefined>(undefined)
  const handsFree=ordinary||!!native
  function beginLive(){
   if(busy||liveStop.current||document.hidden||selection||needsReview)return
-  stopSpeech();task.clear();setWarning('');setNative('connecting')
+  stopSpeech();task.clear();setWarning('');setLiveCaption(undefined);setNative('connecting')
   const finish=(failed:boolean)=>{
    liveStop.current=undefined
    if(!active.current)return
-   setNative(undefined);reload(n=>n+1)
+   setNative(undefined);setLiveCaption(undefined);reload(n=>n+1)
    if(failed)setWarning(t('Live voice stopped. Check saved tasks, then use the regular microphone or type.',
      'लाइव आवाज़ रुक गई। सहेजे काम देखें, फिर माइक या लिखकर जारी रखें।',
      'లైవ్ వాయిస్ ఆగింది. సేవ్ చేసిన పనులు చూసి మైక్ లేదా టైపింగ్ వాడండి.'))
@@ -106,7 +107,7 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
    liveStop.current=startNative<Turn>(setNative,turn=>{
     setReply(turn);setInput('');reload(n=>n+1)
     if(turn.outcome==='DRAFT')changed()
-   },finish)
+   },finish,c=>setLiveCaption(c))
   }catch{finish(true)}
  }
  const [resumeAt,setResumeAt]=useState<number|null>(null)
@@ -516,6 +517,11 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
     :t('The microphone is unavailable. Check permissions or type instead.','माइक्रोफ़ोन उपलब्ध नहीं है। अनुमति जाँचें या लिखें।','మైక్రోఫోన్ అందుబాటులో లేదు. అనుమతులను చూడండి లేదా టైప్ చేయండి.')}</p>}
   {warning&&<p role="alert" className="notice">{warning}</p>}
   <ErrorBox error={cap.error} retry={cap.refresh}/>
+
+  {native&&liveCaption&&(liveCaption.user||liveCaption.assistant)&&<section className="conversation" aria-live="polite" data-testid="live-caption">
+   {liveCaption.user&&<div className="said rise"><small>{t('You said','आपने कहा','మీరు చెప్పింది')}</small><p>{liveCaption.user}</p></div>}
+   {liveCaption.assistant&&<div className="wishu-says rise"><span className="wishu-mark" aria-hidden="true">W</span><div className="stack compact"><p>{liveCaption.assistant}</p></div></div>}
+  </section>}
 
   {!handsFree&&!reply&&hints.length>0&&!processing&&!recorder.recording&&!recorder.pending&&<div className="hints" aria-label={t('Examples','उदाहरण','ఉదాహరణలు')}>
    {hints.map(h=><button key={h} type="button" className="hint" onClick={()=>{setInput(h);openTyping()}}>“{h}”</button>)}</div>}

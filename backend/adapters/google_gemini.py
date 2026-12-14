@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from pydantic import ValidationError
 
+from adapters.google_agent import GoogleAgent
 from adapters.google_speech import ADCTransport, GoogleTransport
 from intelligence.contracts import ModelInterpretation, ModelRequest, ProviderError
 from intelligence.gateway import Gateway
@@ -144,3 +145,5 @@ def configure_gemini(gateway: Gateway) -> None:
         LOG.warning("Gemini disabled: install the voice dependency extra")
         return
     gateway.models = (GoogleGemini(project, location, model, ADCTransport(project)),)
+    if os.getenv("WISHU_AGENTIC", "1") == "1":
+        gateway.agent = GoogleAgent(project, location, model, ADCTransport(project))
