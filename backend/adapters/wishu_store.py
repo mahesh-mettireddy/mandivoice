@@ -683,6 +683,22 @@ def record_memory(
     )
 
 
+def set_active_task(u: Uow, p: Principal, task: Task) -> dict[str, Any]:
+    """Persist the actor's current active task onto conversations and bump generation (used by Gemini Live tools)."""
+    session(u, p)
+    verified = owned(u, p, task)
+    conv = _ensure_conversation(u, p)
+    u.run(
+        """UPDATE conversations
+              SET active_task_kind=:kind, active_task_id=:tid, generation=generation+1
+            WHERE id=:cid""",
+        kind=verified.kind,
+        tid=verified.id,
+        cid=conv["id"],
+    )
+    return tasks(u, p)
+
+
 def update_memory_state(
     u: Uow,
     p: Principal,

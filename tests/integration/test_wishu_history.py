@@ -1373,6 +1373,8 @@ def test_live_socket_granular_direct_tools_and_memory(monkeypatch):
             ws.close()
 
         assert sent_tool_res[0]["ok"] is True and sent_tool_res[0]["commodity"] == "Potato"
+        tasks_after = owner.get("/api/v1/wishu/tasks").json()
+        assert tasks_after["active_card"]["data"]["commodity"] == "Potato"
         with engine.begin() as conn:
             rows = Sql(conn).all(
                 "SELECT channel, speaker, content FROM conversation_memory WHERE actor_id=:a ORDER BY created_at ASC",

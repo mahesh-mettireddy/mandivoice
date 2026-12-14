@@ -245,9 +245,12 @@ class Bridge:
             "next_question": next_question,
         }
 
-    def _resync(self) -> dict[str, Any]:
+    def _resync(self, active: Any = None) -> dict[str, Any]:
         with engine.begin() as conn:
-            return store.tasks(Sql(conn), self.p)
+            u = Sql(conn)
+            if active is not None:
+                return store.set_active_task(u, self.p, active)
+            return store.tasks(u, self.p)
 
     async def direct_tools(self, calls: list[Any], user_transcript: str) -> None:
         from google.genai import types as t
@@ -283,7 +286,7 @@ class Bridge:
 
         if eff.cards or eff.task_ref or eff.proposal_id:
             if eff.task_ref is not None:
-                fresh = await run_in_threadpool(self._resync)
+                fresh = await run_in_threadpool(self._resync, eff.task_ref)
                 self.generation = fresh["generation"]
                 self.task = eff.task_ref or fresh["active_task"]
             self.review = bool(eff.proposal_id or eff.outcome == "APPROVAL_REQUIRED")

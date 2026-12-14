@@ -43,6 +43,7 @@ def _clean_speech_text(raw: str) -> str:
     """Strip markdown markers so responses read naturally on screen and via TTS."""
     txt = (raw or "").strip()
     txt = re.sub(r"\*\*(.*?)\*\*", r"\1", txt)
+    txt = re.sub(r"\*([^*\n]+)\*", r"\1", txt)
     txt = re.sub(r"__(.*?)__", r"\1", txt)
     txt = re.sub(r"(?m)^\s{0,3}#{1,6}\s+", "", txt)
     txt = re.sub(r"(?m)^\s*[-*•]\s+", "", txt)
