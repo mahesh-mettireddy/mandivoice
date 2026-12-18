@@ -111,6 +111,8 @@ class GoogleAgent:
     model: str
     transport: GoogleTransport
     max_tool_rounds: int = 5
+    api_mode: str = "vertex"
+    max_output_tokens: int = 1024
 
     async def _generate(
         self,
@@ -119,26 +121,30 @@ class GoogleAgent:
         tools: list[dict[str, Any]] | None,
         deadline: float,
     ) -> list[dict[str, Any]]:
-        host = (
-            "aiplatform.googleapis.com"
-            if self.location == "global"
-            else f"{self.location}-aiplatform.googleapis.com"
-        )
-        model = f"projects/{self.project}/locations/{self.location}/publishers/google/models/{self.model}"
+        if self.api_mode == "developer_api":
+            endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
+        else:
+            host = (
+                "aiplatform.googleapis.com"
+                if self.location == "global"
+                else f"{self.location}-aiplatform.googleapis.com"
+            )
+            model = f"projects/{self.project}/locations/{self.location}/publishers/google/models/{self.model}"
+            endpoint = f"https://{host}/v1/{model}:generateContent"
         body: dict[str, Any] = {
             "systemInstruction": {"parts": [{"text": system_text}]},
             "contents": contents,
             "generationConfig": {
                 "temperature": 0.35,
                 "candidateCount": 1,
-                "maxOutputTokens": 1024,
+                "maxOutputTokens": self.max_output_tokens,
             },
         }
         if tools:
             body["tools"] = tools
             body["toolConfig"] = {"functionCallingConfig": {"mode": "AUTO"}}
 
-        result = await self.transport.post(f"https://{host}/v1/{model}:generateContent", body, deadline)
+        result = await self.transport.post(endpoint, body, deadline)
         try:
             usage(result.get("usageMetadata"))
             if result.get("promptFeedback", {}).get("blockReason"):

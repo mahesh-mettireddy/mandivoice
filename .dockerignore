@@ -1,4 +1,5 @@
 .git
+.github
 .models
 .tmp*
 **/node_modules
@@ -6,10 +7,20 @@
 **/__pycache__
 **/.pytest_cache
 frontend/dist
+frontend/tests
+frontend/playwright-report
+frontend/test-results
 backend/tests
+tests
+verification
+scripts
 data/app.db*
 docs
 .kiro
+*.md
+LICENSE
+compose*.yaml
+docker-compose.yml
 
 **/.mypy_cache
 **/.ruff_cache
@@ -20,8 +31,6 @@ deployment.env
 **/deployment.env
 *.pem
 *.key
-frontend/playwright-report
-frontend/test-results
 **/*.pem
 **/*.key
 **/*credentials*.json

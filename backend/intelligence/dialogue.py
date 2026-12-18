@@ -34,6 +34,10 @@ MESSAGES={
             "फसल का मंडी भाव पूछें या फसल, मात्रा और दाम बताएँ। फॉर्म का विकल्प भी है।",
             "మార్కెట్ ధర అడగండి లేదా పంట, పరిమాణం, ధర చెప్పండి. ఫారమ్ కూడా వాడవచ్చు."),
     "unavailable":("This service is unavailable. Please type or use the form.","यह सेवा उपलब्ध नहीं है। टाइप करें या फॉर्म का उपयोग करें।","ఈ సేవ అందుబాటులో లేదు. టైప్ చేయండి లేదా ఫారమ్ వాడండి."),
+    "invalid_key":("The configured AI API key was rejected. Check GEMINI_API_KEY in .env or switch AI_PROVIDER=offline.","कॉन्फ़िगर की गई AI API कुंजी अस्वीकार कर दी गई। .env में GEMINI_API_KEY जाँचें या AI_PROVIDER=offline चुनें।","AI API కీ తిరస్కరించబడింది. .envలో GEMINI_API_KEY తనిఖీ చేయండి లేదా AI_PROVIDER=offline ఎంచుకోండి."),
+    "quota_exhausted":("Your AI API quota is exhausted. Wait for quota reset or switch AI_PROVIDER=offline (no paid fallback is enabled).","AI API कोटा समाप्त हो गया है। कोटा रीसेट की प्रतीक्षा करें या AI_PROVIDER=offline चुनें।","AI API కోటా అయిపోయింది. కోటా రీసెట్ అయ్యే వరకు వేచి ఉండండి లేదా AI_PROVIDER=offline ఎంచుకోండి."),
+    "model_unavailable":("The configured AI model is unavailable. Check GEMINI_TEXT_MODEL / OLLAMA_MODEL in .env.","कॉन्फ़िगर किया गया AI मॉडल उपलब्ध नहीं है। .env में मॉडल का नाम जाँचें।","కాన్ఫిగర్ చేసిన AI మోడల్ అందుబాటులో లేదు. .envలో మోడల్ పేరు తనిఖీ చేయండి."),
+    "rate_limit":("AI request limit reached. Please wait a moment and try again.","AI अनुरोध सीमा पूरी हो गई। कृपया थोड़ी देर बाद फिर प्रयास करें।","AI అభ్యర్థన పరిమితి చేరుకుంది. దయచేసి కొద్దిసేపటి తర్వాత ప్రయత్నించండి."),
     "review":("Review only. Check all terms and decide on screen.","केवल समीक्षा। शर्तें जाँचकर स्क्रीन पर निर्णय लें।","సమీక్ష మాత్రమే. నిబంధనలు చూసి తెరపై నిర్ణయించండి."),
     "draft":("Private draft saved.","निजी मसौदा सहेजा गया।","వ్యక్తిగత ముసాయిదా భద్రపరిచాం."),
     "missing":("Please complete", "कृपया भरें", "దయచేసి పూరించండి"),
@@ -145,7 +149,7 @@ def words(s: str,phrase: str) -> bool:
     return re.search(
         r"(?<![\w\u0900-\u0963\u0966-\u097f\u0c00-\u0c7f])(?:"+phrase+r")(?![\w\u0900-\u0963\u0966-\u097f\u0c00-\u0c7f])",
         s,
-        re.I,
+        re.IGNORECASE,
     ) is not None
 
 
@@ -206,7 +210,7 @@ _MONTH_DAY_RE = re.compile(
     rf"(?:(?P<m1>{_MONTH_ALT})\s+(?P<d1>[0-9०-९౦-౯]{{1,2}})(?:st|nd|rd|th)?(?:,?\s+(?P<y1>[0-9०-९౦-౯]{{4}}))?"
     rf"|(?P<d2>[0-9०-९౦-౯]{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?(?P<m2>{_MONTH_ALT})(?:,?\s+(?P<y2>[0-9०-९౦-౯]{{4}}))?)"
     rf"(?![\w\u0900-\u0963\u0966-\u097f\u0c00-\u0c7f]){_POST_SUFFIX}",
-    re.I,
+    re.IGNORECASE,
 )
 _NUM_WORD_ALT = "|".join(
     sorted(
@@ -220,12 +224,12 @@ _DURATION_RE = re.compile(
     rf"(?P<num>[0-9०-९౦-౯]{{1,3}}|{_NUM_WORD_ALT})\s*"
     rf"(?P<unit>days?|weeks?|दिनों|दिन|हफ्ते|हफ़्ते|सप्ताह|రోజులు|రోజుల|వారాలు|వారాల)"
     rf"(?:\s*(?:के\s+लिए|तक|వరకు|పాటు))?(?![\w\u0900-\u0963\u0966-\u097f\u0c00-\u0c7f])",
-    re.I,
+    re.IGNORECASE,
 )
-_ISO_DATE_RE = re.compile(rf"(?:{_PRE_BOUNDARY}(?P<prefix>{_READY_PRE}|{_UNTIL_PRE})\s+)?(?P<iso>\d{{4}}-\d\d-\d\d)(?!\d){_POST_SUFFIX}", re.I)
+_ISO_DATE_RE = re.compile(rf"(?:{_PRE_BOUNDARY}(?P<prefix>{_READY_PRE}|{_UNTIL_PRE})\s+)?(?P<iso>\d{{4}}-\d\d-\d\d)(?!\d){_POST_SUFFIX}", re.IGNORECASE)
 _REL_DAY_RE = re.compile(
     rf"(?:{_PRE_BOUNDARY}(?P<prefix>{_READY_PRE}|{_UNTIL_PRE})\s+)?{_PRE_BOUNDARY}(?P<word>today|tomorrow|आज|ఈరోజు|నేడు|రేపు)(?![\w\u0900-\u0963\u0966-\u097f\u0c00-\u0c7f]){_POST_SUFFIX}",
-    re.I,
+    re.IGNORECASE,
 )
 
 
@@ -272,11 +276,11 @@ def parse_dates(
         nonlocal ready_on, available_until, unlabeled
         pre = (prefix or "").strip()
         post = (suffix or "").strip()
-        if (pre and re.fullmatch(_UNTIL_PRE, pre, re.I)) or (post and re.fullmatch(_UNTIL_POST, post, re.I)):
+        if (pre and re.fullmatch(_UNTIL_PRE, pre, re.IGNORECASE)) or (post and re.fullmatch(_UNTIL_POST, post, re.IGNORECASE)):
             if available_until and available_until != parsed:
                 raise Clarify("dates")
             available_until = parsed
-        elif (pre and re.fullmatch(_READY_PRE, pre, re.I)) or (post and re.fullmatch(_READY_POST, post, re.I)):
+        elif (pre and re.fullmatch(_READY_PRE, pre, re.IGNORECASE)) or (post and re.fullmatch(_READY_POST, post, re.IGNORECASE)):
             if ready_on and ready_on != parsed:
                 raise Clarify("dates")
             ready_on = parsed

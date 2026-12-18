@@ -15,6 +15,12 @@ from starlette.concurrency import run_in_threadpool
 
 from adapters import wishu_store as store
 from adapters.access import Sql, engine
+from adapters.ai_provider import (
+    DEFAULT_GEMINI_LIVE_MODEL,
+    allow_paid_providers,
+    resolved_provider,
+    voice_session_max_seconds,
+)
 from adapters.google_agent import _json_safe
 from adapters.http_boundary import loopback_host
 from adapters.identity_http import authenticate, check_csrf
@@ -34,6 +40,14 @@ ACTIVE: set[UUID] = set()
 
 
 def enabled() -> bool:
+    mode = os.getenv("AI_PROVIDER", "").strip().lower()
+    if mode in {"offline", "ollama"}:
+        return False
+    if mode == "gemini":
+        return bool(os.getenv("GEMINI_API_KEY", "").strip())
+    if mode == "vertex":
+        return allow_paid_providers() and os.getenv("WISHU_LIVE") == "1" and bool(os.getenv("GOOGLE_CLOUD_PROJECT"))
+    # Legacy compatibility for existing Vertex integration tests (never active in Compose offline default).
     return os.getenv("WISHU_LIVE") == "1" and bool(os.getenv("GOOGLE_CLOUD_PROJECT"))
 
 
@@ -82,6 +96,14 @@ async def connect(language: str, context_summary: str | None = None, role: str |
     from google import genai
 
     cfg = config(language, context_summary, role)
+    mode = resolved_provider()
+    if mode == "gemini":
+        api_key = os.environ["GEMINI_API_KEY"].strip()
+        live_model = os.getenv("GEMINI_LIVE_MODEL", DEFAULT_GEMINI_LIVE_MODEL).strip() or DEFAULT_GEMINI_LIVE_MODEL
+        async with genai.Client(api_key=api_key).aio as client:
+            async with client.live.connect(model=live_model, config=cfg) as session:
+                yield session
+        return
     async with genai.Client(
         vertexai=True,
         project=os.environ["GOOGLE_CLOUD_PROJECT"],
@@ -290,7 +312,21 @@ class Bridge:
                 self.generation = fresh["generation"]
                 self.task = eff.task_ref or fresh["active_task"]
             self.review = bool(eff.proposal_id or eff.outcome == "APPROVAL_REQUIRED")
-            summary = f"{eff.topic or 'Wishu'} {eff.outcome.lower()} updated."
+            detail_bits = [eff.topic or "Wishu", eff.outcome.lower()]
+            if eff.cards:
+                first_data = eff.cards[0].data or {}
+                raw_fields = first_data.get("fields")
+                f_obj = raw_fields if isinstance(raw_fields, dict) else first_data
+                crop_name = first_data.get("commodity")
+                qty = f_obj.get("qty_kg") if isinstance(f_obj, dict) else None
+                rate = f_obj.get("ask_rate_paise_per_kg") if isinstance(f_obj, dict) else None
+                if crop_name:
+                    detail_bits = [str(crop_name)]
+                if isinstance(qty, int):
+                    detail_bits.append(f"{qty} kg")
+                if isinstance(rate, int):
+                    detail_bits.append(f"₹{rate // 100}/kg" if rate % 100 == 0 else f"₹{rate / 100:.2f}/kg")
+            summary = " · ".join(detail_bits) + " updated."
             turn_obj = AgentTurnResult(
                 client_turn_id=uuid4(),
                 generation=self.generation,
@@ -587,7 +623,7 @@ async def endpoint(ws: WebSocket, public: str):
                 else:
                     cm = connect(locale)
             async with asyncio.timeout(12) as deadline, cm as live:
-                deadline.reschedule(asyncio.get_running_loop().time() + 600)
+                deadline.reschedule(asyncio.get_running_loop().time() + voice_session_max_seconds())
                 await Bridge(ws, live, p, context, locale).run()
                 code = 1000
         finally:

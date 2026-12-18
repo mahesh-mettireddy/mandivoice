@@ -9,7 +9,17 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_
 
 Locale = Literal["en", "hi", "te"]
 TaskKind = Literal["GOAL", "PRODUCE_DRAFT", "QUOTE_BATCH"]
-Error = Literal["UNAVAILABLE", "RATE_LIMIT", "TIMEOUT", "INVALID_SCHEMA", "REFUSAL", "INVALID_INPUT"]
+Error = Literal[
+    "UNAVAILABLE",
+    "RATE_LIMIT",
+    "TIMEOUT",
+    "INVALID_SCHEMA",
+    "REFUSAL",
+    "INVALID_INPUT",
+    "INVALID_KEY",
+    "QUOTA_EXHAUSTED",
+    "MODEL_UNAVAILABLE",
+]
 PROMPT_VERSION = "wishu-v1"
 Tool = Literal[
     "profile_read",
