@@ -1,0 +1,235 @@
+name: Self-Hosted Release Validation (Temporary)
+
+on:
+  push:
+    branches: [feat/self-hosted-release]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker-compose-validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare ephemeral .env (no secrets committed)
+        run: |
+          cp .env.example .env
+          PG_PW="$(openssl rand -hex 20)"
+          DEMO_PW="MvDemo_$(openssl rand -hex 12)"
+          echo "::add-mask::$PG_PW"
+          echo "::add-mask::$DEMO_PW"
+          {
+            echo "POSTGRES_PASSWORD=$PG_PW"
+            echo "SEED_DEMO_DATA=true"
+            echo "SEED_DEMO_PASSWORD=$DEMO_PW"
+            echo "DEMO_PW=$DEMO_PW"
+          } >> "$GITHUB_ENV"
+          sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$PG_PW|" .env
+          sed -i "s|^SEED_DEMO_DATA=.*|SEED_DEMO_DATA=true|" .env
+          sed -i "s|^SEED_DEMO_PASSWORD=.*|SEED_DEMO_PASSWORD=$DEMO_PW|" .env
+
+      - name: Build Docker image and start Compose stack
+        env:
+          DOCKER_BUILDKIT: "1"
+        run: |
+          docker compose config --quiet
+          docker compose up --build -d
+          echo "=== WAITING FOR APP HEALTH ==="
+          for i in $(seq 1 40); do
+            STATUS="$(docker inspect --format='{{.State.Health.Status}}' "$(docker compose ps -q app)" 2>/dev/null || echo starting)"
+            echo "Attempt $i: app health=$STATUS"
+            if [ "$STATUS" = "healthy" ]; then
+              break
+            fi
+            sleep 3
+          done
+          docker compose ps
+          docker compose logs migrate
+          STATUS="$(docker inspect --format='{{.State.Health.Status}}' "$(docker compose ps -q app)")"
+          test "$STATUS" = "healthy"
+
+      - name: Measure image sizes and storage footprint
+        run: |
+          echo "=== IMAGES ===" | tee -a "$GITHUB_STEP_SUMMARY"
+          docker images --format "table {{.Repository}}:{{.Tag}}\t{{.Size}}" | grep -E "REPOSITORY|mandivoice-local|postgres" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "=== DOCKER SYSTEM DF ===" | tee -a "$GITHUB_STEP_SUMMARY"
+          docker system df | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "=== MIGRATION & MARKET DATA ===" | tee -a "$GITHUB_STEP_SUMMARY"
+          docker compose exec -T db psql -U mandivoice -d mandivoice -c "SELECT version_num FROM alembic_version;" -c "SELECT count(*) AS observations, max(observed_on) AS latest_date FROM market_observations;" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify workflows, commercial integrity, privacy, and offline AI mode
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+          from http.cookiejar import CookieJar
+          from uuid import uuid4
+
+          BASE = "http://localhost:8080"
+          DEMO_PW = os.environ["DEMO_PW"]
+
+          def make_client():
+              jar = CookieJar()
+              opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+              csrf = {"val": ""}
+              def req(method, path, body=None, key=None):
+                  data = json.dumps(body).encode() if body is not None else None
+                  headers = {"Origin": BASE}
+                  if body is not None:
+                      headers["Content-Type"] = "application/json"
+                  if csrf["val"] and method != "GET":
+                      headers["X-CSRF-Token"] = csrf["val"]
+                  if key:
+                      headers["Idempotency-Key"] = key
+                  r = urllib.request.Request(BASE + path, data=data, headers=headers, method=method)
+                  try:
+                      with opener.open(r, timeout=10) as resp:
+                          raw = resp.read().decode()
+                          return resp.status, json.loads(raw) if raw else {}
+                  except urllib.error.HTTPError as e:
+                      raw = e.read().decode()
+                      try:
+                          return e.code, json.loads(raw)
+                      except Exception:
+                          return e.code, {"raw": raw}
+              return req, csrf
+
+          anon, _ = make_client()
+          assert anon("GET", "/api/v1/health/live")[0] == 200
+          assert anon("GET", "/api/v1/health/ready")[0] == 401
+          # SPA root serves built frontend HTML
+          with urllib.request.urlopen(BASE + "/", timeout=5) as r:
+              html = r.read().decode()
+              assert r.status == 200 and "<div id=\"root\">" in html
+
+          buyer, bcsrf = make_client()
+          seller, scsrf = make_client()
+
+          st, bm = buyer("POST", "/api/v1/auth/login", {"username": "demo_buyer_1", "password": DEMO_PW})
+          assert st == 200, (st, bm)
+          bcsrf["val"] = bm["csrf"]
+
+          st, sm = seller("POST", "/api/v1/auth/login", {"username": "demo_farmer_1", "password": DEMO_PW})
+          assert st == 200, (st, sm)
+          scsrf["val"] = sm["csrf"]
+
+          assert buyer("GET", "/api/v1/health/ready")[0] == 200
+          st, caps = buyer("GET", "/api/v1/capabilities")
+          assert st == 200
+          print("CAPABILITIES:", json.dumps({k: caps[k] for k in ("ai_provider", "ai_mode", "simulated", "llm", "native_live", "market_live")}))
+          assert caps["ai_provider"] == "offline"
+          assert caps["simulated"] is True
+          assert caps["llm"] is False and caps["native_live"] is False and caps["market_live"] is False
+
+          # 500 kg multi-supplier allocation plan
+          goals = buyer("GET", "/api/v1/buyer/goals")[1]["items"]
+          assert len(goals) == 1
+          gid = goals[0]["id"]
+          st, plan = buyer("POST", f"/api/v1/buyer/goals/{gid}/plan")
+          assert st == 200 and plan["qty_kg"] == 500 and plan["shortage_kg"] == 0
+          assert plan["total_paise"] == 1240000 and plan["unused_budget_paise"] == 60000
+          assert len(plan["selected"]) == 2
+          print("PLAN_500KG=PASS")
+
+          # Privacy isolation: seller cannot read buyer's private goal
+          st_leak, _ = seller("GET", f"/api/v1/buyer/goals/{gid}")
+          assert st_leak in (403, 404), st_leak
+          print("PRIVACY_ISOLATION=PASS")
+
+          # Offline Wishu market reference (no external AI calls)
+          key_w = str(uuid4())
+          tid_w = str(uuid4())
+          st1, w1 = buyer("POST", "/api/v1/wishu/turn", {"client_turn_id": tid_w, "modality": "TEXT", "text": "What is tomato market price?"}, key=key_w)
+          st2, w2 = buyer("POST", "/api/v1/wishu/turn", {"client_turn_id": tid_w, "modality": "TEXT", "text": "What is tomato market price?"}, key=key_w)
+          assert st1 == 200 and st2 == 200 and w1["request_id"] == w2["request_id"]
+          assert w1["cards"][0]["kind"] == "MARKET" and w1["cards"][0]["data"]["commodity"] == "Tomato"
+          print("WISHU_OFFLINE_MARKET_AND_IDEMPOTENCY=PASS")
+
+          # Commercial flow: offer -> counter -> bilateral approval -> agreement -> stock decrement
+          lot = next(x for x in plan["selected"] if x["seller_name"] == "Demo Farmer Ravi")
+          pickup_day = lot["earliest_pickup"]
+          st, op = buyer("POST", "/api/v1/offers/standalone-review", {
+              "listing_id": lot["listing_id"], "independent": True, "qty_kg": 200, "rate_paise_per_kg": 2300, "pickup": pickup_day
+          }, key=str(uuid4()))
+          assert st == 200, (st, op)
+          st, dec = buyer("POST", f"/api/v1/proposals/{op['id']}/decision", {"decision": "APPROVE", "expected_hash": op["hash"]}, key=str(uuid4()))
+          assert st == 200, (st, dec)
+          oid = dec["recorded_action_outcome"]["offer_id"]
+
+          # Seller counters at ₹24/kg
+          offer_s = seller("GET", f"/api/v1/offers/{oid}")[1]
+          st, cp = seller("POST", f"/api/v1/offers/{oid}/counter-review", {
+              "expected_version": offer_s["version"], "qty_kg": 200, "rate_paise_per_kg": 2400, "pickup": pickup_day
+          }, key=str(uuid4()))
+          assert st == 200, (st, cp)
+          st, cdec = seller("POST", f"/api/v1/proposals/{cp['id']}/decision", {"decision": "APPROVE", "expected_hash": cp["hash"]}, key=str(uuid4()))
+          assert st == 200, (st, cdec)
+
+          # First approval (buyer) creates NO agreement
+          offer_b = buyer("GET", f"/api/v1/offers/{oid}")[1]
+          st, abp = buyer("POST", f"/api/v1/offers/{oid}/approval-review", {"expected_version": offer_b["version"]}, key=str(uuid4()))
+          assert st == 200, (st, abp)
+          st, abdec = buyer("POST", f"/api/v1/proposals/{abp['id']}/decision", {"decision": "APPROVE", "expected_hash": abp["hash"]}, key=str(uuid4()))
+          assert st == 200, (st, abdec)
+          assert not buyer("GET", "/api/v1/agreements")[1]["items"]
+
+          # Second approval (seller) commits exactly one agreement & decrements stock 300 -> 100 kg
+          offer_s2 = seller("GET", f"/api/v1/offers/{oid}")[1]
+          st, asp = seller("POST", f"/api/v1/offers/{oid}/approval-review", {"expected_version": offer_s2["version"]}, key=str(uuid4()))
+          assert st == 200, (st, asp)
+          st, asdec = seller("POST", f"/api/v1/proposals/{asp['id']}/decision", {"decision": "APPROVE", "expected_hash": asp["hash"]}, key=str(uuid4()))
+          assert st == 200, (st, asdec)
+
+          b_ag = buyer("GET", "/api/v1/agreements")[1]["items"]
+          s_ag = seller("GET", "/api/v1/agreements")[1]["items"]
+          assert len(b_ag) == 1 and len(s_ag) == 1 and b_ag[0]["id"] == s_ag[0]["id"]
+          assert b_ag[0]["qty_kg"] == 200 and b_ag[0]["total_paise"] == 480000
+          # Verify receipt endpoint matches identically for buyer and seller
+          br = buyer("GET", f"/api/v1/agreements/{b_ag[0]['id']}")[1]
+          sr = seller("GET", f"/api/v1/agreements/{s_ag[0]['id']}")[1]
+          assert br["total_paise"] == sr["total_paise"] == 480000 and br["qty_kg"] == sr["qty_kg"] == 200
+          s_lots = seller("GET", "/api/v1/seller/listings")[1]["items"]
+          ravi_lot = next(x for x in s_lots if x["id"] == lot["listing_id"])
+          assert ravi_lot["remaining_qty_kg"] == 100
+          print(f"AGREEMENT_AND_STOCK=PASS id={b_ag[0]['id']} remaining_kg=100 total_paise=480000")
+          PY
+
+      - name: Verify database persistence across container restart
+        run: |
+          docker compose restart db app
+          for i in $(seq 1 30); do
+            STATUS="$(docker inspect --format='{{.State.Health.Status}}' "$(docker compose ps -q app)" 2>/dev/null || echo starting)"
+            if [ "$STATUS" = "healthy" ]; then
+              break
+            fi
+            sleep 3
+          done
+          test "$(docker inspect --format='{{.State.Health.Status}}' "$(docker compose ps -q app)")" = "healthy"
+          docker compose exec -T db psql -U mandivoice -d mandivoice -v ON_ERROR_STOP=1 -c "SELECT count(*) AS agreements FROM agreements;" -c "SELECT remaining_qty_kg FROM listings WHERE initial_qty_kg = 300;" | tee -a "$GITHUB_STEP_SUMMARY"
+
+          # Verify persisted agreement count = 1 and remaining_qty_kg = 100
+          AG="$(docker compose exec -T db psql -U mandivoice -d mandivoice -Atc "SELECT count(*) FROM agreements;")"
+          REM="$(docker compose exec -T db psql -U mandivoice -d mandivoice -Atc "SELECT remaining_qty_kg FROM listings WHERE initial_qty_kg = 300;")"
+          echo "AFTER_RESTART agreements=$AG remaining_kg=$REM"
+          test "$AG" = "1"
+          test "$REM" = "100"
+
+      - name: Verify app logs contain no secrets or critical errors
+        if: always()
+        run: |
+          docker compose logs app | tail -n 80
+          if docker compose logs app | grep -qF "$POSTGRES_PASSWORD"; then
+            echo "ERROR: POSTGRES_PASSWORD leaked in logs!"
+            exit 1
+          fi
+
+      - name: Tear down Compose stack and volume
+        if: always()
+        run: docker compose down -v

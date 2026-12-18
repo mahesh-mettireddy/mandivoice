@@ -22,7 +22,7 @@ from identity.service import Identity
 from market.reference import INDIA
 from shared.core import Principal, Uow
 
-DEMO_PASSWORD = os.getenv("SEED_DEMO_PASSWORD", "MandiDemo#2026")
+DEMO_PASSWORD = os.getenv("SEED_DEMO_PASSWORD", "").strip()
 DEMO_LOCALITY = {
     "pin": "500001",
     "office_name": "Hyderabad GPO",
@@ -38,13 +38,18 @@ ACCOUNTS = (
 
 
 def _allowed() -> bool:
-    flag = os.getenv("SEED_DEMO_DATA", "true").strip().lower() in {"1", "true", "yes", "on"}
-    return (
+    flag = os.getenv("SEED_DEMO_DATA", "false").strip().lower() in {"1", "true", "yes", "on"}
+    if not (
         flag
         and os.getenv("APP_ENV") == "local"
         and not os.getenv("K_SERVICE")
         and not os.getenv("PUBLIC_BASE_URL")
-    )
+    ):
+        return False
+    if len(DEMO_PASSWORD) < 12:
+        print("Demo seed skipped: set SEED_DEMO_PASSWORD (min 12 chars) in your local .env.")
+        return False
+    return True
 
 
 def _ensure_user(u: Uow, username: str, role: str, language: str, display_name: str) -> Principal:

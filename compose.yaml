@@ -7,7 +7,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-mandivoice}
       POSTGRES_USER: ${POSTGRES_USER:-mandivoice}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mandivoice_local_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (e.g. openssl rand -hex 16)}
     volumes:
       - mandivoice_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -16,26 +16,9 @@ services:
       timeout: 3s
       retries: 30
 
-  migrate:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    depends_on:
-      db:
-        condition: service_healthy
-    environment:
-      APP_ENV: ${APP_ENV:-local}
-      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-mandivoice}:${POSTGRES_PASSWORD:-mandivoice_local_dev}@db:5432/${POSTGRES_DB:-mandivoice}
-    command:
-      - sh
-      - -c
-      - alembic -c /srv/alembic.ini upgrade head && python -m adapters.farmer_data && python -m adapters.demo_seed
-
   app:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: mandivoice-local:latest
+    pull_policy: never
     restart: unless-stopped
     depends_on:
       migrate:
@@ -44,7 +27,7 @@ services:
       APP_ENV: ${APP_ENV:-local}
       COOKIE_SECURE: ${COOKIE_SECURE:-0}
       MV_DOCKER_LOCAL: ${MV_DOCKER_LOCAL:-1}
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-mandivoice}:${POSTGRES_PASSWORD:-mandivoice_local_dev}@db:5432/${POSTGRES_DB:-mandivoice}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-mandivoice}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-mandivoice}
       PORT: "8010"
       AI_PROVIDER: ${AI_PROVIDER:-offline}
       ALLOW_PAID_PROVIDERS: ${ALLOW_PAID_PROVIDERS:-false}
@@ -69,6 +52,24 @@ services:
       timeout: 4s
       retries: 6
       start_period: 10s
+
+  migrate:
+    image: mandivoice-local:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
+      SEED_DEMO_PASSWORD: ${SEED_DEMO_PASSWORD:-}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-mandivoice}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-mandivoice}
+    command:
+      - sh
+      - -c
+      - alembic -c /srv/alembic.ini upgrade head && python -m adapters.farmer_data && python -m adapters.demo_seed
 
 volumes:
   mandivoice_pgdata:
