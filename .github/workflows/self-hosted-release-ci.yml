@@ -193,7 +193,9 @@ jobs:
           # Verify receipt endpoint matches identically for buyer and seller
           br = buyer("GET", f"/api/v1/agreements/{b_ag[0]['id']}")[1]
           sr = seller("GET", f"/api/v1/agreements/{s_ag[0]['id']}")[1]
-          assert br["total_paise"] == sr["total_paise"] == 480000 and br["qty_kg"] == sr["qty_kg"] == 200
+          assert br["terms"]["total_paise"] == sr["terms"]["total_paise"] == 480000
+          assert br["terms"]["qty_kg"] == sr["terms"]["qty_kg"] == 200
+          assert br["terms"]["terms_hash"] == sr["terms"]["terms_hash"]
           s_lots = seller("GET", "/api/v1/seller/listings")[1]["items"]
           ravi_lot = next(x for x in s_lots if x["id"] == lot["listing_id"])
           assert ravi_lot["remaining_qty_kg"] == 100
