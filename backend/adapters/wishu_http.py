@@ -19,9 +19,18 @@ from starlette.datastructures import UploadFile
 from adapters import wishu_history
 from adapters import wishu_store as store
 from adapters.access import Sql, database, engine, principal
+from adapters.ai_provider import (
+    ProviderStatus,
+    allow_paid_providers,
+    check_ai_rate_limit,
+    configure_ai_providers,
+    market_live_enabled,
+    resolved_provider,
+    voice_session_max_minutes,
+)
 from adapters.farmer_http import market_data
 from adapters.google_agent import GoogleAgent
-from adapters.google_gemini import GoogleGemini, configure_gemini
+from adapters.google_gemini import GoogleGemini
 from adapters.google_speech import LOCALES, configure_voice
 from commerce import procurement, quotes, supply
 from intelligence.contracts import (
@@ -57,17 +66,20 @@ from shared.core import Fault, Principal, Uow, require
 
 router = APIRouter(tags=["Wishu"])
 gateway = Gateway()
-configure_voice(gateway)
-configure_gemini(gateway)
+if resolved_provider() == "vertex" and allow_paid_providers():
+    configure_voice(gateway)
+provider_status: ProviderStatus = configure_ai_providers(gateway)
 MAX_BYTES = 5 * 1024 * 1024
 
 
 def _agent_ready() -> bool:
     if gateway.agent is None:
         return False
-    # Preserve tests that monkeypatch gateway.models to () or a mock LanguageModelPort.
     if not isinstance(gateway.agent, GoogleAgent):
         return True
+    if gateway.agent.api_mode == "developer_api":
+        return True
+    # Preserve tests that monkeypatch gateway.models to () or a mock LanguageModelPort.
     return len(gateway.models) == 1 and isinstance(gateway.models[0], GoogleGemini)
 
 
@@ -88,6 +100,15 @@ def capabilities(p: Principal = Depends(principal)) -> dict[str, Any]:
         "speech_locales": sorted(getattr(gateway.speaker, "voices", {})),
         "history_retention_days": history_days(),
         "mode": "ASSISTED" if (gateway.models or gateway.agent) else "STRUCTURED",
+        "ai_provider": provider_status.provider,
+        "ai_mode": provider_status.mode,
+        "ai_status": provider_status.status,
+        "simulated": provider_status.simulated,
+        "ai_notice": provider_status.notice,
+        "text_model": provider_status.text_model,
+        "live_model": provider_status.live_model if enabled() else None,
+        "voice_session_max_minutes": voice_session_max_minutes(),
+        "market_live": market_live_enabled(),
     }
 
 
@@ -308,6 +329,8 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
         )
         relevant_task = None if new_task or quote_switch or r.ui_context else claim.task
         if _agent_ready() and gateway.agent is not None:
+            if not check_ai_rate_limit(p.user_id):
+                raise ProviderError("RATE_LIMIT")
             until = min(deadline, monotonic() + max(gateway.model_seconds, 15.0))
             answer = await gateway.agent.respond(
                 p,
@@ -346,7 +369,11 @@ async def process(p: Principal, r: TurnRequest, audio: AudioInput | None = None)
     except Clarify as exc:
         answer = clarification(claim.locale, str(exc))
     except ProviderError as exc:
-        if audio or exc.code not in ("UNAVAILABLE", "TIMEOUT", "RATE_LIMIT"):
+        if exc.code in {"INVALID_KEY", "QUOTA_EXHAUSTED", "MODEL_UNAVAILABLE"}:
+            answer = Answer(outcome="FAILED", text=tr(claim.locale, exc.code.lower()), error_code=exc.code)
+        elif exc.code == "RATE_LIMIT" and _agent_ready():
+            answer = Answer(outcome="FAILED", text=tr(claim.locale, "rate_limit"), error_code=exc.code)
+        elif audio or exc.code not in ("UNAVAILABLE", "TIMEOUT", "RATE_LIMIT"):
             answer = Answer(outcome="FAILED", text=tr(claim.locale, "unavailable"), error_code=exc.code)
     text = normalize(r.text or "").casefold().strip()
     tool = interpretation.requested_tool if interpretation else None

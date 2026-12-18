@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Header, Query
 from fastapi.concurrency import run_in_threadpool
 
 from adapters.access import Sql, database, engine, principal, snapshot
+from adapters.ai_provider import market_live_enabled
 from adapters.farmer_data import OFFICIAL_SOURCE, AgmarknetOfficial, ingest
 from authorization.review import Handler, once
 from commerce import supply
@@ -79,7 +80,7 @@ async def market_data(
     existing = await run_in_threadpool(_cached, *args)
     if existing["kind"] == "RECENT_CACHED":
         return existing
-    if os.getenv("MARKET_LIVE") != "1":
+    if not market_live_enabled():
         return {**existing, "refresh": "DISABLED"}
     key = (commodity_id, existing["state"])
     now = monotonic()

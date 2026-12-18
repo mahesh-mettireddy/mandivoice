@@ -22,7 +22,21 @@ const silence=setting(import.meta.env.VITE_WISHU_SILENCE_MS,1500,500,3000)
 const sessionMs=setting(import.meta.env.VITE_WISHU_SESSION_MS,600000,30000,600000)
 const maxTurns=setting(import.meta.env.VITE_WISHU_TURNS,50,1,100)
 
-type VoiceCapabilities = {native_live?:boolean;recognition_locales:string[];speech_locales:string[];history_retention_days:number}
+type VoiceCapabilities = {
+ native_live?:boolean
+ recognition_locales:string[]
+ speech_locales:string[]
+ history_retention_days:number
+ ai_provider?:string
+ ai_mode?:string
+ ai_status?:string
+ simulated?:boolean
+ ai_notice?:string
+ text_model?:string|null
+ live_model?:string|null
+ voice_session_max_minutes?:number
+ market_live?:boolean
+}
 type Context={active_task:TaskRef|null;active_card?:Card;items:TaskRef[];conversation_id:string|null;generation:number;next_cursor:string|null}
 type Turn = {error_code?:string|null;cards:Card[];proposal_id?:string;task_ref?:TaskRef|null;generation:number;client_turn_id:string;outcome:string;text:string;transcript?:string|null;speech_status:string}
 type Phase='loading'|'idle'|'unavailable'|'permission'|'recording'|'processing'|'speaking'|'clarify'|'review'|'result'|'failed'
@@ -488,6 +502,15 @@ export function Voice({me,close,mode,review,epoch,changed,selection,select,greet
    </button>
   </div>
   <div className="mic-status" aria-live="polite" data-testid="wishu-status">
+   {cap.data?.ai_mode&&<p className="mic-sub" data-testid="ai-mode-badge">
+    <Badge tone={cap.data.simulated?'neutral':'brand'}>
+     {cap.data.ai_mode==='OFFLINE_DEMO'?t('Offline demo · simulated, no external AI','ऑफ़लाइन डेमो · कोई बाहरी AI नहीं','ఆఫ్‌లైన్ డెమో · బాహ్య AI లేదు')
+      :cap.data.ai_mode==='GEMINI_BYOK'?t('Gemini BYOK · ','Gemini BYOK · ','Gemini BYOK · ')+(cap.data.text_model??'gemini')
+      :cap.data.ai_mode==='OLLAMA_LOCAL'?t('Ollama local · ','Ollama लोकल · ','Ollama లోకల్ · ')+(cap.data.text_model??'local')
+      :t('Vertex legacy','Vertex लीगेसी','Vertex లీగసీ')}
+    </Badge>
+    {cap.data.ai_status&&cap.data.ai_status!=='READY'&&<span> · {cap.data.ai_status}</span>}
+   </p>}
    {native?<p className="mic-caption" data-testid="native-state">{{
     connecting:t('Connecting…','जुड़ रहे हैं…','కనెక్ట్ అవుతోంది…'),
     listening:t('Listening','सुन रहा हूँ','వింటున్నాను'),

@@ -77,9 +77,18 @@ def secure_origin(value: str) -> str:
 
 
 def local_cookie_transport(request: Request) -> bool:
-    return (
-        request.url.scheme == "http"
-        and loopback_host(request.url.hostname)
-        and request.client is not None
-        and loopback_address(request.client.host)
-    )
+    if request.url.scheme != "http" or not loopback_host(request.url.hostname) or request.client is None:
+        return False
+    if loopback_address(request.client.host):
+        return True
+    # Explicit Docker Compose local HTTP opt-in only; never active in hosted environments.
+    if (
+        os.getenv("MV_DOCKER_LOCAL") == "1"
+        and os.getenv("APP_ENV") == "local"
+        and os.getenv("COOKIE_SECURE") == "0"
+        and not os.getenv("K_SERVICE")
+        and not os.getenv("PUBLIC_BASE_URL")
+    ):
+        peer = _parsed_ip(request.client.host)
+        return peer is not None and peer.is_private
+    return False

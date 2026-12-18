@@ -13,8 +13,9 @@ def main() -> None:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=int(os.getenv("PORT", "8010")))
     args = parser.parse_args()
+    docker_local = os.getenv("MV_DOCKER_LOCAL") == "1" and args.host == "0.0.0.0"
     if os.getenv("COOKIE_SECURE") == "0" and (
-        not loopback_host(args.host)
+        (not loopback_host(args.host) and not docker_local)
         or os.getenv("APP_ENV") != "local"
         or os.getenv("PUBLIC_BASE_URL")
         or os.getenv("K_SERVICE")

@@ -1,0 +1,74 @@
+name: mandivoice
+
+services:
+  db:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mandivoice}
+      POSTGRES_USER: ${POSTGRES_USER:-mandivoice}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mandivoice_local_dev}
+    volumes:
+      - mandivoice_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mandivoice} -d ${POSTGRES_DB:-mandivoice}"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-mandivoice}:${POSTGRES_PASSWORD:-mandivoice_local_dev}@db:5432/${POSTGRES_DB:-mandivoice}
+    command:
+      - sh
+      - -c
+      - alembic -c /srv/alembic.ini upgrade head && python -m adapters.farmer_data && python -m adapters.demo_seed
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      COOKIE_SECURE: ${COOKIE_SECURE:-0}
+      MV_DOCKER_LOCAL: ${MV_DOCKER_LOCAL:-1}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-mandivoice}:${POSTGRES_PASSWORD:-mandivoice_local_dev}@db:5432/${POSTGRES_DB:-mandivoice}
+      PORT: "8010"
+      AI_PROVIDER: ${AI_PROVIDER:-offline}
+      ALLOW_PAID_PROVIDERS: ${ALLOW_PAID_PROVIDERS:-false}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_TEXT_MODEL: ${GEMINI_TEXT_MODEL:-gemini-2.5-flash-lite}
+      GEMINI_LIVE_MODEL: ${GEMINI_LIVE_MODEL:-gemini-2.5-flash-native-audio-preview-12-2025}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+      VOICE_SESSION_MAX_MINUTES: ${VOICE_SESSION_MAX_MINUTES:-10}
+      MAX_AI_REQUESTS_PER_MINUTE: ${MAX_AI_REQUESTS_PER_MINUTE:-30}
+      MAX_OUTPUT_TOKENS: ${MAX_OUTPUT_TOKENS:-1024}
+      HISTORY_RETENTION_DAYS: ${HISTORY_RETENTION_DAYS:-30}
+      MARKET_LIVE: ${MARKET_LIVE:-false}
+      AGMARKNET_API_KEY: ${AGMARKNET_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8010"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/api/v1/health/live', timeout=3)"]
+      interval: 10s
+      timeout: 4s
+      retries: 6
+      start_period: 10s
+
+volumes:
+  mandivoice_pgdata:
