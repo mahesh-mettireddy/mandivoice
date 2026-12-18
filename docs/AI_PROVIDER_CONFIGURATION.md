@@ -94,7 +94,7 @@ OLLAMA_MODEL=qwen2.5:7b
 ```
 
 - Shares the exact same `agent_tools.py` registry and PostgreSQL `conversation_memory` table as Gemini.
-- **No external cloud calls.**
+- **No external cloud calls and zero automatic model downloads** — install and pull your chosen model manually (e.g., `ollama pull qwen2.5:7b`).
 - **Text only** — local models do **not** provide equivalent real-time multilingual native speech (English/Hindi/Telugu Live audio requires `AI_PROVIDER=gemini`).
 - If Ollama is unreachable or the model is missing, Wishu reports `UNAVAILABLE` / `MODEL_UNAVAILABLE` cleanly without falling back to any paid API.
 

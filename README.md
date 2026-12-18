@@ -8,7 +8,7 @@ A voice-first agricultural commerce workspace for Indian farmers and buyers.<br>
   <img alt="Self-Hosted Docker" src="https://img.shields.io/badge/deploy-Docker%20Compose%20(local--first)-2E4A7D">
   <img alt="PostgreSQL 16" src="https://img.shields.io/badge/database-PostgreSQL%2016-2E4A7D">
   <img alt="UI: English, Hindi, Telugu" src="https://img.shields.io/badge/UI-en%20%7C%20hi%20%7C%20te-F2A900">
-  <img alt="Release: v1.1.0-self-hosted" src="https://img.shields.io/badge/release-v1.1.0--self--hosted-1E7A4C">
+  <img alt="Release: v1.1.1-self-hosted" src="https://img.shields.io/badge/release-v1.1.1--self--hosted-1E7A4C">
 </p>
 
 <p align="center">
@@ -37,9 +37,9 @@ Smallholder farmers and regional produce buyers still coordinate wholesale trade
 - **Wishu (Voice & Text Assistant):** Direct multi-tool function calling backed by **PostgreSQL persistent conversation memory** (`conversation_memory`, `conversations.memory_summary`, `conversations.memory_state`) so crop context, user preferences, and active drafts survive turn switches, interruptions, and reloads.
 - **Human-Only Commit:** No AI model can publish a listing, submit/counter an offer, approve a proposal, or create an agreement. Every consequential action opens an immutable `ReviewCard` requiring explicit bilateral approval on identical terms before stock decrements atomically.
 
-### Signature 500 kg Procurement Showcase (Pre-Seeded Locally)
+### Signature 500 kg Procurement Showcase (Optional Local Seed)
 
-On startup (`SEED_DEMO_DATA=true`), MandiVoice seeds three local-only synthetic accounts (`demo_farmer_1`, `demo_farmer_2`, `demo_buyer_1`, password `MandiDemo#2026`):
+Demo seeding is disabled by default (`SEED_DEMO_DATA=false`). When enabled locally (`SEED_DEMO_DATA=true` and your own `SEED_DEMO_PASSWORD`, min 12 chars), MandiVoice seeds three synthetic accounts (`demo_farmer_1`, `demo_farmer_2`, `demo_buyer_1`):
 - `demo_farmer_1` — `300 kg` Tomato @ `₹24/kg` (`₹7,200`)
 - `demo_farmer_2` — `200 kg` Tomato @ `₹26/kg` (`₹5,200`)
 - `demo_buyer_1` — `500 kg` Tomato goal capped at `₹13,000` → allocates **`₹12,400` total, `₹600` unused budget, `0 kg` shortfall**.
@@ -52,10 +52,14 @@ On startup (`SEED_DEMO_DATA=true`), MandiVoice seeds three local-only synthetic 
 git clone https://github.com/mahesh-mettireddy/mandivoice.git
 cd mandivoice
 cp .env.example .env
+# Set a local database password (required)
+sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 16)|" .env
 docker compose up --build -d
 ```
 
 Open **http://localhost:8080** (no GCP account, CLI, service account, credit card, or manual DB setup required).
+
+> **Low disk space / no Docker?** See the [lightweight non-Docker setup](docs/SELF_HOSTED_SETUP.md#lightweight-non-docker-installation-low-disk-space) using Python 3.11 + `uv`, Node.js 22, and local PostgreSQL 16.
 
 Verify health:
 
@@ -84,7 +88,7 @@ For full troubleshooting and environment variable documentation, see [docs/SELF_
 |---|---|---|---|---|
 | **`offline`** *(default)* | None | **Zero** | Text | Deterministic Wishu tool execution + bundled 5,700-row Agmarknet snapshot (`2026-11-29`). UI clearly displays **`Offline demo · simulated, no external AI`**. |
 | **`gemini`** *(BYOK)* | Your own `GEMINI_API_KEY` | Google AI Studio Developer API | Native Gemini Live 24 kHz audio (EN/HI/TE) + text | Direct multi-turn tool calling via `gemini-2.5-flash-lite` and bidirectional native voice via `gemini-2.5-flash-native-audio-preview-12-2025`. Zero Vertex AI or GCP project required. |
-| **`ollama`** *(optional)* | None | Local Ollama only | Text only | Optional local LLM using the exact same tool registry and PostgreSQL memory (no multilingual Live speech claim). |
+| **`ollama`** *(optional)* | None | Local Ollama only | Text only | Optional local LLM using the exact same tool registry and PostgreSQL memory (no automatic model downloads; no multilingual Live speech claim). |
 
 `ALLOW_PAID_PROVIDERS=false` is enforced by default — there is **never** a silent fallback to any paid provider. See [docs/AI_PROVIDER_CONFIGURATION.md](docs/AI_PROVIDER_CONFIGURATION.md) for setup, free-tier notes, API key hygiene, and error handling (`INVALID_KEY`, `QUOTA_EXHAUSTED`, `MODEL_UNAVAILABLE`, `RATE_LIMIT`).
 
@@ -155,7 +159,9 @@ OLLAMA_MODEL=
 
 MARKET_LIVE=false
 AGMARKNET_API_KEY=
-SEED_DEMO_DATA=true
+POSTGRES_PASSWORD=
+SEED_DEMO_DATA=false
+SEED_DEMO_PASSWORD=
 VOICE_SESSION_MAX_MINUTES=10
 ```
 
@@ -167,12 +173,14 @@ See [docs/SELF_HOSTED_SETUP.md](docs/SELF_HOSTED_SETUP.md) for the complete refe
 
 Detailed `PASS` / `FAIL` / `NOT VERIFIED` acceptance matrix: [docs/FINAL_RELEASE_VALIDATION.md](docs/FINAL_RELEASE_VALIDATION.md).
 
-- **Backend unit & integration (`pytest` on PG 16 / `008`):** `269 passed, 0 failed` (including new `offline`, `gemini` BYOK, `ollama`, error-classification, and rate-limiter tests).
+- **Docker Compose end-to-end (GitHub Actions `ubuntu-latest`, run [`50386198751`](https://github.com/mahesh-mettireddy/mandivoice/actions/runs/50386198751)):** **PASS (`1m35s`)** — multi-stage build, `alembic 008`, `5,700` rows (`2026-11-29`), `demo_seed`, SPA + health checks, `offline` capabilities, `500 kg` Tomato plan (`₹12,400` total, `₹600` unused), privacy isolation, Wishu offline market lookup + idempotency, offer → counter → bilateral approvals → 1 agreement (`₹4,800`, `200 kg`, matching receipt hash) → stock decrement (`300 → 100 kg`), **PostgreSQL persistence across `docker compose restart db app`**, and container log secret check.
+- **Measured Docker footprint:** `mandivoice-local:latest` **`932 MB`** + `postgres:16-alpine` **`435 MB`** (down from `680 MB` on `postgres:16-bookworm`) + `70.91 MB` DB volume = **`~1.44 GB` runtime** (`1.713 GB` build cache, reclaimable).
+- **Backend unit & integration (`pytest` on PG 16 / `008`):** `269 passed, 0 failed` (including `offline`, `gemini` BYOK, `ollama`, error-classification, and rate-limiter tests).
 - **Lint & static typing:** `ruff check` — 0 errors; `mypy --platform linux` — 0 errors across all 12 modified/new files.
 - **Frontend build:** `tsc --noEmit && vite build` — passed (`3.76s`).
-- **Clean-DB offline showcase:** `008 (head)`, `5,700` Agmarknet rows (`2026-11-29`), double idempotent demo seed, `500 kg` Tomato plan (`₹12,400` total, `₹600` unused), offline Wishu market lookup, cross-account isolation, and replay idempotency all **passed**.
-- **Secret scan:** `0` tracked credential files, `0` secret-pattern matches.
-- **Docker Compose syntax:** `docker compose -f compose.yaml config --quiet` passed. *(Note: live `docker compose up --build -d` container run and live BYOK AI Studio API key call are explicitly marked `NOT VERIFIED` in this session — Docker Desktop daemon was not running and no BYOK key was supplied.)*
+- **Playwright C1 browser specs (`AI_PROVIDER=offline`):** `13 passed (53.0s), 0 failed`.
+- **Secret scan:** `0` tracked credential files, `0` hardcoded passwords or API keys.
+- **Explicitly unverified in this release:** Live Google AI Studio BYOK calls (`GEMINI_API_KEY` text & Live audio) were **not verified** because no BYOK key was supplied in CI/closure; unit/contract checks pass and historical Vertex AI live tests passed on `v1.0.0-hackathon`.
 
 ---
 
