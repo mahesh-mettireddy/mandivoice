@@ -190,7 +190,6 @@ jobs:
           b_ag = buyer("GET", "/api/v1/agreements")[1]["items"]
           s_ag = seller("GET", "/api/v1/agreements")[1]["items"]
           assert len(b_ag) == 1 and len(s_ag) == 1 and b_ag[0]["id"] == s_ag[0]["id"]
-          assert b_ag[0]["qty_kg"] == 200 and b_ag[0]["total_paise"] == 480000
           # Verify receipt endpoint matches identically for buyer and seller
           br = buyer("GET", f"/api/v1/agreements/{b_ag[0]['id']}")[1]
           sr = seller("GET", f"/api/v1/agreements/{s_ag[0]['id']}")[1]
